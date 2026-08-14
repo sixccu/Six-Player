@@ -1,48 +1,210 @@
-import { ScrollView, Text, View, TouchableOpacity } from "react-native";
-
+import { MaterialIcons } from "@expo/vector-icons";
+import * as MediaLibrary from "expo-media-library";
+import * as Notifications from "expo-notifications";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { createAudioPlayer, setAudioModeAsync, useAudioPlayerStatus } from "expo-audio";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Animated,
+  Easing,
+  FlatList,
+  Image,
+  Modal,
+  Platform,
+  Pressable,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
 
-/**
- * Home Screen - NativeWind Example
- *
- * This template uses NativeWind (Tailwind CSS for React Native).
- * You can use familiar Tailwind classes directly in className props.
- *
- * Key patterns:
- * - Use `className` instead of `style` for most styling
- * - Theme colors: use tokens directly (bg-background, text-foreground, bg-primary, etc.); no dark: prefix needed
- * - Responsive: standard Tailwind breakpoints work on web
- * - Custom colors defined in tailwind.config.js
- */
-export default function HomeScreen() {
+const USER_LOGO = require("../../assets/images/icon.png");
+
+type Track = {
+  id: string;
+  title: string;
+  artist: string;
+  uri?: string;
+  duration?: number;
+};
+
+const fallbackTracks: Track[] = [
+  { id: "empty-1", title: "Adicione suas músicas", artist: "Biblioteca local" },
+];
+
+function formatTime(value = 0) {
+  const minutes = Math.floor(value / 60);
+  const seconds = Math.floor(value % 60).toString().padStart(2, "0");
+  return `${minutes}:${seconds}`;
+}
+
+function Logo({ size = 42 }: { size?: number }) {
+  return <Image source={USER_LOGO} style={{ width: size, height: size, borderRadius: size / 2 }} />;
+}
+
+function AmbientLights() {
+  const drift = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(drift, { toValue: 1, duration: 18000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(drift, { toValue: 0, duration: 18000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    ).start();
+  }, [drift]);
+  const translateX = drift.interpolate({ inputRange: [0, 1], outputRange: [-90, 80] });
+  const translateY = drift.interpolate({ inputRange: [0, 1], outputRange: [50, -20] });
   return (
-    <ScreenContainer className="p-6">
-      <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
-        <View className="flex-1 gap-8">
-          {/* Hero Section */}
-          <View className="items-center gap-2">
-            <Text className="text-4xl font-bold text-foreground">Welcome</Text>
-            <Text className="text-base text-muted text-center">
-              Edit app/(tabs)/index.tsx to get started
-            </Text>
-          </View>
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Animated.View style={[styles.ambientOne, { transform: [{ translateX }, { translateY }] }]} />
+      <Animated.View style={[styles.ambientTwo, { transform: [{ translateX: Animated.multiply(translateX, -0.55) }, { translateY: Animated.multiply(translateY, -0.4) }] }]} />
+    </View>
+  );
+}
 
-          {/* Example Card */}
-          <View className="w-full max-w-sm self-center bg-surface rounded-2xl p-6 shadow-sm border border-border">
-            <Text className="text-lg font-semibold text-foreground mb-2">NativeWind Ready</Text>
-            <Text className="text-sm text-muted leading-relaxed">
-              Use Tailwind CSS classes directly in your React Native components.
-            </Text>
-          </View>
+export default function HomeScreen() {
+  const [tracks, setTracks] = useState<Track[]>(fallbackTracks);
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [activeTab, setActiveTab] = useState<"library" | "favorites">("library");
+  const [activeTrack, setActiveTrack] = useState<Track | null>(null);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [isShuffle, setIsShuffle] = useState(false);
+  const [autoNext, setAutoNext] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const playerRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
+  const idlePlayer = useRef(createAudioPlayer({ uri: "" })).current;
+  const status = useAudioPlayerStatus(playerRef.current ?? idlePlayer);
+  const coverRotation = useRef(new Animated.Value(0)).current;
+  const endHandled = useRef(false);
 
-          {/* Example Button */}
-          <View className="items-center">
-            <TouchableOpacity className="bg-primary px-6 py-3 rounded-full active:opacity-80">
-              <Text className="text-background font-semibold">Get Started</Text>
-            </TouchableOpacity>
-          </View>
+  useEffect(() => {
+    AsyncStorage.getItem("one.favorites").then((value) => {
+      if (value) setFavorites(JSON.parse(value));
+    }).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    AsyncStorage.setItem("one.favorites", JSON.stringify(favorites)).catch(() => undefined);
+  }, [favorites]);
+
+  useEffect(() => {
+    if (!status || !activeTrack || !autoNext || !status.duration) return;
+    if (status.currentTime >= status.duration - 0.25 && !endHandled.current) {
+      endHandled.current = true;
+      skip(1);
+    }
+    if (status.currentTime < status.duration - 1) endHandled.current = false;
+  }, [status?.currentTime, status?.duration, activeTrack, autoNext]);
+
+  useEffect(() => {
+    async function prepare() {
+      try {
+        await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true });
+        if (Platform.OS !== "web") {
+          await Notifications.requestPermissionsAsync();
+        }
+        const permission = await MediaLibrary.requestPermissionsAsync(false, ["audio"]);
+        if (permission.granted) {
+          const result = await MediaLibrary.getAssetsAsync({ first: 100, mediaType: ["audio"], sortBy: ["modificationTime"] });
+          setTracks(result.assets.map((asset) => ({ id: asset.id, title: asset.filename.replace(/\.[^/.]+$/, ""), artist: "Arquivo local", uri: asset.uri, duration: asset.duration })));
+        }
+      } catch {
+        setTracks(fallbackTracks);
+      } finally {
+        setLoading(false);
+      }
+    }
+    prepare();
+  }, []);
+
+  useEffect(() => {
+    if (!activeTrack || !status?.playing) return;
+    const loop = Animated.loop(Animated.timing(coverRotation, { toValue: 1, duration: 30000, easing: Easing.linear, useNativeDriver: true }));
+    loop.start();
+    return () => loop.stop();
+  }, [activeTrack, status?.playing, coverRotation]);
+
+  const visibleTracks = useMemo(() => activeTab === "favorites" ? tracks.filter((track) => favorites.includes(track.id)) : tracks, [activeTab, favorites, tracks]);
+
+  function toggleFavorite(id: string) {
+    setFavorites((items) => items.includes(id) ? items.filter((item) => item !== id) : [...items, id]);
+  }
+
+  function playTrack(track: Track) {
+    if (!track.uri) return;
+    playerRef.current?.remove();
+    const player = createAudioPlayer({ uri: track.uri });
+    playerRef.current = player;
+    setActiveTrack(track);
+    endHandled.current = false;
+    player.play();
+    setIsExpanded(true);
+  }
+
+  function togglePlay() {
+    if (!playerRef.current || !activeTrack) return;
+    if (status?.playing) playerRef.current.pause(); else playerRef.current.play();
+  }
+
+  function skip(direction: 1 | -1) {
+    if (!activeTrack) return;
+    const index = tracks.findIndex((track) => track.id === activeTrack.id);
+    let nextIndex = index + direction;
+    if (isShuffle) nextIndex = Math.floor(Math.random() * tracks.length);
+    if (nextIndex < 0) nextIndex = tracks.length - 1;
+    if (nextIndex >= tracks.length) nextIndex = 0;
+    playTrack(tracks[nextIndex]);
+  }
+
+  const spin = coverRotation.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
+
+  return (
+    <ScreenContainer edges={["top", "bottom", "left", "right"]} containerClassName="bg-black">
+      <StatusBar barStyle="light-content" backgroundColor="#000000" />
+      <View style={styles.screen}>
+        <View style={styles.header}>
+          <View style={styles.brand}><Logo size={38} /><Text style={styles.brandName}>one</Text></View>
+          <MaterialIcons name="search" size={24} color="#777" />
         </View>
-      </ScrollView>
+        <View style={styles.tabHeading}>
+          <Pressable onPress={() => setActiveTab("library")}><Text style={[styles.heading, activeTab === "library" && styles.headingActive]}>Biblioteca</Text></Pressable>
+          <Pressable onPress={() => setActiveTab("favorites")}><Text style={[styles.heading, activeTab === "favorites" && styles.headingActive]}>Favoritas</Text></Pressable>
+        </View>
+        {loading ? <ActivityIndicator color="#fff" style={styles.loader} /> : visibleTracks.length === 0 ? (
+          <View style={styles.empty}><View style={styles.emptyLogo}><Logo size={72} /></View><Text style={styles.emptyText}>Nenhuma favorita.</Text></View>
+        ) : (
+          <FlatList data={visibleTracks} keyExtractor={(item) => item.id} contentContainerStyle={styles.list} renderItem={({ item }) => (
+            <Pressable onPress={() => playTrack(item)} style={({ pressed }) => [styles.trackRow, pressed && { opacity: 0.65 }]}>
+              <View style={styles.trackThumb}><MaterialIcons name={activeTrack?.id === item.id && status?.playing ? "equalizer" : "play-arrow"} size={19} color="#fff" /></View>
+              <View style={styles.trackInfo}><Text numberOfLines={1} style={styles.trackTitle}>{item.title}</Text><Text numberOfLines={1} style={styles.trackArtist}>{item.artist}</Text></View>
+              <Pressable onPress={() => toggleFavorite(item.id)} hitSlop={12}><MaterialIcons name={favorites.includes(item.id) ? "favorite" : "favorite-border"} size={24} color={favorites.includes(item.id) ? "#fff" : "#777"} /></Pressable>
+            </Pressable>
+          )} />
+        )}
+        {activeTrack && !isExpanded && <Pressable onPress={() => setIsExpanded(true)} style={styles.miniPlayer}><Logo size={44} /><View style={styles.miniInfo}><Text numberOfLines={1} style={styles.trackTitle}>{activeTrack.title}</Text><Text style={styles.trackArtist}>{activeTrack.artist}</Text></View><Pressable onPress={togglePlay} hitSlop={12}><MaterialIcons name={status?.playing ? "pause" : "play-arrow"} size={26} color="#fff" /></Pressable></Pressable>}
+        <View style={styles.bottomBar}>
+          <Pressable onPress={() => setActiveTab("library")} style={styles.bottomItem}><MaterialIcons name="library-music" size={24} color={activeTab === "library" ? "#fff" : "#666"} /><Text style={[styles.bottomText, activeTab === "library" && styles.bottomTextActive]}>Biblioteca</Text></Pressable>
+          <Pressable onPress={() => setActiveTab("favorites")} style={styles.bottomItem}><MaterialIcons name="favorite-border" size={24} color={activeTab === "favorites" ? "#fff" : "#666"} /><Text style={[styles.bottomText, activeTab === "favorites" && styles.bottomTextActive]}>Favoritas</Text></Pressable>
+        </View>
+      </View>
+      <Modal visible={isExpanded} animationType="slide" onRequestClose={() => setIsExpanded(false)}>
+        <View style={styles.playerScreen}><AmbientLights /><Pressable onPress={() => setIsExpanded(false)} style={styles.closeButton} hitSlop={15}><MaterialIcons name="keyboard-arrow-down" size={30} color="#fff" /></Pressable>
+          {activeTrack && <>
+            <Animated.View style={[styles.cover, { transform: [{ rotate: spin }] }]}><Image source={USER_LOGO} style={styles.coverImage} /></Animated.View>
+            <View style={styles.playerMeta}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text><Text style={styles.playerArtist}>{activeTrack.artist}</Text></View>
+            <View style={styles.progressArea}><View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${Math.min(100, ((status?.currentTime || 0) / (status?.duration || activeTrack.duration || 1)) * 100)}%` }]} /></View><View style={styles.timeRow}><Text style={styles.timeText}>{formatTime(status?.currentTime)}</Text><Text style={styles.timeText}>{formatTime(status?.duration || activeTrack.duration)}</Text></View></View>
+            <View style={styles.controls}><Pressable onPress={() => setIsShuffle(!isShuffle)}><MaterialIcons name="shuffle" size={25} color={isShuffle ? "#fff" : "#777"} /></Pressable><Pressable onPress={() => skip(-1)}><MaterialIcons name="skip-previous" size={32} color="#fff" /></Pressable><Pressable onPress={togglePlay} style={styles.playButton}><MaterialIcons name={status?.playing ? "pause" : "play-arrow"} size={38} color="#000" /></Pressable><Pressable onPress={() => skip(1)}><MaterialIcons name="skip-next" size={32} color="#fff" /></Pressable><Pressable onPress={() => toggleFavorite(activeTrack.id)}><MaterialIcons name={favorites.includes(activeTrack.id) ? "favorite" : "favorite-border"} size={28} color="#fff" /></Pressable></View>
+            <Pressable onPress={() => setAutoNext(!autoNext)} style={styles.autoNext}><MaterialIcons name={autoNext ? "check-circle" : "radio-button-unchecked"} size={20} color={autoNext ? "#fff" : "#666"} /><Text style={styles.autoNextText}>Reproduzir próxima automaticamente</Text></Pressable>
+            <FlatList data={tracks.filter((track) => track.id !== activeTrack.id)} keyExtractor={(item) => `queue-${item.id}`} style={styles.queue} renderItem={({ item }) => <Pressable onPress={() => playTrack(item)} style={styles.queueRow}><View style={styles.queueThumb}><MaterialIcons name="play-arrow" size={16} color="#fff" /></View><View style={styles.trackInfo}><Text numberOfLines={1} style={styles.trackTitle}>{item.title}</Text><Text numberOfLines={1} style={styles.trackArtist}>{item.artist}</Text></View><MaterialIcons name={favorites.includes(item.id) ? "favorite" : "favorite-border"} size={22} color={favorites.includes(item.id) ? "#fff" : "#777"} /></Pressable>} />
+          </>}
+        </View>
+      </Modal>
     </ScreenContainer>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: "#000" }, header: { height: 76, paddingHorizontal: 22, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, brand: { flexDirection: "row", alignItems: "center", gap: 10 }, brandName: { color: "#fff", fontSize: 22, fontWeight: "700", letterSpacing: -0.5 }, tabHeading: { flexDirection: "row", gap: 24, paddingHorizontal: 22, paddingBottom: 16 }, heading: { color: "#555", fontSize: 16, fontWeight: "700" }, headingActive: { color: "#fff" }, list: { paddingBottom: 110 }, loader: { marginTop: 80 }, trackRow: { minHeight: 76, paddingHorizontal: 22, paddingVertical: 12, flexDirection: "row", alignItems: "center", borderBottomColor: "#101010", borderBottomWidth: 1, gap: 15 }, trackThumb: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#151515", alignItems: "center", justifyContent: "center" }, trackInfo: { flex: 1, minWidth: 0 }, trackTitle: { color: "#f5f5f5", fontSize: 15, fontWeight: "700" }, trackArtist: { color: "#777", fontSize: 13, marginTop: 4 }, empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 120 }, emptyLogo: { width: 148, height: 148, borderRadius: 74, backgroundColor: "#151515", alignItems: "center", justifyContent: "center" }, emptyText: { color: "#777", marginTop: 18, fontSize: 14 }, bottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, height: 82, paddingBottom: 12, backgroundColor: "#000", borderTopColor: "#111", borderTopWidth: 1, flexDirection: "row", justifyContent: "space-around", alignItems: "center" }, bottomItem: { alignItems: "center", gap: 3, minWidth: 110 }, bottomText: { color: "#666", fontSize: 12 }, bottomTextActive: { color: "#fff" }, miniPlayer: { position: "absolute", left: 12, right: 12, bottom: 84, padding: 10, backgroundColor: "#151515", borderRadius: 12, flexDirection: "row", alignItems: "center", gap: 10 }, miniInfo: { flex: 1 }, playerScreen: { flex: 1, backgroundColor: "#000", paddingTop: 44, paddingHorizontal: 20, overflow: "hidden" }, closeButton: { height: 40, alignItems: "flex-start" }, cover: { alignSelf: "center", width: 290, height: 290, borderRadius: 145, backgroundColor: "#151515", marginTop: 10, overflow: "hidden", shadowColor: "#fff", shadowOpacity: 0.08, shadowRadius: 30, shadowOffset: { width: 0, height: 0 } }, coverImage: { width: "100%", height: "100%" }, playerMeta: { marginTop: 32 }, playerTitle: { color: "#fff", fontSize: 22, fontWeight: "800" }, playerArtist: { color: "#777", fontSize: 15, marginTop: 8 }, progressArea: { marginTop: 25 }, progressTrack: { height: 4, borderRadius: 2, backgroundColor: "#383838", overflow: "hidden" }, progressFill: { height: 4, backgroundColor: "#fff" }, timeRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 8 }, timeText: { color: "#777", fontSize: 11 }, controls: { marginTop: 26, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, playButton: { width: 72, height: 72, borderRadius: 36, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" }, autoNext: { alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 8, marginTop: 24 }, autoNextText: { color: "#8a8a8a", fontSize: 12 }, queue: { marginTop: 18 }, queueRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomColor: "#111", borderBottomWidth: 1 }, queueThumb: { width: 34, height: 34, borderRadius: 17, backgroundColor: "#151515", alignItems: "center", justifyContent: "center" }, ambientOne: { position: "absolute", width: 460, height: 460, borderRadius: 230, backgroundColor: "#101010", top: 90, left: -220 }, ambientTwo: { position: "absolute", width: 410, height: 410, borderRadius: 205, backgroundColor: "#151515", bottom: -80, right: -180 },
+});
