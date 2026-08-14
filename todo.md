@@ -16,3 +16,8 @@
 - [ ] Gerar checkpoint final antes da entrega
 
 - [x] Usar exatamente o logo padrão enviado pelo usuário na primeira imagem; não usar o ícone gerado
+
+- [x] Remover os botões inferiores e navegar entre Biblioteca/Favoritas por arraste horizontal em qualquer área
+- [x] Exibir artista real quando disponível e evitar usar somente “Arquivo local”
+- [x] Reduzir a opacidade das bolas de luz do player
+- [x] Encerrar o player anterior antes de iniciar outra faixa
