@@ -21,3 +21,7 @@
 - [x] Exibir artista real quando disponível e evitar usar somente “Arquivo local”
 - [x] Reduzir a opacidade das bolas de luz do player
 - [x] Encerrar o player anterior antes de iniciar outra faixa
+
+- [x] Exibir o logo no tamanho do círculo, sem moldura/círculo extra ao redor
+- [x] Restaurar os botões Biblioteca e Favoritas no topo
+- [x] Remover o texto de aviso sobre deslizar, mantendo os gestos horizontais
