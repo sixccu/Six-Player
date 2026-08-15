@@ -28,6 +28,8 @@ import { ScreenContainer } from "@/components/screen-container";
 const USER_LOGO = require("../../assets/images/icon.png");
 const APP_LOGO_URI = Asset.fromModule(USER_LOGO).uri;
 const FUNK_SOUND = require("../../assets/audio/funk-mi-camino.mp3");
+const FUNK_COVER = require("../../assets/images/funk-mi-camino-cover.jpg");
+const FUNK_COVER_URI = Asset.fromModule(FUNK_COVER).uri;
 const INSTAGRAM_URL = "https://www.instagram.com/onexxe?igsh=MXhiZXVidmFybWh3Zw==";
 
 type Track = {
@@ -45,6 +47,7 @@ const funkTrack: Track = {
   artist: "KJ ROYAL CREATION",
   uri: FUNK_SOUND,
   duration: 28.56,
+  coverUri: FUNK_COVER_URI,
 };
 
 const fallbackTracks: Track[] = [funkTrack];
@@ -357,7 +360,7 @@ export default function HomeScreen() {
       <Modal visible={isExpanded} animationType="slide" onRequestClose={() => setIsExpanded(false)}>
         <View style={styles.playerScreen}><AmbientLights /><Pressable onPress={() => setIsExpanded(false)} style={styles.closeButton} hitSlop={15}><MaterialIcons name="keyboard-arrow-down" size={30} color="#fff" /></Pressable>
           {activeTrack && <>
-            <Animated.View style={[styles.cover, { transform: [{ rotate: spin }] }]}><Image source={activeCover} style={styles.coverImage} /></Animated.View>
+            <Animated.View style={[styles.cover, { transform: [{ rotate: spin }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
             <View style={styles.playerMetaRow}><View style={styles.playerMeta}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text><Text style={styles.playerArtist}>{activeTrack.artist}</Text></View><Pressable onPress={() => Linking.openURL(INSTAGRAM_URL)} hitSlop={12} accessibilityLabel="Instagram @onexxe" style={styles.instagramButton}><MaterialCommunityIcons name="instagram" size={31} color="#fff" /></Pressable></View>
             <View style={styles.progressArea}><View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${Math.min(100, ((status?.currentTime || 0) / (status?.duration || activeTrack.duration || 1)) * 100)}%` }]} /></View><View style={styles.timeRow}><Text style={styles.timeText}>{formatTime(status?.currentTime)}</Text><Text style={styles.timeText}>{formatTime(status?.duration || activeTrack.duration)}</Text></View></View>
             <View style={styles.controls}><Pressable onPress={() => setIsShuffle(!isShuffle)}><MaterialIcons name="shuffle" size={25} color={isShuffle ? "#fff" : "#777"} /></Pressable><Pressable onPress={() => skip(-1)}><MaterialIcons name="skip-previous" size={32} color="#fff" /></Pressable><Pressable onPress={togglePlay} style={styles.playButton}><MaterialIcons name={status?.playing ? "pause" : "play-arrow"} size={38} color="#000" /></Pressable><Pressable onPress={() => skip(1)}><MaterialIcons name="skip-next" size={32} color="#fff" /></Pressable><Pressable onPress={() => toggleFavorite(activeTrack.id)}><MaterialIcons name={favorites.includes(activeTrack.id) ? "favorite" : "favorite-border"} size={28} color="#fff" /></Pressable></View>

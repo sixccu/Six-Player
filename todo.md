@@ -62,3 +62,7 @@
 - [x] Substituir SPACE (Slowed) pelo novo MP3 Funk Mi Camino menor
 - [x] Verificar e exibir a capa incorporada do novo MP3 no player
 - [x] Validar a nova faixa e salvar checkpoint sem bloqueio de tamanho
+
+- [x] Corrigir a decodificação da capa incorporada do MP3 no Android
+- [x] Garantir que a capa seja exibida e recortada corretamente no círculo
+- [x] Validar a rotação da capa real durante a reprodução
