@@ -102,3 +102,7 @@
 - [x] Fazer qualquer música selecionada iniciar automaticamente sem permanecer pausada
 - [x] Restaurar a capa real das músicas locais no círculo e nas miniaturas
 - [x] Restaurar a notificação Android com artwork, pausa e anterior/próxima
+
+- [x] Remover a música Funk Mi Camino bundled do app e dos assets
+- [x] Confirmar que o scanner local continua exibindo capas reais
+- [x] Validar player, miniaturas e compilação após a remoção
