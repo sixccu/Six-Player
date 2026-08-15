@@ -53,3 +53,12 @@
 - [x] Adicionar apenas o ícone clicável do Instagram na área indicada, abrindo o perfil @onexxe
 - [x] Corrigir a rotação visual da capa no player
 - [x] Validar o toque no ícone e a apresentação da capa giratória
+
+- [x] Substituir a Faixa de teste pelo MP3 SPACE (Slowed)
+- [x] Usar a capa incorporada do MP3 SPACE no player circular
+- [x] Remover a antiga faixa de teste da Biblioteca
+- [x] Validar a reprodução e a capa do novo arquivo
+
+- [x] Substituir SPACE (Slowed) pelo novo MP3 Funk Mi Camino menor
+- [x] Verificar e exibir a capa incorporada do novo MP3 no player
+- [x] Validar a nova faixa e salvar checkpoint sem bloqueio de tamanho

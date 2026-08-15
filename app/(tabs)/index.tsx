@@ -27,7 +27,7 @@ import { ScreenContainer } from "@/components/screen-container";
 
 const USER_LOGO = require("../../assets/images/icon.png");
 const APP_LOGO_URI = Asset.fromModule(USER_LOGO).uri;
-const TEST_SOUND = require("../../assets/audio/test-chime.wav");
+const FUNK_SOUND = require("../../assets/audio/funk-mi-camino.mp3");
 const INSTAGRAM_URL = "https://www.instagram.com/onexxe?igsh=MXhiZXVidmFybWh3Zw==";
 
 type Track = {
@@ -39,16 +39,15 @@ type Track = {
   coverUri?: string;
 };
 
-const testTrack: Track = {
-  id: "test-chime",
-  title: "Faixa de teste",
-  artist: "one • teste do player",
-  uri: TEST_SOUND,
-  duration: 0.42,
-  coverUri: "https://8081-i9knr3g9630x3rzj8hj85-e16afebf.us3.manus.computer/manus-storage/faixa-teste-cover-bright_4c204190.png",
+const funkTrack: Track = {
+  id: "funk-mi-camino",
+  title: "Funk Mi Camino Ringtone",
+  artist: "KJ ROYAL CREATION",
+  uri: FUNK_SOUND,
+  duration: 28.56,
 };
 
-const fallbackTracks: Track[] = [testTrack];
+const fallbackTracks: Track[] = [funkTrack];
 
 function formatTime(value = 0) {
   const minutes = Math.floor(value / 60);
@@ -220,7 +219,7 @@ export default function HomeScreen() {
             const coverUri = await readEmbeddedCover(uri);
             return { id: asset.id, title: metadata.title, artist: metadata.artist, uri, duration: asset.duration, coverUri };
           }));
-          setTracks([testTrack, ...localTracks]);
+          setTracks([funkTrack, ...localTracks]);
         }
       } catch {
         setTracks(fallbackTracks);
