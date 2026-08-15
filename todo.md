@@ -28,3 +28,5 @@
 
 - [x] Fazer o botão de pesquisa abrir e fechar um campo compacto de digitação
 - [x] Filtrar músicas por título e artista enquanto o usuário pesquisa
+
+- [x] Usar uma área de conteúdo estreita deslocada para a direita, mantendo logo e nome one visíveis no topo
