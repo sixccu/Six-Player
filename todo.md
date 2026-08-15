@@ -13,7 +13,7 @@
 - [x] Barra inferior Biblioteca/Favoritas
 - [x] Compatibilidade com Android e configuração para gerar AAB
 - [x] Testes TypeScript, lint e validação visual (TypeScript/lint aprovados; captura visual indisponível no preview)
-- [ ] Gerar checkpoint final antes da entrega
+- [x] Gerar checkpoint final antes da entrega
 
 - [x] Usar exatamente o logo padrão enviado pelo usuário na primeira imagem; não usar o ícone gerado
 

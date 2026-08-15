@@ -3,6 +3,7 @@ import * as MediaLibrary from "expo-media-library";
 import * as Notifications from "expo-notifications";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
+import { Asset } from "expo-asset";
 import { createAudioPlayer, setAudioModeAsync, useAudioPlayerStatus } from "expo-audio";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -24,7 +25,7 @@ import {
 import { ScreenContainer } from "@/components/screen-container";
 
 const USER_LOGO = require("../../assets/images/icon.png");
-const APP_LOGO_URI = Image.resolveAssetSource(USER_LOGO).uri;
+const APP_LOGO_URI = Asset.fromModule(USER_LOGO).uri;
 const TEST_SOUND = require("../../assets/audio/test-chime.wav");
 
 type Track = {
