@@ -117,3 +117,6 @@
 
 - [x] Implementar ações nativas Android de faixa anterior e próxima na notificação via expo-media-control
 - [x] Conectar as ações da notificação às funções skip(-1) e skip(1) do player
+
+- [x] Corrigir referência inválida ao ícone runtime após integrar expo-media-control
+- [ ] Validar configuração nativa Android e geração do AAB em ambiente com Android SDK

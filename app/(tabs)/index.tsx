@@ -307,7 +307,7 @@ export default function HomeScreen() {
         await mediaControl.MediaControl.enableMediaControls({
           capabilities: [mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.NEXT_TRACK, mediaControl.Command.PREVIOUS_TRACK],
           compactCapabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.NEXT_TRACK],
-          notification: { icon: "ic_notification", color: "#000000" },
+          notification: { color: "#000000" },
         });
         if (cancelled) return;
         removeMediaListenerRef.current = mediaControl.MediaControl.addListener((event) => {
