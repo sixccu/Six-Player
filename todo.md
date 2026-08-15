@@ -78,3 +78,7 @@
 - [x] Zerar e atualizar corretamente o tempo ao trocar de faixa
 - [x] Restaurar controles de pausa e próxima/anterior nas notificações Android
 - [x] Validar o player e a sessão de mídia após as correções
+
+- [x] Adicionar bolas de brilho ambiente também na Biblioteca inicial
+- [x] Exibir a capa da faixa no mini-player inferior
+- [x] Manter a capa girando lentamente enquanto a faixa estiver ativa
