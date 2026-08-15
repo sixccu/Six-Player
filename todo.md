@@ -25,3 +25,6 @@
 - [x] Exibir o logo no tamanho do círculo, sem moldura/círculo extra ao redor
 - [x] Restaurar os botões Biblioteca e Favoritas no topo
 - [x] Remover o texto de aviso sobre deslizar, mantendo os gestos horizontais
+
+- [x] Fazer o botão de pesquisa abrir e fechar um campo compacto de digitação
+- [x] Filtrar músicas por título e artista enquanto o usuário pesquisa
