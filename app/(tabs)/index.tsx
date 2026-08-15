@@ -26,7 +26,9 @@ import {
 import { ScreenContainer } from "@/components/screen-container";
 
 const USER_LOGO = require("../../assets/images/icon.png");
+const TEST_AUDIO = require("../../assets/audio/funk-mi-camino-test.mp3");
 const APP_LOGO_URI = Asset.fromModule(USER_LOGO).uri;
+const TEST_AUDIO_URI = Asset.fromModule(TEST_AUDIO).uri;
 const INSTAGRAM_URL = "https://www.instagram.com/onexxe?igsh=MXhiZXVidmFybWh3Zw==";
 
 type Track = {
@@ -39,7 +41,12 @@ type Track = {
   assetId?: string;
 };
 
-const fallbackTracks: Track[] = [];
+const fallbackTracks: Track[] = [{
+  id: "funk-mi-camino-test",
+  title: "Funk Mi Camino Ringtone — Funk Mi Camino Slowed Reverb",
+  artist: "KJ ROYAL CREATION",
+  uri: TEST_AUDIO_URI,
+}];
 
 function formatTime(value = 0) {
   const minutes = Math.floor(value / 60);
@@ -224,7 +231,7 @@ export default function HomeScreen() {
             const metadata = parseTrackMetadata(asset.filename, (asset as unknown as { artist?: string }).artist);
             return { id: asset.id, title: metadata.title, artist: metadata.artist, uri: asset.uri, duration: asset.duration, assetId: asset.id };
           }));
-          setTracks(localTracks);
+          setTracks([fallbackTracks[0], ...localTracks.filter((track) => track.id !== fallbackTracks[0].id)]);
         }
       } catch {
         setTracks(fallbackTracks);

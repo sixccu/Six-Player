@@ -86,3 +86,7 @@
 - [x] Restaurar a capa real das músicas no player e no mini-player
 - [x] Fazer a notificação de mídia Android aparecer com controles
 - [x] Validar capa, sessão de mídia e compilação após a correção
+
+- [x] Reintroduzir o MP3 Funk Mi Camino como faixa de teste
+- [x] Preservar e validar a capa incorporada no player
+- [x] Validar reprodução e notificações Android com a faixa adicionada
