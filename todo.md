@@ -48,3 +48,8 @@
 
 - [x] Criar capa visual para a Faixa de teste e integrá-la ao círculo do player
 - [x] Validar visualmente a capa no player circular
+
+- [x] Corrigir a capa da Faixa de teste para ficar visível dentro do círculo
+- [x] Adicionar apenas o ícone clicável do Instagram na área indicada, abrindo o perfil @onexxe
+- [x] Corrigir a rotação visual da capa no player
+- [x] Validar o toque no ícone e a apresentação da capa giratória
