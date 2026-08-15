@@ -42,3 +42,6 @@
 
 - [x] Ler a capa incorporada dos arquivos de música baixados
 - [x] Exibir a capa no círculo do player e manter o logo como fallback
+
+- [x] Usar o logo do one como artwork à esquerda na notificação de reprodução do Android
+- [x] Manter título, artista e controles de mídia na notificação

@@ -24,6 +24,7 @@ import {
 import { ScreenContainer } from "@/components/screen-container";
 
 const USER_LOGO = require("../../assets/images/icon.png");
+const APP_LOGO_URI = Image.resolveAssetSource(USER_LOGO).uri;
 const TEST_SOUND = require("../../assets/audio/test-chime.wav");
 
 type Track = {
@@ -251,12 +252,18 @@ export default function HomeScreen() {
     if (!track.uri) return;
     const previousPlayer = playerRef.current;
     if (previousPlayer) {
+      previousPlayer.setActiveForLockScreen(false);
       previousPlayer.pause();
       previousPlayer.seekTo(0);
       previousPlayer.remove();
       playerRef.current = null;
     }
     const player = createAudioPlayer({ uri: track.uri });
+    player.setActiveForLockScreen(true, {
+      title: track.title,
+      artist: track.artist,
+      artworkUrl: APP_LOGO_URI,
+    });
     playerRef.current = player;
     setActiveTrack(track);
     endHandled.current = false;
