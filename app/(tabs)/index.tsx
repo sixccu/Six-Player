@@ -37,7 +37,14 @@ type Track = {
   coverUri?: string;
 };
 
-const testTrack: Track = { id: "test-chime", title: "Faixa de teste", artist: "one • teste do player", uri: TEST_SOUND, duration: 0.42 };
+const testTrack: Track = {
+  id: "test-chime",
+  title: "Faixa de teste",
+  artist: "one • teste do player",
+  uri: TEST_SOUND,
+  duration: 0.42,
+  coverUri: "https://8081-i9knr3g9630x3rzj8hj85-e16afebf.us3.manus.computer/manus-storage/faixa-teste-cover_ece9bb11.png",
+};
 
 const fallbackTracks: Track[] = [testTrack];
 

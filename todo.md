@@ -45,3 +45,6 @@
 
 - [x] Usar o logo do one como artwork à esquerda na notificação de reprodução do Android
 - [x] Manter título, artista e controles de mídia na notificação
+
+- [x] Criar capa visual para a Faixa de teste e integrá-la ao círculo do player
+- [x] Validar visualmente a capa no player circular
