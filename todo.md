@@ -94,3 +94,7 @@
 - [x] Corrigir a prévia Web presa no carregamento
 - [x] Manter a faixa de teste sem bloquear o bundle da prévia
 - [x] Validar prévia Web e preservar o fluxo Android
+
+- [x] Corrigir a capa bundled do Funk Mi Camino no player circular
+- [x] Exibir a mesma capa nas miniaturas da Biblioteca e do mini-player
+- [x] Validar a URI da imagem no Web e no Android
