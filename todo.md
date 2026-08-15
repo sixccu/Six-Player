@@ -98,3 +98,7 @@
 - [x] Corrigir a capa bundled do Funk Mi Camino no player circular
 - [x] Exibir a mesma capa nas miniaturas da Biblioteca e do mini-player
 - [x] Validar a URI da imagem no Web e no Android
+
+- [x] Fazer qualquer música selecionada iniciar automaticamente sem permanecer pausada
+- [x] Restaurar a capa real das músicas locais no círculo e nas miniaturas
+- [x] Restaurar a notificação Android com artwork, pausa e anterior/próxima

@@ -228,6 +228,16 @@ export default function HomeScreen() {
           return;
         }
         await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionModeAndroid: "doNotMix" });
+        if (Platform.OS === "android") {
+          await Notifications.setNotificationChannelAsync("one-media", {
+            name: "one — reprodução",
+            importance: Notifications.AndroidImportance.LOW,
+            lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+            sound: null,
+            vibrationPattern: [0, 0],
+            showBadge: false,
+          });
+        }
         await Notifications.requestPermissionsAsync();
         const permission = await MediaLibrary.requestPermissionsAsync(false, ["audio"]);
         if (permission.granted) {
@@ -290,37 +300,33 @@ export default function HomeScreen() {
       const uri = info?.localUri ?? track.uri;
       if (!uri) return;
       const nextTrack = { ...track, uri };
+      const coverPromise = track.coverUri ? Promise.resolve(track.coverUri) : readEmbeddedCover(uri);
+
+      // Replace the source first, then explicitly start it. Do not seek before the
+      // native player has accepted the new source because that can leave Android paused.
       audioPlayer.pause();
       audioPlayer.replace({ uri });
-      await audioPlayer.seekTo(0);
-      audioPlayer.setActiveForLockScreen(true, {
-        title: nextTrack.title,
-        artist: nextTrack.artist,
-        artworkUrl: APP_LOGO_URI,
-      }, {
-        showSeekForward: true,
-        showSeekBackward: true,
-      });
       setActiveTrack(nextTrack);
       endHandled.current = false;
       setIsExpanded(true);
       audioPlayer.play();
-      if (!track.coverUri) {
-        const coverUri = await readEmbeddedCover(uri);
-        if (coverUri) {
-          setActiveTrack((current) => current?.id === track.id ? { ...current, coverUri } : current);
-        }
+
+      const coverUri = await coverPromise;
+      if (coverUri) {
+        setActiveTrack((current) => current?.id === track.id ? { ...current, coverUri } : current);
+        setTracks((current) => current.map((item) => item.id === track.id ? { ...item, coverUri } : item));
       }
     } catch {
       if (track.uri) {
         setActiveTrack(track);
         setIsExpanded(true);
+        audioPlayer.play();
       }
     }
   }
 
   useEffect(() => {
-    if (!activeTrack || Platform.OS === "web") return;
+    if (!activeTrack || Platform.OS === "web" || !status?.isLoaded) return;
     const artworkUrl = activeTrack.coverUri ?? APP_LOGO_URI;
     try {
       audioPlayer.setActiveForLockScreen(true, {
