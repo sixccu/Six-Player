@@ -33,3 +33,6 @@
 
 - [x] Reverter a largura/alinhamento aplicados ao app e manter o one centralizado
 - [x] Ajustar somente o painel do chat para ficar estreito e à direita (fora do código do app; o preview não controla o painel da interface)
+
+- [x] Adicionar efeito sonoro curto para teste do app
+- [x] Inserir controle para reproduzir o efeito sem interferir na música principal
