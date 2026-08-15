@@ -4,7 +4,7 @@ import * as Notifications from "expo-notifications";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
 import { Asset } from "expo-asset";
-import { createAudioPlayer, setAudioModeAsync, useAudioPlayerStatus } from "expo-audio";
+import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -36,6 +36,7 @@ type Track = {
   uri?: string;
   duration?: number;
   coverUri?: string;
+  assetId?: string;
 };
 
 const fallbackTracks: Track[] = [];
@@ -168,9 +169,8 @@ export default function HomeScreen() {
   const [isShuffle, setIsShuffle] = useState(false);
   const [autoNext, setAutoNext] = useState(true);
   const [loading, setLoading] = useState(true);
-  const playerRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
-  const idlePlayer = useRef(createAudioPlayer({ uri: "" })).current;
-  const status = useAudioPlayerStatus(playerRef.current ?? idlePlayer);
+  const audioPlayer = useAudioPlayer(activeTrack?.uri);
+  const status = useAudioPlayerStatus(audioPlayer);
   const coverRotation = useRef(new Animated.Value(0)).current;
   const endHandled = useRef(false);
 
@@ -205,10 +205,7 @@ export default function HomeScreen() {
           const result = await MediaLibrary.getAssetsAsync({ first: 100, mediaType: ["audio"], sortBy: ["modificationTime"] });
           const localTracks = await Promise.all(result.assets.map(async (asset) => {
             const metadata = parseTrackMetadata(asset.filename, (asset as unknown as { artist?: string }).artist);
-            const info = await MediaLibrary.getAssetInfoAsync(asset).catch(() => undefined);
-            const uri = info?.localUri ?? asset.uri;
-            const coverUri = await readEmbeddedCover(uri);
-            return { id: asset.id, title: metadata.title, artist: metadata.artist, uri, duration: asset.duration, coverUri };
+            return { id: asset.id, title: metadata.title, artist: metadata.artist, uri: asset.uri, duration: asset.duration, assetId: asset.id };
           }));
           setTracks(localTracks);
         }
@@ -256,36 +253,60 @@ export default function HomeScreen() {
     setFavorites((items) => items.includes(id) ? items.filter((item) => item !== id) : [...items, id]);
   }
 
-  function playTrack(track: Track) {
-    if (!track.uri) return;
-    const previousPlayer = playerRef.current;
-    if (previousPlayer) {
-      previousPlayer.setActiveForLockScreen(false);
-      previousPlayer.pause();
-      previousPlayer.seekTo(0);
-      previousPlayer.remove();
-      playerRef.current = null;
+  async function playTrack(track: Track) {
+    try {
+      const info = track.assetId && Platform.OS !== "web"
+        ? await MediaLibrary.getAssetInfoAsync(track.assetId).catch(() => undefined)
+        : undefined;
+      const uri = info?.localUri ?? track.uri;
+      if (!uri) return;
+      const nextTrack = { ...track, uri };
+      setActiveTrack(nextTrack);
+      endHandled.current = false;
+      setIsExpanded(true);
+      if (!track.coverUri) {
+        const coverUri = await readEmbeddedCover(uri);
+        if (coverUri) {
+          setActiveTrack((current) => current?.id === track.id ? { ...current, coverUri } : current);
+        }
+      }
+    } catch {
+      if (track.uri) {
+        setActiveTrack(track);
+        setIsExpanded(true);
+      }
     }
-    const player = createAudioPlayer({ uri: track.uri });
-    player.setActiveForLockScreen(true, {
-      title: track.title,
-      artist: track.artist,
-      artworkUrl: APP_LOGO_URI,
-    });
-    playerRef.current = player;
-    setActiveTrack(track);
-    endHandled.current = false;
-    player.play();
-    setIsExpanded(true);
   }
 
+  useEffect(() => {
+    if (!activeTrack?.uri) return;
+    try {
+      audioPlayer.setActiveForLockScreen(true, {
+        title: activeTrack.title,
+        artist: activeTrack.artist,
+        artworkUrl: APP_LOGO_URI,
+      });
+      audioPlayer.play();
+    } catch {
+      // A faixa inválida não deve encerrar a tela; o usuário pode tentar outra faixa.
+    }
+    return () => {
+      try {
+        audioPlayer.pause();
+        audioPlayer.setActiveForLockScreen(false);
+      } catch {
+        // O hook gerencia a liberação nativa do player.
+      }
+    };
+  }, [activeTrack?.uri, audioPlayer]);
+
   function togglePlay() {
-    if (!playerRef.current || !activeTrack) return;
-    if (status?.playing) playerRef.current.pause(); else playerRef.current.play();
+    if (!activeTrack) return;
+    if (status?.playing) audioPlayer.pause(); else audioPlayer.play();
   }
 
   function skip(direction: 1 | -1) {
-    if (!activeTrack) return;
+    if (!activeTrack || tracks.length === 0) return;
     const index = tracks.findIndex((track) => track.id === activeTrack.id);
     let nextIndex = index + direction;
     if (isShuffle) nextIndex = Math.floor(Math.random() * tracks.length);

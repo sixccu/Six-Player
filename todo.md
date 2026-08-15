@@ -69,3 +69,7 @@
 
 - [x] Remover Funk Mi Camino da Biblioteca e dos assets do projeto
 - [x] Validar que o player continua compilando sem a faixa removida
+
+- [x] Corrigir carregamento lento da Biblioteca no Android
+- [x] Corrigir fechamento do app ao tocar em uma música no Android
+- [x] Validar inicialização, criação do player e reprodução sem crash
