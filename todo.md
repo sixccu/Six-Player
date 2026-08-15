@@ -106,3 +106,7 @@
 - [x] Remover a música Funk Mi Camino bundled do app e dos assets
 - [x] Confirmar que o scanner local continua exibindo capas reais
 - [x] Validar player, miniaturas e compilação após a remoção
+
+- [x] Pré-carregar e armazenar em cache as capas das músicas locais
+- [x] Permitir arraste no progresso para alterar o tempo da música
+- [x] Exibir voltar, avançar, pausa e progresso na notificação Android

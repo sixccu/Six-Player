@@ -4,7 +4,7 @@ import * as Notifications from "expo-notifications";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
 import { Asset } from "expo-asset";
-import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
+import { setAudioModeAsync, setIsAudioActiveAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -188,6 +188,14 @@ export default function HomeScreen() {
   const status = useAudioPlayerStatus(audioPlayer);
   const coverRotation = useRef(new Animated.Value(0)).current;
   const endHandled = useRef(false);
+  const coverScanId = useRef(0);
+  const statusRef = useRef(status);
+  const progressWidth = useRef(1);
+  const seekStartTime = useRef(0);
+
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
 
   useEffect(() => {
     AsyncStorage.getItem("one.favorites").then((value) => {
@@ -208,6 +216,29 @@ export default function HomeScreen() {
     if (status.currentTime < status.duration - 1) endHandled.current = false;
   }, [status?.currentTime, status?.duration, activeTrack, autoNext]);
 
+  async function preloadCovers(items: Track[]) {
+    const scanId = ++coverScanId.current;
+    for (const track of items) {
+      if (scanId !== coverScanId.current) return;
+      if (track.coverUri || !track.assetId || Platform.OS === "web") continue;
+      try {
+        const info = await MediaLibrary.getAssetInfoAsync(track.assetId);
+        const uri = info.localUri ?? track.uri;
+        const coverUri = await readEmbeddedCover(uri);
+        if (!coverUri || scanId !== coverScanId.current) continue;
+        setTracks((current) => current.map((item) => item.id === track.id ? { ...item, coverUri } : item));
+        setActiveTrack((current) => current?.id === track.id ? { ...current, coverUri } : current);
+        const stored = await AsyncStorage.getItem("one.coverCache").catch(() => null);
+        const cache = stored ? JSON.parse(stored) as Record<string, string> : {};
+        cache[track.id] = coverUri;
+        await AsyncStorage.setItem("one.coverCache", JSON.stringify(cache)).catch(() => undefined);
+      } catch {
+        // Uma faixa sem capa não interrompe o pré-carregamento das demais.
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, 24));
+    }
+  }
+
   useEffect(() => {
     async function prepare() {
       try {
@@ -216,6 +247,7 @@ export default function HomeScreen() {
           return;
         }
         await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionModeAndroid: "doNotMix" });
+        await setIsAudioActiveAsync(true);
         if (Platform.OS === "android") {
           await Notifications.setNotificationChannelAsync("one-media", {
             name: "one — reprodução",
@@ -230,11 +262,15 @@ export default function HomeScreen() {
         const permission = await MediaLibrary.requestPermissionsAsync(false, ["audio"]);
         if (permission.granted) {
           const result = await MediaLibrary.getAssetsAsync({ first: 100, mediaType: ["audio"], sortBy: ["modificationTime"] });
-          const localTracks = await Promise.all(result.assets.map(async (asset) => {
+          const storedCovers = await AsyncStorage.getItem("one.coverCache").catch(() => null);
+          let coverCache: Record<string, string> = {};
+          try { coverCache = storedCovers ? JSON.parse(storedCovers) : {}; } catch { coverCache = {}; }
+          const localTracks = result.assets.map((asset) => {
             const metadata = parseTrackMetadata(asset.filename, (asset as unknown as { artist?: string }).artist);
-            return { id: asset.id, title: metadata.title, artist: metadata.artist, uri: asset.uri, duration: asset.duration, assetId: asset.id };
-          }));
+            return { id: asset.id, title: metadata.title, artist: metadata.artist, uri: asset.uri, duration: asset.duration, assetId: asset.id, coverUri: coverCache[asset.id] };
+          });
           setTracks(localTracks);
+          void preloadCovers(localTracks);
         }
       } catch {
         setTracks([]);
@@ -347,6 +383,27 @@ export default function HomeScreen() {
     }
   }
 
+  const seekResponder = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderGrant: (event) => {
+      const duration = statusRef.current?.duration || activeTrack?.duration || 0;
+      const locationX = event.nativeEvent.locationX ?? 0;
+      const tappedTime = duration && progressWidth.current ? Math.max(0, Math.min(duration, (locationX / progressWidth.current) * duration)) : 0;
+      seekStartTime.current = tappedTime;
+      if (duration) audioPlayer.seekTo(tappedTime);
+    },
+    onPanResponderMove: (_, gesture) => {
+      const duration = statusRef.current?.duration || activeTrack?.duration || 0;
+      if (!duration || !progressWidth.current) return;
+      const nextTime = Math.max(0, Math.min(duration, seekStartTime.current + (gesture.dx / progressWidth.current) * duration));
+      audioPlayer.seekTo(nextTime);
+    },
+    onPanResponderRelease: () => {
+      seekStartTime.current = statusRef.current?.currentTime ?? seekStartTime.current;
+    },
+  }), [activeTrack?.id, activeTrack?.duration, audioPlayer]);
+
   function skip(direction: 1 | -1) {
     if (!activeTrack || tracks.length === 0) return;
     const index = tracks.findIndex((track) => track.id === activeTrack.id);
@@ -414,7 +471,7 @@ export default function HomeScreen() {
           {activeTrack && <>
             <Animated.View style={[styles.cover, { transform: [{ rotate: spin }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
             <View style={styles.playerMetaRow}><View style={styles.playerMeta}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text><Text style={styles.playerArtist}>{activeTrack.artist}</Text></View><Pressable onPress={() => Linking.openURL(INSTAGRAM_URL)} hitSlop={12} accessibilityLabel="Instagram @onexxe" style={styles.instagramButton}><MaterialCommunityIcons name="instagram" size={31} color="#fff" /></Pressable></View>
-            <View style={styles.progressArea}><View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${Math.min(100, ((status?.currentTime || 0) / (status?.duration || activeTrack.duration || 1)) * 100)}%` }]} /></View><View style={styles.timeRow}><Text style={styles.timeText}>{formatTime(status?.currentTime)}</Text><Text style={styles.timeText}>{formatTime(status?.duration || activeTrack.duration)}</Text></View></View>
+            <View style={styles.progressArea} {...seekResponder.panHandlers}><View onLayout={(event) => { progressWidth.current = Math.max(1, event.nativeEvent.layout.width); }} style={styles.progressTrack}><View style={[styles.progressFill, { width: `${Math.min(100, ((status?.currentTime || 0) / (status?.duration || activeTrack.duration || 1)) * 100)}%` }]} /></View><View style={styles.timeRow}><Text style={styles.timeText}>{formatTime(status?.currentTime)}</Text><Text style={styles.timeText}>{formatTime(status?.duration || activeTrack.duration)}</Text></View></View>
             <View style={styles.controls}><Pressable onPress={() => setIsShuffle(!isShuffle)}><MaterialIcons name="shuffle" size={25} color={isShuffle ? "#fff" : "#777"} /></Pressable><Pressable onPress={() => skip(-1)}><MaterialIcons name="skip-previous" size={32} color="#fff" /></Pressable><Pressable onPress={togglePlay} style={styles.playButton}><MaterialIcons name={status?.playing ? "pause" : "play-arrow"} size={38} color="#000" /></Pressable><Pressable onPress={() => skip(1)}><MaterialIcons name="skip-next" size={32} color="#fff" /></Pressable><Pressable onPress={() => toggleFavorite(activeTrack.id)}><MaterialIcons name={favorites.includes(activeTrack.id) ? "favorite" : "favorite-border"} size={28} color="#fff" /></Pressable></View>
             <Pressable onPress={() => setAutoNext(!autoNext)} style={styles.autoNext}><MaterialIcons name={autoNext ? "check-circle" : "radio-button-unchecked"} size={20} color={autoNext ? "#fff" : "#666"} /><Text style={styles.autoNextText}>Reproduzir próxima automaticamente</Text></Pressable>
             <FlatList data={tracks.filter((track) => track.id !== activeTrack.id)} keyExtractor={(item) => `queue-${item.id}`} style={styles.queue} renderItem={({ item }) => <Pressable onPress={() => playTrack(item)} style={styles.queueRow}><View style={styles.queueThumb}>{item.coverUri ? <Image source={{ uri: item.coverUri }} style={styles.queueThumbImage} resizeMode="cover" /> : <MaterialIcons name="play-arrow" size={16} color="#fff" />}</View><View style={styles.trackInfo}><Text numberOfLines={1} style={styles.trackTitle}>{item.title}</Text><Text numberOfLines={1} style={styles.trackArtist}>{item.artist}</Text></View><MaterialIcons name={favorites.includes(item.id) ? "favorite" : "favorite-border"} size={22} color={favorites.includes(item.id) ? "#fff" : "#777"} /></Pressable>} />
