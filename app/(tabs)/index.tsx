@@ -169,7 +169,7 @@ export default function HomeScreen() {
   const [isShuffle, setIsShuffle] = useState(false);
   const [autoNext, setAutoNext] = useState(true);
   const [loading, setLoading] = useState(true);
-  const audioPlayer = useAudioPlayer(activeTrack?.uri);
+  const audioPlayer = useAudioPlayer();
   const status = useAudioPlayerStatus(audioPlayer);
   const coverRotation = useRef(new Animated.Value(0)).current;
   const endHandled = useRef(false);
@@ -196,7 +196,7 @@ export default function HomeScreen() {
   useEffect(() => {
     async function prepare() {
       try {
-        await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true });
+        await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionModeAndroid: "doNotMix" });
         if (Platform.OS !== "web") {
           await Notifications.requestPermissionsAsync();
         }
@@ -261,9 +261,21 @@ export default function HomeScreen() {
       const uri = info?.localUri ?? track.uri;
       if (!uri) return;
       const nextTrack = { ...track, uri };
+      audioPlayer.pause();
+      audioPlayer.replace({ uri });
+      await audioPlayer.seekTo(0);
+      audioPlayer.setActiveForLockScreen(true, {
+        title: nextTrack.title,
+        artist: nextTrack.artist,
+        artworkUrl: APP_LOGO_URI,
+      }, {
+        showSeekForward: true,
+        showSeekBackward: true,
+      });
       setActiveTrack(nextTrack);
       endHandled.current = false;
       setIsExpanded(true);
+      audioPlayer.play();
       if (!track.coverUri) {
         const coverUri = await readEmbeddedCover(uri);
         if (coverUri) {
@@ -279,30 +291,28 @@ export default function HomeScreen() {
   }
 
   useEffect(() => {
-    if (!activeTrack?.uri) return;
+    if (!activeTrack) return;
     try {
-      audioPlayer.setActiveForLockScreen(true, {
+      audioPlayer.updateLockScreenMetadata({
         title: activeTrack.title,
         artist: activeTrack.artist,
         artworkUrl: APP_LOGO_URI,
       });
-      audioPlayer.play();
     } catch {
-      // A faixa inválida não deve encerrar a tela; o usuário pode tentar outra faixa.
+      // A sessão de mídia pode ainda não estar disponível no Web ou no Expo Go.
     }
-    return () => {
-      try {
-        audioPlayer.pause();
-        audioPlayer.setActiveForLockScreen(false);
-      } catch {
-        // O hook gerencia a liberação nativa do player.
-      }
-    };
-  }, [activeTrack?.uri, audioPlayer]);
+  }, [activeTrack?.id, activeTrack?.title, activeTrack?.artist, audioPlayer]);
 
   function togglePlay() {
     if (!activeTrack) return;
-    if (status?.playing) audioPlayer.pause(); else audioPlayer.play();
+    if (status?.playing) {
+      audioPlayer.pause();
+    } else {
+      if (status?.duration > 0 && status.currentTime >= status.duration - 0.25) {
+        audioPlayer.seekTo(0);
+      }
+      audioPlayer.play();
+    }
   }
 
   function skip(direction: 1 | -1) {

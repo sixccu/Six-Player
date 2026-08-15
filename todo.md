@@ -73,3 +73,8 @@
 - [x] Corrigir carregamento lento da Biblioteca no Android
 - [x] Corrigir fechamento do app ao tocar em uma música no Android
 - [x] Validar inicialização, criação do player e reprodução sem crash
+
+- [x] Corrigir anterior/próxima para iniciar a nova faixa sem pausar
+- [x] Zerar e atualizar corretamente o tempo ao trocar de faixa
+- [x] Restaurar controles de pausa e próxima/anterior nas notificações Android
+- [x] Validar o player e a sessão de mídia após as correções
