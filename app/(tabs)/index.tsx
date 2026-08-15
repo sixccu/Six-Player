@@ -79,40 +79,57 @@ function findBytes(source: Uint8Array, pattern: number[], start = 0) {
   return -1;
 }
 
+function bytesToBase64(bytes: Uint8Array) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  let output = "";
+  for (let index = 0; index < bytes.length; index += 3) {
+    const first = bytes[index];
+    const second = bytes[index + 1];
+    const third = bytes[index + 2];
+    output += alphabet[first >> 2];
+    output += alphabet[((first & 3) << 4) | (second === undefined ? 0 : second >> 4)];
+    output += second === undefined ? "=" : alphabet[((second & 15) << 2) | (third === undefined ? 0 : third >> 6)];
+    output += third === undefined ? "=" : alphabet[third & 63];
+  }
+  return output;
+}
+
 async function readEmbeddedCover(uri?: string) {
   if (!uri || Platform.OS === "web") return undefined;
   try {
     const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
     const bytes = base64ToBytes(base64);
-    if (bytes.length < 10 || bytes[0] !== 0x49 || bytes[1] !== 0x44 || bytes[2] !== 0x33) return undefined;
-    const version = bytes[3];
-    let offset = 10;
+    const tagStart = findBytes(bytes, [0x49, 0x44, 0x33], 0);
+    if (tagStart < 0 || bytes.length < tagStart + 10) return undefined;
+    const version = bytes[tagStart + 3];
+    if (version < 2 || version > 4) return undefined;
+    const headerSize = version === 2 ? 6 : 10;
+    let offset = tagStart + headerSize;
     const tagSize = version === 4
-      ? ((bytes[6] & 0x7f) << 21) | ((bytes[7] & 0x7f) << 14) | ((bytes[8] & 0x7f) << 7) | (bytes[9] & 0x7f)
-      : (bytes[6] << 21) | (bytes[7] << 14) | (bytes[8] << 7) | bytes[9];
-    const tagEnd = Math.min(bytes.length, 10 + tagSize);
-    while (offset + 10 < tagEnd) {
-      const frameId = String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
-      const frameSize = version === 4
-        ? ((bytes[offset + 4] & 0x7f) << 21) | ((bytes[offset + 5] & 0x7f) << 14) | ((bytes[offset + 6] & 0x7f) << 7) | (bytes[offset + 7] & 0x7f)
-        : (bytes[offset + 4] << 24) | (bytes[offset + 5] << 16) | (bytes[offset + 6] << 8) | bytes[offset + 7];
+      ? ((bytes[tagStart + 6] & 0x7f) << 21) | ((bytes[tagStart + 7] & 0x7f) << 14) | ((bytes[tagStart + 8] & 0x7f) << 7) | (bytes[tagStart + 9] & 0x7f)
+      : ((bytes[tagStart + 6] & 0x7f) << 21) | ((bytes[tagStart + 7] & 0x7f) << 14) | ((bytes[tagStart + 8] & 0x7f) << 7) | (bytes[tagStart + 9] & 0x7f);
+    const tagEnd = Math.min(bytes.length, tagStart + 10 + tagSize);
+    while (offset + headerSize < tagEnd) {
+      const idLength = version === 2 ? 3 : 4;
+      const frameId = String.fromCharCode(...bytes.slice(offset, offset + idLength));
+      const frameSize = version === 2
+        ? (bytes[offset + 3] << 16) | (bytes[offset + 4] << 8) | bytes[offset + 5]
+        : version === 4
+          ? ((bytes[offset + 4] & 0x7f) << 21) | ((bytes[offset + 5] & 0x7f) << 14) | ((bytes[offset + 6] & 0x7f) << 7) | (bytes[offset + 7] & 0x7f)
+          : (bytes[offset + 4] << 24) | (bytes[offset + 5] << 16) | (bytes[offset + 6] << 8) | bytes[offset + 7];
       if (!frameId.trim() || frameSize <= 0) break;
-      const frameStart = offset + (version === 2 ? 6 : 10);
+      const frameStart = offset + headerSize;
       const frameEnd = Math.min(tagEnd, frameStart + frameSize);
-      if (frameId === "APIC" && frameEnd > frameStart + 5) {
+      const isPicture = frameId === "APIC" || frameId === "PIC";
+      if (isPicture && frameEnd > frameStart + 5) {
         const payload = bytes.slice(frameStart, frameEnd);
         const jpegStart = findBytes(payload, [0xff, 0xd8, 0xff]);
         const pngStart = findBytes(payload, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
         const imageStart = jpegStart >= 0 ? jpegStart : pngStart;
-        if (imageStart >= 0) {
-          const mime = jpegStart >= 0 ? "image/jpeg" : "image/png";
-          let binary = "";
-          for (const byte of payload.slice(imageStart)) binary += String.fromCharCode(byte);
-          const encoded = typeof btoa === "function" ? btoa(binary) : undefined;
-          if (!encoded || !FileSystem.cacheDirectory) return undefined;
-          const extension = mime === "image/png" ? "png" : "jpg";
-          const coverPath = `${FileSystem.cacheDirectory}one-cover-${Date.now()}-${imageStart}.${extension}`;
-          await FileSystem.writeAsStringAsync(coverPath, encoded, { encoding: FileSystem.EncodingType.Base64 });
+        if (imageStart >= 0 && FileSystem.cacheDirectory) {
+          const extension = jpegStart >= 0 ? "jpg" : "png";
+          const coverPath = `${FileSystem.cacheDirectory}one-cover-${Math.abs(uri.length)}-${imageStart}.${extension}`;
+          await FileSystem.writeAsStringAsync(coverPath, bytesToBase64(payload.slice(imageStart)), { encoding: FileSystem.EncodingType.Base64 });
           return coverPath;
         }
       }
@@ -291,17 +308,26 @@ export default function HomeScreen() {
   }
 
   useEffect(() => {
-    if (!activeTrack) return;
+    if (!activeTrack || Platform.OS === "web") return;
+    const artworkUrl = activeTrack.coverUri ?? APP_LOGO_URI;
     try {
+      audioPlayer.setActiveForLockScreen(true, {
+        title: activeTrack.title,
+        artist: activeTrack.artist,
+        artworkUrl,
+      }, {
+        showSeekForward: true,
+        showSeekBackward: true,
+      });
       audioPlayer.updateLockScreenMetadata({
         title: activeTrack.title,
         artist: activeTrack.artist,
-        artworkUrl: APP_LOGO_URI,
+        artworkUrl,
       });
     } catch {
       // A sessão de mídia pode ainda não estar disponível no Web ou no Expo Go.
     }
-  }, [activeTrack?.id, activeTrack?.title, activeTrack?.artist, audioPlayer]);
+  }, [activeTrack?.id, activeTrack?.title, activeTrack?.artist, activeTrack?.coverUri, status?.isLoaded, status?.playing, audioPlayer]);
 
   function togglePlay() {
     if (!activeTrack) return;

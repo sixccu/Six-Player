@@ -82,3 +82,7 @@
 - [x] Adicionar bolas de brilho ambiente também na Biblioteca inicial
 - [x] Exibir a capa da faixa no mini-player inferior
 - [x] Manter a capa girando lentamente enquanto a faixa estiver ativa
+
+- [x] Restaurar a capa real das músicas no player e no mini-player
+- [x] Fazer a notificação de mídia Android aparecer com controles
+- [x] Validar capa, sessão de mídia e compilação após a correção
