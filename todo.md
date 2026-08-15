@@ -36,3 +36,6 @@
 
 - [x] Adicionar efeito sonoro curto para teste do app
 - [x] Inserir controle para reproduzir o efeito sem interferir na música principal
+
+- [x] Remover o botão de efeito sonoro do cabeçalho da Biblioteca
+- [x] Exibir a faixa de teste na Biblioteca para abrir o player ao tocar
