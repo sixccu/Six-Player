@@ -202,6 +202,10 @@ export default function HomeScreen() {
   const statusRef = useRef(status);
   const progressWidth = useRef(1);
   const seekStartTime = useRef(0);
+  const mediaControlRef = useRef<typeof import("expo-media-control") | null>(null);
+  const removeMediaListenerRef = useRef<(() => void) | null>(null);
+  const togglePlayRef = useRef<() => void>(() => undefined);
+  const skipRef = useRef<(direction: 1 | -1) => void>(() => undefined);
 
   useEffect(() => {
     statusRef.current = status;
@@ -293,6 +297,38 @@ export default function HomeScreen() {
   }, []);
 
   useEffect(() => {
+    if (Platform.OS === "web") return;
+    let cancelled = false;
+    async function initializeMediaControls() {
+      try {
+        const mediaControl = await import("expo-media-control");
+        if (cancelled) return;
+        mediaControlRef.current = mediaControl;
+        await mediaControl.MediaControl.enableMediaControls({
+          capabilities: [mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.NEXT_TRACK, mediaControl.Command.PREVIOUS_TRACK],
+          compactCapabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.NEXT_TRACK],
+          notification: { icon: "ic_notification", color: "#000000" },
+        });
+        if (cancelled) return;
+        removeMediaListenerRef.current = mediaControl.MediaControl.addListener((event) => {
+          if (event.command === mediaControl.Command.NEXT_TRACK) skipRef.current(1);
+          if (event.command === mediaControl.Command.PREVIOUS_TRACK) skipRef.current(-1);
+          if (event.command === mediaControl.Command.PLAY || event.command === mediaControl.Command.PAUSE) togglePlayRef.current();
+        });
+      } catch {
+        // O módulo só fica disponível após um build nativo; o Expo Go continua usando expo-audio.
+      }
+    }
+    void initializeMediaControls();
+    return () => {
+      cancelled = true;
+      removeMediaListenerRef.current?.();
+      removeMediaListenerRef.current = null;
+      void mediaControlRef.current?.MediaControl.disableMediaControls().catch(() => undefined);
+    };
+  }, []);
+
+  useEffect(() => {
     coverRotation.stopAnimation();
     coverRotation.setValue(0);
     if (!activeTrack) return;
@@ -374,6 +410,21 @@ export default function HomeScreen() {
         artist: activeTrack.artist,
         artworkUrl,
       });
+      const mediaControl = mediaControlRef.current;
+      if (mediaControl) {
+        void mediaControl.MediaControl.updateMetadata({
+          title: activeTrack.title,
+          artist: activeTrack.artist,
+          artwork: { uri: artworkUrl },
+          duration: status.duration || activeTrack.duration || 0,
+          elapsedTime: status.currentTime || 0,
+        }).catch(() => undefined);
+        void mediaControl.MediaControl.updatePlaybackState(
+          status.playing ? mediaControl.PlaybackState.PLAYING : mediaControl.PlaybackState.PAUSED,
+          status.currentTime || 0,
+          status.playing ? 1 : 0,
+        ).catch(() => undefined);
+      }
     } catch {
       // A sessão de mídia pode ainda não estar disponível no Web ou no Expo Go.
     }
@@ -421,6 +472,9 @@ export default function HomeScreen() {
     if (nextIndex >= tracks.length) nextIndex = 0;
     playTrack(tracks[nextIndex]);
   }
+
+  togglePlayRef.current = togglePlay;
+  skipRef.current = skip;
 
   const spin = coverRotation.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
   const activeCover = activeTrack?.coverUri ? { uri: activeTrack.coverUri } : USER_LOGO;

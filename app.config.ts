@@ -92,6 +92,14 @@ const config: ExpoConfig = {
   plugins: [
     "expo-router",
     [
+      "expo-media-control",
+      {
+        enableBackgroundAudio: true,
+        audioSessionCategory: "playback",
+        notificationIcon: "./assets/images/android-icon-monochrome.png",
+      },
+    ],
+    [
       "expo-audio",
       {
         microphonePermission: "Allow $(PRODUCT_NAME) to access your microphone.",

@@ -112,5 +112,8 @@
 - [x] Exibir voltar, avançar, pausa e progresso na notificação Android
 
 - [x] Usar o logo do one como artwork da notificação Android
-- [ ] Trocar os controles de ±10 segundos por faixa anterior/próxima na notificação; a versão atual do expo-audio não expõe essas ações e requer módulo nativo Android
+- [x] Trocar os controles de ±10 segundos por faixa anterior/próxima na notificação usando expo-media-control
 - [x] Corrigir a aparência de capas repetidas na Biblioteca com cache v2 e chave hash por URI
+
+- [x] Implementar ações nativas Android de faixa anterior e próxima na notificação via expo-media-control
+- [x] Conectar as ações da notificação às funções skip(-1) e skip(1) do player
