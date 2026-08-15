@@ -66,3 +66,6 @@
 - [x] Corrigir a decodificação da capa incorporada do MP3 no Android
 - [x] Garantir que a capa seja exibida e recortada corretamente no círculo
 - [x] Validar a rotação da capa real durante a reprodução
+
+- [x] Remover Funk Mi Camino da Biblioteca e dos assets do projeto
+- [x] Validar que o player continua compilando sem a faixa removida
