@@ -26,7 +26,8 @@ import {
 import { ScreenContainer } from "@/components/screen-container";
 
 const USER_LOGO = require("../../assets/images/icon.png");
-const APP_LOGO_URI = Asset.fromModule(USER_LOGO).uri;
+const APP_LOGO_ASSET = Asset.fromModule(USER_LOGO);
+const APP_LOGO_URI = APP_LOGO_ASSET.localUri ?? APP_LOGO_ASSET.uri;
 const INSTAGRAM_URL = "https://www.instagram.com/onexxe?igsh=MXhiZXVidmFybWh3Zw==";
 
 type Track = {
@@ -75,6 +76,15 @@ function findBytes(source: Uint8Array, pattern: number[], start = 0) {
     if (found) return index;
   }
   return -1;
+}
+
+function coverCacheKey(uri: string) {
+  let hash = 2166136261;
+  for (let index = 0; index < uri.length; index += 1) {
+    hash ^= uri.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `${Math.abs(hash >>> 0)}-${uri.length}`;
 }
 
 function bytesToBase64(bytes: Uint8Array) {
@@ -126,7 +136,7 @@ async function readEmbeddedCover(uri?: string) {
         const imageStart = jpegStart >= 0 ? jpegStart : pngStart;
         if (imageStart >= 0 && FileSystem.cacheDirectory) {
           const extension = jpegStart >= 0 ? "jpg" : "png";
-          const coverPath = `${FileSystem.cacheDirectory}one-cover-${Math.abs(uri.length)}-${imageStart}.${extension}`;
+          const coverPath = `${FileSystem.cacheDirectory}one-cover-${coverCacheKey(uri)}-${imageStart}.${extension}`;
           await FileSystem.writeAsStringAsync(coverPath, bytesToBase64(payload.slice(imageStart)), { encoding: FileSystem.EncodingType.Base64 });
           return coverPath;
         }
@@ -228,10 +238,10 @@ export default function HomeScreen() {
         if (!coverUri || scanId !== coverScanId.current) continue;
         setTracks((current) => current.map((item) => item.id === track.id ? { ...item, coverUri } : item));
         setActiveTrack((current) => current?.id === track.id ? { ...current, coverUri } : current);
-        const stored = await AsyncStorage.getItem("one.coverCache").catch(() => null);
+        const stored = await AsyncStorage.getItem("one.coverCache.v2").catch(() => null);
         const cache = stored ? JSON.parse(stored) as Record<string, string> : {};
         cache[track.id] = coverUri;
-        await AsyncStorage.setItem("one.coverCache", JSON.stringify(cache)).catch(() => undefined);
+        await AsyncStorage.setItem("one.coverCache.v2", JSON.stringify(cache)).catch(() => undefined);
       } catch {
         // Uma faixa sem capa não interrompe o pré-carregamento das demais.
       }
@@ -247,6 +257,7 @@ export default function HomeScreen() {
           return;
         }
         await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionModeAndroid: "doNotMix" });
+        await APP_LOGO_ASSET.downloadAsync();
         await setIsAudioActiveAsync(true);
         if (Platform.OS === "android") {
           await Notifications.setNotificationChannelAsync("one-media", {
@@ -262,7 +273,7 @@ export default function HomeScreen() {
         const permission = await MediaLibrary.requestPermissionsAsync(false, ["audio"]);
         if (permission.granted) {
           const result = await MediaLibrary.getAssetsAsync({ first: 100, mediaType: ["audio"], sortBy: ["modificationTime"] });
-          const storedCovers = await AsyncStorage.getItem("one.coverCache").catch(() => null);
+          const storedCovers = await AsyncStorage.getItem("one.coverCache.v2").catch(() => null);
           let coverCache: Record<string, string> = {};
           try { coverCache = storedCovers ? JSON.parse(storedCovers) : {}; } catch { coverCache = {}; }
           const localTracks = result.assets.map((asset) => {
@@ -351,15 +362,12 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!activeTrack || Platform.OS === "web" || !status?.isLoaded) return;
-    const artworkUrl = activeTrack.coverUri ?? APP_LOGO_URI;
+    const artworkUrl = APP_LOGO_URI;
     try {
       audioPlayer.setActiveForLockScreen(true, {
         title: activeTrack.title,
         artist: activeTrack.artist,
         artworkUrl,
-      }, {
-        showSeekForward: true,
-        showSeekBackward: true,
       });
       audioPlayer.updateLockScreenMetadata({
         title: activeTrack.title,
