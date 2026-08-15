@@ -90,3 +90,7 @@
 - [x] Reintroduzir o MP3 Funk Mi Camino como faixa de teste
 - [x] Preservar e validar a capa incorporada no player
 - [x] Validar reprodução e notificações Android com a faixa adicionada
+
+- [x] Corrigir a prévia Web presa no carregamento
+- [x] Manter a faixa de teste sem bloquear o bundle da prévia
+- [x] Validar prévia Web e preservar o fluxo Android

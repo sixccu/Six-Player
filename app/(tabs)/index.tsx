@@ -220,10 +220,12 @@ export default function HomeScreen() {
   useEffect(() => {
     async function prepare() {
       try {
-        await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionModeAndroid: "doNotMix" });
-        if (Platform.OS !== "web") {
-          await Notifications.requestPermissionsAsync();
+        if (Platform.OS === "web") {
+          setTracks(fallbackTracks);
+          return;
         }
+        await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionModeAndroid: "doNotMix" });
+        await Notifications.requestPermissionsAsync();
         const permission = await MediaLibrary.requestPermissionsAsync(false, ["audio"]);
         if (permission.granted) {
           const result = await MediaLibrary.getAssetsAsync({ first: 100, mediaType: ["audio"], sortBy: ["modificationTime"] });
