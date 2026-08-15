@@ -30,3 +30,6 @@
 - [x] Filtrar músicas por título e artista enquanto o usuário pesquisa
 
 - [x] Usar uma área de conteúdo estreita deslocada para a direita, mantendo logo e nome one visíveis no topo
+
+- [x] Reverter a largura/alinhamento aplicados ao app e manter o one centralizado
+- [x] Ajustar somente o painel do chat para ficar estreito e à direita (fora do código do app; o preview não controla o painel da interface)
