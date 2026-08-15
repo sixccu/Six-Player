@@ -39,3 +39,6 @@
 
 - [x] Remover o botão de efeito sonoro do cabeçalho da Biblioteca
 - [x] Exibir a faixa de teste na Biblioteca para abrir o player ao tocar
+
+- [x] Ler a capa incorporada dos arquivos de música baixados
+- [x] Exibir a capa no círculo do player e manter o logo como fallback

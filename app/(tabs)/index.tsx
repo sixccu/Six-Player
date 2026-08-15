@@ -2,6 +2,7 @@ import { MaterialIcons } from "@expo/vector-icons";
 import * as MediaLibrary from "expo-media-library";
 import * as Notifications from "expo-notifications";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as FileSystem from "expo-file-system/legacy";
 import { createAudioPlayer, setAudioModeAsync, useAudioPlayerStatus } from "expo-audio";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -31,6 +32,7 @@ type Track = {
   artist: string;
   uri?: string;
   duration?: number;
+  coverUri?: string;
 };
 
 const testTrack: Track = { id: "test-chime", title: "Faixa de teste", artist: "one • teste do player", uri: TEST_SOUND, duration: 0.42 };
@@ -41,6 +43,83 @@ function formatTime(value = 0) {
   const minutes = Math.floor(value / 60);
   const seconds = Math.floor(value % 60).toString().padStart(2, "0");
   return `${minutes}:${seconds}`;
+}
+
+function base64ToBytes(value: string) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const clean = value.replace(/[^A-Za-z0-9+/=]/g, "");
+  const bytes = new Uint8Array(Math.floor((clean.length * 3) / 4));
+  let buffer = 0;
+  let bits = 0;
+  let index = 0;
+  for (const char of clean) {
+    if (char === "=") break;
+    const digit = alphabet.indexOf(char);
+    if (digit < 0) continue;
+    buffer = (buffer << 6) | digit;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes[index++] = (buffer >> bits) & 0xff;
+    }
+  }
+  return bytes.slice(0, index);
+}
+
+function findBytes(source: Uint8Array, pattern: number[], start = 0) {
+  for (let index = start; index <= source.length - pattern.length; index += 1) {
+    let found = true;
+    for (let offset = 0; offset < pattern.length; offset += 1) {
+      if (source[index + offset] !== pattern[offset]) { found = false; break; }
+    }
+    if (found) return index;
+  }
+  return -1;
+}
+
+async function readEmbeddedCover(uri?: string) {
+  if (!uri || Platform.OS === "web") return undefined;
+  try {
+    const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+    const bytes = base64ToBytes(base64);
+    if (bytes.length < 10 || bytes[0] !== 0x49 || bytes[1] !== 0x44 || bytes[2] !== 0x33) return undefined;
+    const version = bytes[3];
+    let offset = 10;
+    const tagSize = version === 4
+      ? ((bytes[6] & 0x7f) << 21) | ((bytes[7] & 0x7f) << 14) | ((bytes[8] & 0x7f) << 7) | (bytes[9] & 0x7f)
+      : (bytes[6] << 21) | (bytes[7] << 14) | (bytes[8] << 7) | bytes[9];
+    const tagEnd = Math.min(bytes.length, 10 + tagSize);
+    while (offset + 10 < tagEnd) {
+      const frameId = String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
+      const frameSize = version === 4
+        ? ((bytes[offset + 4] & 0x7f) << 21) | ((bytes[offset + 5] & 0x7f) << 14) | ((bytes[offset + 6] & 0x7f) << 7) | (bytes[offset + 7] & 0x7f)
+        : (bytes[offset + 4] << 24) | (bytes[offset + 5] << 16) | (bytes[offset + 6] << 8) | bytes[offset + 7];
+      if (!frameId.trim() || frameSize <= 0) break;
+      const frameStart = offset + (version === 2 ? 6 : 10);
+      const frameEnd = Math.min(tagEnd, frameStart + frameSize);
+      if (frameId === "APIC" && frameEnd > frameStart + 5) {
+        const payload = bytes.slice(frameStart, frameEnd);
+        const jpegStart = findBytes(payload, [0xff, 0xd8, 0xff]);
+        const pngStart = findBytes(payload, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+        const imageStart = jpegStart >= 0 ? jpegStart : pngStart;
+        if (imageStart >= 0) {
+          const mime = jpegStart >= 0 ? "image/jpeg" : "image/png";
+          let binary = "";
+          for (const byte of payload.slice(imageStart)) binary += String.fromCharCode(byte);
+          const encoded = typeof btoa === "function" ? btoa(binary) : undefined;
+          if (!encoded || !FileSystem.cacheDirectory) return undefined;
+          const extension = mime === "image/png" ? "png" : "jpg";
+          const coverPath = `${FileSystem.cacheDirectory}one-cover-${Date.now()}-${imageStart}.${extension}`;
+          await FileSystem.writeAsStringAsync(coverPath, encoded, { encoding: FileSystem.EncodingType.Base64 });
+          return coverPath;
+        }
+      }
+      offset = frameEnd;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
 }
 
 function parseTrackMetadata(filename: string, metadataArtist?: string) {
@@ -123,10 +202,14 @@ export default function HomeScreen() {
         const permission = await MediaLibrary.requestPermissionsAsync(false, ["audio"]);
         if (permission.granted) {
           const result = await MediaLibrary.getAssetsAsync({ first: 100, mediaType: ["audio"], sortBy: ["modificationTime"] });
-          setTracks([testTrack, ...result.assets.map((asset) => {
+          const localTracks = await Promise.all(result.assets.map(async (asset) => {
             const metadata = parseTrackMetadata(asset.filename, (asset as unknown as { artist?: string }).artist);
-            return { id: asset.id, title: metadata.title, artist: metadata.artist, uri: asset.uri, duration: asset.duration };
-          })]);
+            const info = await MediaLibrary.getAssetInfoAsync(asset).catch(() => undefined);
+            const uri = info?.localUri ?? asset.uri;
+            const coverUri = await readEmbeddedCover(uri);
+            return { id: asset.id, title: metadata.title, artist: metadata.artist, uri, duration: asset.duration, coverUri };
+          }));
+          setTracks([testTrack, ...localTracks]);
         }
       } catch {
         setTracks(fallbackTracks);
@@ -197,6 +280,7 @@ export default function HomeScreen() {
   }
 
   const spin = coverRotation.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
+  const activeCover = activeTrack?.coverUri ? { uri: activeTrack.coverUri } : USER_LOGO;
 
   return (
     <ScreenContainer edges={["top", "bottom", "left", "right"]} containerClassName="bg-black">
@@ -249,7 +333,7 @@ export default function HomeScreen() {
       <Modal visible={isExpanded} animationType="slide" onRequestClose={() => setIsExpanded(false)}>
         <View style={styles.playerScreen}><AmbientLights /><Pressable onPress={() => setIsExpanded(false)} style={styles.closeButton} hitSlop={15}><MaterialIcons name="keyboard-arrow-down" size={30} color="#fff" /></Pressable>
           {activeTrack && <>
-            <Animated.View style={[styles.cover, { transform: [{ rotate: spin }] }]}><Image source={USER_LOGO} style={styles.coverImage} /></Animated.View>
+            <Animated.View style={[styles.cover, { transform: [{ rotate: spin }] }]}><Image source={activeCover} style={styles.coverImage} /></Animated.View>
             <View style={styles.playerMeta}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text><Text style={styles.playerArtist}>{activeTrack.artist}</Text></View>
             <View style={styles.progressArea}><View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${Math.min(100, ((status?.currentTime || 0) / (status?.duration || activeTrack.duration || 1)) * 100)}%` }]} /></View><View style={styles.timeRow}><Text style={styles.timeText}>{formatTime(status?.currentTime)}</Text><Text style={styles.timeText}>{formatTime(status?.duration || activeTrack.duration)}</Text></View></View>
             <View style={styles.controls}><Pressable onPress={() => setIsShuffle(!isShuffle)}><MaterialIcons name="shuffle" size={25} color={isShuffle ? "#fff" : "#777"} /></Pressable><Pressable onPress={() => skip(-1)}><MaterialIcons name="skip-previous" size={32} color="#fff" /></Pressable><Pressable onPress={togglePlay} style={styles.playButton}><MaterialIcons name={status?.playing ? "pause" : "play-arrow"} size={38} color="#000" /></Pressable><Pressable onPress={() => skip(1)}><MaterialIcons name="skip-next" size={32} color="#fff" /></Pressable><Pressable onPress={() => toggleFavorite(activeTrack.id)}><MaterialIcons name={favorites.includes(activeTrack.id) ? "favorite" : "favorite-border"} size={28} color="#fff" /></Pressable></View>
