@@ -238,3 +238,8 @@
 - [x] Adaptar a animação do vídeo de referência para o fundo, usando a mesma cor das bolas
 
 - [x] Criar a animação de fundo diretamente no código, sem inserir o vídeo, com loop infinito e cor igual às bolas
+
+- [x] Remover os sinais de mais animados e manter somente as bolas de fundo originais
+
+- [x] Fazer as bolas agitarem 20% durante graves, usando 50% da velocidade atual
+- [x] Remover completamente os sinais de mais animados do fundo

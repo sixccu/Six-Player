@@ -260,45 +260,8 @@ function RepeatModeIcon({ once, color }: { once: boolean; color: string }) {
   );
 }
 
-const AMBIENT_PARTICLES = [
-  { id: "particle-1", left: 12, size: 7, duration: 9800, delay: 0, travel: 22 },
-  { id: "particle-2", left: 31, size: 5, duration: 12400, delay: 1800, travel: -18 },
-  { id: "particle-3", left: 48, size: 9, duration: 10800, delay: 4200, travel: 26 },
-  { id: "particle-4", left: 67, size: 6, duration: 13600, delay: 2600, travel: -24 },
-  { id: "particle-5", left: 84, size: 8, duration: 11600, delay: 6200, travel: 16 },
-] as const;
-
-function AmbientParticle({ color, size, left, duration, delay, travel }: { color: string; size: number; left: number; duration: number; delay: number; travel: number }) {
-  const progress = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    let cancelled = false;
-    const play = () => {
-      if (cancelled) return;
-      progress.setValue(0);
-      Animated.sequence([
-        Animated.delay(delay),
-        Animated.timing(progress, { toValue: 1, duration, easing: Easing.linear, useNativeDriver: true }),
-      ]).start(({ finished }) => {
-        if (finished && !cancelled) play();
-      });
-    };
-    play();
-    return () => {
-      cancelled = true;
-      progress.stopAnimation();
-    };
-  }, [delay, duration, progress]);
-  const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [-28, 420] });
-  const translateX = progress.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, travel, travel * -0.45] });
-  const opacity = progress.interpolate({ inputRange: [0, 0.08, 0.76, 1], outputRange: [0, 1, 0.5, 0] });
-  const particleColor = withAlpha(color, 0.24);
-  return (
-    <Animated.View pointerEvents="none" style={[styles.ambientParticle, { width: size, height: size, left: `${left}%`, opacity, transform: [{ translateX }, { translateY }, { rotate: "45deg" }] }]}>
-      <View style={[styles.ambientParticleHorizontal, { backgroundColor: particleColor }]} />
-      <View style={[styles.ambientParticleVertical, { backgroundColor: particleColor }]} />
-    </Animated.View>
-  );
-}
+const BASS_AGITATION_INTENSITY = 0.2;
+const BASS_AGITATION_SPEED = 0.5;
 
 function AmbientLights({ cover, color, bassPulse }: { cover?: { uri: string } | number; color?: string; bassPulse: Animated.Value }) {
   const drift = useRef(new Animated.Value(0)).current;
@@ -312,14 +275,17 @@ function AmbientLights({ cover, color, bassPulse }: { cover?: { uri: string } | 
   }, [drift]);
   const translateX = drift.interpolate({ inputRange: [0, 1], outputRange: [-90, 80] });
   const translateY = drift.interpolate({ inputRange: [0, 1], outputRange: [50, -20] });
+  const bassShakeX = bassPulse.interpolate({ inputRange: [0, 0.18, 0.36, 0.54, 0.72, 0.9, 1], outputRange: [0, -24 * BASS_AGITATION_INTENSITY, 24 * BASS_AGITATION_INTENSITY, -18 * BASS_AGITATION_INTENSITY, 16 * BASS_AGITATION_INTENSITY, -8 * BASS_AGITATION_INTENSITY, 0] });
+  const bassShakeY = bassPulse.interpolate({ inputRange: [0, 0.18, 0.36, 0.54, 0.72, 0.9, 1], outputRange: [0, 14 * BASS_AGITATION_INTENSITY, -14 * BASS_AGITATION_INTENSITY, 10 * BASS_AGITATION_INTENSITY, -8 * BASS_AGITATION_INTENSITY, 4 * BASS_AGITATION_INTENSITY, 0] });
+  const bassRotation = bassPulse.interpolate({ inputRange: [0, 0.18, 0.36, 0.54, 0.72, 0.9, 1], outputRange: ["0deg", "-1.6deg", "1.6deg", "-1.2deg", "1deg", "-0.5deg", "0deg"] });
+  const bassScale = bassPulse.interpolate({ inputRange: [0, 0.36, 0.72, 1], outputRange: [1, 1 + (0.1 * BASS_AGITATION_INTENSITY), 1 + (0.05 * BASS_AGITATION_INTENSITY), 1] });
   const ambientColor = ambientColorFor(cover, color);
+  const secondTranslateX = Animated.multiply(translateX, -0.55);
+  const secondTranslateY = Animated.multiply(translateY, -0.4);
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Animated.View style={[styles.ambientOne, { backgroundColor: withAlpha(ambientColor, 0.2) }, { transform: [{ translateX }, { translateY }] }]} />
-      <Animated.View style={[styles.ambientTwo, { backgroundColor: withAlpha(ambientColor, 0.2) }, { transform: [{ translateX: Animated.multiply(translateX, -0.55) }, { translateY: Animated.multiply(translateY, -0.4) }] }]} />
-      {AMBIENT_PARTICLES.map((particle) => <AmbientParticle key={particle.id} color={ambientColor} size={particle.size} left={particle.left} duration={particle.duration} delay={particle.delay} travel={particle.travel} />)}
-      <Animated.View pointerEvents="none" style={[styles.ambientRippleOne, { borderColor: withAlpha(ambientColor, 0.3), opacity: bassPulse.interpolate({ inputRange: [0, 0.18, 1], outputRange: [0, 0.55, 0] }), transform: [{ translateX }, { translateY }, { scale: bassPulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.48] }) }] }]} />
-      <Animated.View pointerEvents="none" style={[styles.ambientRippleTwo, { borderColor: withAlpha(ambientColor, 0.24), opacity: bassPulse.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 0.42, 0] }), transform: [{ translateX: Animated.multiply(translateX, -0.55) }, { translateY: Animated.multiply(translateY, -0.4) }, { scale: bassPulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.38] }) }] }]} />
+      <Animated.View style={[styles.ambientOne, { backgroundColor: withAlpha(ambientColor, 0.2) }, { transform: [{ translateX: Animated.add(translateX, bassShakeX) }, { translateY: Animated.add(translateY, bassShakeY) }, { rotate: bassRotation }, { scale: bassScale }] }]} />
+      <Animated.View style={[styles.ambientTwo, { backgroundColor: withAlpha(ambientColor, 0.2) }, { transform: [{ translateX: Animated.add(secondTranslateX, Animated.multiply(bassShakeX, -0.8)) }, { translateY: Animated.add(secondTranslateY, Animated.multiply(bassShakeY, -0.8)) }, { rotate: bassRotation }, { scale: bassScale }] }]} />
     </View>
   );
 }
@@ -394,7 +360,7 @@ export default function HomeScreen() {
           lastBassPulseAt.current = now;
           bassPulse.stopAnimation();
           bassPulse.setValue(0);
-          Animated.timing(bassPulse, { toValue: 1, duration: 680, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(({ finished }) => {
+          Animated.timing(bassPulse, { toValue: 1, duration: Math.round(680 / BASS_AGITATION_SPEED), easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(({ finished }) => {
             if (finished) bassPulse.setValue(0);
           });
         }
@@ -824,5 +790,5 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#000" }, header: { width: "100%", minWidth: 0, height: 76, paddingHorizontal: 22, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, searchBox: { width: 180, minWidth: 120, maxWidth: 180, flexShrink: 1, height: 38, paddingHorizontal: 10, borderRadius: 10, backgroundColor: "#151515", flexDirection: "row", alignItems: "center", gap: 7, overflow: "hidden" }, searchInput: { flex: 1, minWidth: 0, width: 0, flexShrink: 1, color: "#fff", fontSize: 15, paddingVertical: 0 }, brand: { flexDirection: "row", alignItems: "center", gap: 10 }, brandName: { color: "#fff", fontSize: 22, fontWeight: "700", letterSpacing: -0.5 },   tabHeading: { flexDirection: "row", gap: 24, paddingHorizontal: 22, paddingBottom: 16 }, heading: { color: "#555", fontSize: 16, fontWeight: "700" }, headingActive: { color: "#fff" }, list: { paddingBottom: 110 }, loader: { marginTop: 80 }, trackRow: { minHeight: 76, paddingHorizontal: 22, paddingVertical: 12, flexDirection: "row", alignItems: "center", borderBottomColor: "#101010", borderBottomWidth: 1, gap: 15 }, trackThumb: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#151515", alignItems: "center", justifyContent: "center", overflow: "hidden" }, trackThumbImage: { width: "100%", height: "100%" }, trackInfo: { flex: 1, minWidth: 0 }, trackTitle: { color: "#f5f5f5", fontSize: 15, fontWeight: "700" }, trackArtist: { color: "#777", fontSize: 13, marginTop: 4 }, empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 120 }, emptyText: { color: "#777", marginTop: 18, fontSize: 14 }, bottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, height: 82, paddingBottom: 12, backgroundColor: "#000", borderTopColor: "#111", borderTopWidth: 1, flexDirection: "row", justifyContent: "space-around", alignItems: "center" }, bottomItem: { alignItems: "center", gap: 3, minWidth: 110 }, bottomText: { color: "#666", fontSize: 12 }, bottomTextActive: { color: "#fff" }, miniPlayer: { position: "absolute", left: 12, right: 12, bottom: 84, padding: 10, backgroundColor: "#151515", borderRadius: 12, flexDirection: "row", alignItems: "center", gap: 10 }, miniCover: { width: 44, height: 44, borderRadius: 22, overflow: "hidden", backgroundColor: "#202020" }, miniCoverImage: { width: "100%", height: "100%" }, miniInfo: { flex: 1 }, playerScreen: { flex: 1, backgroundColor: "#000", paddingTop: 44, paddingHorizontal: 20, overflow: "hidden" }, closeButton: { height: 40, alignItems: "flex-start" }, cover: { alignSelf: "center", width: 290, height: 290, borderRadius: 145, backgroundColor: "#151515", marginTop: 10, overflow: "hidden", shadowColor: "#fff", shadowOpacity: 0.08, shadowRadius: 30, shadowOffset: { width: 0, height: 0 } }, coverImage: { width: "100%", height: "100%" }, playerMetaRow: { marginTop: 32, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }, playerMeta: { flex: 1 }, playerTitle: { color: "#fff", fontSize: 22, fontWeight: "800" }, playerArtist: { color: "#777", fontSize: 15, marginTop: 8 }, instagramButton: { width: 42, height: 42, alignItems: "center", justifyContent: "center" }, progressArea: { marginTop: 25 }, progressTrack: { height: 4, borderRadius: 2, backgroundColor: "#383838", overflow: "hidden" }, progressFill: { height: 4, backgroundColor: "#fff" }, timeRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 8 }, timeText: { color: "#777", fontSize: 11 }, controls: { marginTop: 26, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, playButton: { width: 72, height: 72, borderRadius: 36, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" }, modeButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" }, modeButtonActive: { backgroundColor: "transparent" }, repeatButton: { width: 50, height: 50, borderRadius: 25 }, repeatIcon: { width: 34, height: 34, alignItems: "center", justifyContent: "center" }, repeatOneBadge: { position: "absolute", right: 2, bottom: 1, fontSize: 10, lineHeight: 11, fontWeight: "800" }, queue: { marginTop: 18 }, queueRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomColor: "#111", borderBottomWidth: 1 }, queueThumb: { width: 34, height: 34, borderRadius: 17, backgroundColor: "#151515", alignItems: "center", justifyContent: "center", overflow: "hidden" }, queueThumbImage: { width: "100%", height: "100%" },   ambientParticle: { position: "absolute", top: -20 }, ambientParticleHorizontal: { position: "absolute", left: 0, right: 0, top: "50%", height: 1.4, marginTop: -0.7, borderRadius: 1 }, ambientParticleVertical: { position: "absolute", top: 0, bottom: 0, left: "50%", width: 1.4, marginLeft: -0.7, borderRadius: 1 }, ambientOne: { position: "absolute", width: 280, height: 280, borderRadius: 140, backgroundColor: "rgba(16,16,16,0.38)", top: 90, left: -140 }, ambientTwo: { position: "absolute", width: 250, height: 250, borderRadius: 125, backgroundColor: "rgba(21,21,21,0.32)", bottom: -90, right: -130 }, ambientRippleOne: { position: "absolute", width: 280, height: 280, borderRadius: 140, borderWidth: 1.5, top: 90, left: -140 }, ambientRippleTwo: { position: "absolute", width: 250, height: 250, borderRadius: 125, borderWidth: 1.5, bottom: -90, right: -130 },
+  screen: { flex: 1, backgroundColor: "#000" }, header: { width: "100%", minWidth: 0, height: 76, paddingHorizontal: 22, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, searchBox: { width: 180, minWidth: 120, maxWidth: 180, flexShrink: 1, height: 38, paddingHorizontal: 10, borderRadius: 10, backgroundColor: "#151515", flexDirection: "row", alignItems: "center", gap: 7, overflow: "hidden" }, searchInput: { flex: 1, minWidth: 0, width: 0, flexShrink: 1, color: "#fff", fontSize: 15, paddingVertical: 0 }, brand: { flexDirection: "row", alignItems: "center", gap: 10 }, brandName: { color: "#fff", fontSize: 22, fontWeight: "700", letterSpacing: -0.5 },   tabHeading: { flexDirection: "row", gap: 24, paddingHorizontal: 22, paddingBottom: 16 }, heading: { color: "#555", fontSize: 16, fontWeight: "700" }, headingActive: { color: "#fff" }, list: { paddingBottom: 110 }, loader: { marginTop: 80 }, trackRow: { minHeight: 76, paddingHorizontal: 22, paddingVertical: 12, flexDirection: "row", alignItems: "center", borderBottomColor: "#101010", borderBottomWidth: 1, gap: 15 }, trackThumb: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#151515", alignItems: "center", justifyContent: "center", overflow: "hidden" }, trackThumbImage: { width: "100%", height: "100%" }, trackInfo: { flex: 1, minWidth: 0 }, trackTitle: { color: "#f5f5f5", fontSize: 15, fontWeight: "700" }, trackArtist: { color: "#777", fontSize: 13, marginTop: 4 }, empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 120 }, emptyText: { color: "#777", marginTop: 18, fontSize: 14 }, bottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, height: 82, paddingBottom: 12, backgroundColor: "#000", borderTopColor: "#111", borderTopWidth: 1, flexDirection: "row", justifyContent: "space-around", alignItems: "center" }, bottomItem: { alignItems: "center", gap: 3, minWidth: 110 }, bottomText: { color: "#666", fontSize: 12 }, bottomTextActive: { color: "#fff" }, miniPlayer: { position: "absolute", left: 12, right: 12, bottom: 84, padding: 10, backgroundColor: "#151515", borderRadius: 12, flexDirection: "row", alignItems: "center", gap: 10 }, miniCover: { width: 44, height: 44, borderRadius: 22, overflow: "hidden", backgroundColor: "#202020" }, miniCoverImage: { width: "100%", height: "100%" }, miniInfo: { flex: 1 }, playerScreen: { flex: 1, backgroundColor: "#000", paddingTop: 44, paddingHorizontal: 20, overflow: "hidden" }, closeButton: { height: 40, alignItems: "flex-start" }, cover: { alignSelf: "center", width: 290, height: 290, borderRadius: 145, backgroundColor: "#151515", marginTop: 10, overflow: "hidden", shadowColor: "#fff", shadowOpacity: 0.08, shadowRadius: 30, shadowOffset: { width: 0, height: 0 } }, coverImage: { width: "100%", height: "100%" }, playerMetaRow: { marginTop: 32, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }, playerMeta: { flex: 1 }, playerTitle: { color: "#fff", fontSize: 22, fontWeight: "800" }, playerArtist: { color: "#777", fontSize: 15, marginTop: 8 }, instagramButton: { width: 42, height: 42, alignItems: "center", justifyContent: "center" }, progressArea: { marginTop: 25 }, progressTrack: { height: 4, borderRadius: 2, backgroundColor: "#383838", overflow: "hidden" }, progressFill: { height: 4, backgroundColor: "#fff" }, timeRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 8 }, timeText: { color: "#777", fontSize: 11 }, controls: { marginTop: 26, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, playButton: { width: 72, height: 72, borderRadius: 36, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" }, modeButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" }, modeButtonActive: { backgroundColor: "transparent" }, repeatButton: { width: 50, height: 50, borderRadius: 25 }, repeatIcon: { width: 34, height: 34, alignItems: "center", justifyContent: "center" }, repeatOneBadge: { position: "absolute", right: 2, bottom: 1, fontSize: 10, lineHeight: 11, fontWeight: "800" }, queue: { marginTop: 18 }, queueRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomColor: "#111", borderBottomWidth: 1 }, queueThumb: { width: 34, height: 34, borderRadius: 17, backgroundColor: "#151515", alignItems: "center", justifyContent: "center", overflow: "hidden" }, queueThumbImage: { width: "100%", height: "100%" },   ambientOne: { position: "absolute", width: 280, height: 280, borderRadius: 140, backgroundColor: "rgba(16,16,16,0.38)", top: 90, left: -140 }, ambientTwo: { position: "absolute", width: 250, height: 250, borderRadius: 125, backgroundColor: "rgba(21,21,21,0.32)", bottom: -90, right: -130 },
 });
