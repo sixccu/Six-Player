@@ -239,10 +239,10 @@ function lightenHex(hex: string, amount: number) {
 function ShuffleModeIcon({ color }: { color: string }) {
   return (
     <Svg width={30} height={30} viewBox="0 0 30 30" fill="none" pointerEvents="none">
-      <Path d="M4 8.5H6.3C8.2 8.5 9.3 9.5 10.4 11.2L19.6 18.8C20.7 20.5 21.8 21.5 23.7 21.5H26" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-      <Path d="M20.5 7.5H23.7C24.7 7.5 25.5 8.3 25.5 9.3V11.5" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-      <Path d="M22.5 5.5L25.5 8.5L28 5.5" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-      <Path d="M4 21.5H6.3C8.2 21.5 9.3 20.5 10.4 18.8L13 16.3" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M3.8 8H6.3C8.2 8 9.7 8.9 10.9 10.4L19.1 19.6C20.3 21.1 21.8 22 23.7 22H26.2" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M3.8 22H6.3C8.2 22 9.7 21.1 10.9 19.6L19.1 10.4C20.3 8.9 21.8 8 23.7 8H26.2" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M22.2 4.7L26.2 8L22.2 11.3Z" fill={color} stroke={color} strokeWidth={0.7} strokeLinejoin="round" />
+      <Path d="M22.2 18.7L26.2 22L22.2 25.3Z" fill={color} stroke={color} strokeWidth={0.7} strokeLinejoin="round" />
     </Svg>
   );
 }
@@ -251,10 +251,10 @@ function RepeatModeIcon({ once, color }: { once: boolean; color: string }) {
   return (
     <View style={styles.repeatIcon} pointerEvents="none">
       <Svg width={36} height={36} viewBox="0 0 36 36" fill="none">
-        <Path d="M8 8.5H21A8.5 8.5 0 0 1 29.5 17V18" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-        <Path d="M26.3 14.8L29.5 18L32.4 14.8" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-        <Path d="M28 27.5H15A8.5 8.5 0 0 1 6.5 19V18" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-        <Path d="M9.7 21.2L6.5 18L3.6 21.2" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M8.5 9H21.2A7.8 7.8 0 0 1 29 16.8V18" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M25.8 14.8L29 18L32 14.8Z" fill={color} stroke={color} strokeWidth={0.7} strokeLinejoin="round" />
+        <Path d="M27.5 27H14.8A7.8 7.8 0 0 1 7 19.2V18" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M10.2 21.2L7 18L4 21.2Z" fill={color} stroke={color} strokeWidth={0.7} strokeLinejoin="round" />
       </Svg>
       {once && <Text style={[styles.repeatOneBadge, { color }]}>1</Text>}
     </View>

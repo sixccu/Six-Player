@@ -181,3 +181,7 @@
 
 - [x] Deixar o contorno de 🔁/🔂 mais circular e suave
 - [x] Reduzir a espessura do aleatório para igualar ao 🔁
+
+- [x] Desenhar o aleatório com linhas cruzadas e setas triangulares clássicas
+- [x] Desenhar o repetir como duas setas circulares interrompidas
+- [x] Preservar estados, cores e funcionamento dos controles
