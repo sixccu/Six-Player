@@ -165,3 +165,7 @@
 
 - [x] Aplicar a cor da capa aos botões de aleatório, próxima automática e repetir
 - [x] Remover a borda circular desses três botões mantendo a área de toque
+
+- [x] Aproximar o ícone de aleatório do desenho fino mostrado na referência
+- [x] Aproximar os estados 🔁/🔂 do desenho arredondado mostrado na referência
+- [x] Manter a cor dinâmica da capa e a área de toque sem borda externa
