@@ -396,3 +396,11 @@
 - [x] Fazer a agitação e a velocidade das bolas dependerem da intensidade real da batida
 - [x] Reduzir temporariamente o tamanho das bolas conforme a força do grave, com retorno suave
 - [x] Validar que a alteração não muda o design nem usa animação aleatória
+
+- [ ] Corrigir o preview Web para analisar o áudio real reproduzido, sem timer ou aleatoriedade
+- [x] Unificar o pulso visual Web com o envelope FFT nativo do Android
+- [ ] Validar a reação das bolas no preview e preservar o caminho Android
+
+- [x] Diagnosticar por que as bolas continuam sem pulso no preview
+- [x] Corrigir a fonte real de análise disponível no preview sem animação artificial
+- [ ] Confirmar que o caminho Android continua usando audioSampleUpdate real

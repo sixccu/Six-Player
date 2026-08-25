@@ -565,6 +565,10 @@ export default function HomeScreen() {
   const beatPeak = useRef(0.05);
   const visualizerSampleCount = useRef(0);
   const lastVisualizerLogAt = useRef(0);
+  const webAudioContext = useRef<AudioContext | null>(null);
+  const webAnalyser = useRef<AnalyserNode | null>(null);
+  const webSourceNode = useRef<MediaElementAudioSourceNode | null>(null);
+  const webAnimationFrame = useRef<number | null>(null);
   const lastBeatTimestamp = useRef(-Infinity);
   const phaseSign = useRef(1);
   const endHandled = useRef(false);
@@ -727,6 +731,120 @@ export default function HomeScreen() {
       return undefined;
     }
   }, [activeTrack?.id, audioPlayer, audioSamplingPermissionGranted, audioPlayer.isAudioSamplingSupported, status?.isLoaded, visualizerLevel, visualizerPhase]);
+
+  useEffect(() => {
+    if (Platform.OS !== "web" || !status?.playing || !status?.isLoaded || !activeTrack) return;
+
+    const media = (audioPlayer as unknown as { media?: HTMLAudioElement }).media;
+    const AudioContextConstructor = window.AudioContext ?? (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!media || !AudioContextConstructor) {
+      if (__DEV__) console.debug("[one visualizer] Web Audio indisponível", { hasMedia: Boolean(media), hasAudioContext: Boolean(AudioContextConstructor) });
+      return;
+    }
+
+    let cancelled = false;
+    let context: AudioContext;
+    let analyser: AnalyserNode;
+    let source: MediaElementAudioSourceNode;
+    try {
+      context = new AudioContextConstructor();
+      analyser = context.createAnalyser();
+      analyser.fftSize = VISUALIZER_FFT_SIZE;
+      analyser.smoothingTimeConstant = 0.68;
+      source = context.createMediaElementSource(media);
+      source.connect(analyser);
+      analyser.connect(context.destination);
+    } catch (error) {
+      if (__DEV__) console.debug("[one visualizer] falha ao criar AnalyserNode Web", error);
+      return;
+    }
+    webAudioContext.current = context;
+    webAnalyser.current = analyser;
+    webSourceNode.current = source;
+    const frequencyData = new Uint8Array(analyser.frequencyBinCount);
+    let previousBass = 0;
+    let previousBeat = 0;
+    let localBassPeak = 0.22;
+    let localBeatPeak = 0.28;
+    let localFloor = 0.012;
+    let localBeatFloor = 0.018;
+    let lastBeatAt = -Infinity;
+
+    void context.resume();
+    const update = () => {
+      if (cancelled || media.paused) {
+        webAnimationFrame.current = null;
+        return;
+      }
+      analyser.getByteFrequencyData(frequencyData);
+      const binHz = context.sampleRate / analyser.fftSize;
+      const bassEnd = Math.max(2, Math.min(frequencyData.length - 1, Math.floor(250 / binHz)));
+      const beatEnd = Math.max(bassEnd + 1, Math.min(frequencyData.length, Math.floor(2600 / binHz)));
+      let bassPower = 0;
+      let beatPower = 0;
+      for (let bin = 1; bin < beatEnd; bin += 1) {
+        const normalized = frequencyData[bin] / 255;
+        const power = normalized * normalized;
+        beatPower += power;
+        if (bin <= bassEnd) bassPower += power;
+      }
+      const bassRms = Math.sqrt(bassPower / Math.max(1, bassEnd));
+      const beatRms = Math.sqrt(beatPower / Math.max(1, beatEnd - 1));
+      localFloor += (Math.min(bassRms, localFloor * 1.6) - localFloor) * 0.018;
+      localBeatFloor += (Math.min(beatRms, localBeatFloor * 1.6) - localBeatFloor) * 0.018;
+      localBassPeak = Math.max(bassRms, localBassPeak * 0.994);
+      localBeatPeak = Math.max(beatRms, localBeatPeak * 0.994);
+      const bassStrength = clamp01((bassRms - localFloor * 1.18) / Math.max(0.035, localBassPeak - localFloor));
+      const beatStrength = clamp01((beatRms - localBeatFloor * 1.18) / Math.max(0.045, localBeatPeak - localBeatFloor));
+      const bassRise = clamp01((bassRms - previousBass) / 0.035);
+      const beatRise = clamp01((beatRms - previousBeat) / 0.045);
+      const accent = clamp01(bassRise * 0.86 + beatRise * 0.14);
+      const target = clamp01(bassStrength * 0.62 + beatStrength * 0.12 + accent * 0.26);
+      bassEnvelope.current += (target - bassEnvelope.current) * (target > bassEnvelope.current ? 0.58 : 0.12);
+      visualizerLevel.setValue(bassEnvelope.current);
+      const now = performance.now();
+      if (accent > 0.14 && now - lastBeatAt > 90) {
+        phaseSign.current *= -1;
+        lastBeatAt = now;
+      }
+      visualizerPhase.setValue(phaseSign.current * clamp01(Math.max(bassEnvelope.current, accent)));
+      previousBass = bassRms;
+      previousBeat = beatRms;
+      if (__DEV__ && now - lastVisualizerLogAt.current > 2000) {
+        lastVisualizerLogAt.current = now;
+        console.debug("[one visualizer] web audio analyser", { bassRms: Number(bassRms.toFixed(4)), beatRms: Number(beatRms.toFixed(4)), bassStrength: Number(bassStrength.toFixed(3)), beatStrength: Number(beatStrength.toFixed(3)), level: Number(bassEnvelope.current.toFixed(3)) });
+      }
+      webAnimationFrame.current = requestAnimationFrame(update);
+    };
+    const startAnalysis = () => {
+      void context.resume();
+      if (webAnimationFrame.current === null) webAnimationFrame.current = requestAnimationFrame(update);
+    };
+    const stopAnalysis = () => {
+      if (webAnimationFrame.current !== null) cancelAnimationFrame(webAnimationFrame.current);
+      webAnimationFrame.current = null;
+      bassEnvelope.current = 0;
+      visualizerLevel.setValue(0);
+      visualizerPhase.setValue(0);
+    };
+    media.addEventListener("play", startAnalysis);
+    media.addEventListener("pause", stopAnalysis);
+    if (!media.paused) startAnalysis();
+
+    return () => {
+      cancelled = true;
+      media.removeEventListener("play", startAnalysis);
+      media.removeEventListener("pause", stopAnalysis);
+      if (webAnimationFrame.current !== null) cancelAnimationFrame(webAnimationFrame.current);
+      webAnimationFrame.current = null;
+      source.disconnect();
+      analyser.disconnect();
+      webSourceNode.current = null;
+      webAnalyser.current = null;
+      webAudioContext.current = null;
+      void context.close();
+    };
+  }, [activeTrack?.id, audioPlayer, status?.isLoaded, visualizerLevel, visualizerPhase]);
 
   useEffect(() => {
     if (status?.playing) return;
