@@ -130,3 +130,7 @@
 - [x] Criar ciclo de modos: próxima automática → aleatório → repetir → próxima automática
 - [x] Desativar próxima automática ao ativar aleatório e iniciar uma faixa aleatória
 - [x] Mostrar ícones distintos para aleatório, repetir e próxima automática
+
+- [x] Derivar a cor das luzes de fundo a partir da capa da faixa atual
+- [x] Substituir os ícones de aleatório e repetir por versões próximas às referências
+- [x] Deixar o botão de repetir visualmente mais arredondado
