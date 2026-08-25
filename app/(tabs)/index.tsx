@@ -609,7 +609,7 @@ export default function HomeScreen() {
   }, [visualizerPhase]);
 
   useEffect(() => {
-    AsyncStorage.getItem("one.youtubeVideoCache.v2").then((stored) => {
+    AsyncStorage.getItem("one.youtubeVideoCache.v3").then((stored) => {
       if (!stored) return;
       try {
         setYoutubeCache(JSON.parse(stored) as Record<string, YouTubeVideo | null>);
@@ -623,7 +623,7 @@ export default function HomeScreen() {
     if (!activeTrack || youtubeVideo.data === undefined || Object.prototype.hasOwnProperty.call(youtubeCache, youtubeKey)) return;
     const nextCache = { ...youtubeCache, [youtubeKey]: youtubeVideo.data };
     setYoutubeCache(nextCache);
-    void AsyncStorage.setItem("one.youtubeVideoCache.v2", JSON.stringify(nextCache)).catch(() => undefined);
+    void AsyncStorage.setItem("one.youtubeVideoCache.v3", JSON.stringify(nextCache)).catch(() => undefined);
   }, [activeTrack?.id, youtubeKey, youtubeVideo.data, youtubeCache]);
 
   useEffect(() => {
@@ -702,14 +702,14 @@ export default function HomeScreen() {
         const testAudioUri = testAudioAsset.localUri ?? testAudioAsset.uri;
         const embeddedTestMetadata = await readEmbeddedAudioMetadata(testAudioUri);
         const testMetadata = parseTrackMetadata(
-          "hahapoison - I Love Hate Myself.mp3",
-          embeddedTestMetadata?.artist || "hahapoison",
-          embeddedTestMetadata?.title || "I Love/Hate Myself",
+          "hahapoison - I Love_Hate Myself [Lyrics x AMV].mp3",
+          "hahapoison",
+          "I Love_Hate Myself [Lyrics x AMV]",
         );
         const bundledTestTrack: Track = {
           id: TEST_TRACK_ID,
-          title: testMetadata.title || "I Love/Hate Myself",
-          artist: testMetadata.artist === "Artista desconhecido" ? "hahapoison" : testMetadata.artist,
+          title: testMetadata.title,
+          artist: testMetadata.artist,
           uri: testAudioUri,
           duration: TEST_TRACK_DURATION,
           coverUri: embeddedTestMetadata?.coverUri ?? TEST_COVER_URI,

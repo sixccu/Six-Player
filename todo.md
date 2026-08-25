@@ -320,3 +320,8 @@
 - [x] Persistir o resultado da busca YouTube em cache local por faixa e renderizar player oficial no Android/Web
 - [x] Validar TypeScript, lint, Vitest e build do backend sem publicar no GitHub
 - [ ] Gerar e testar o AAB standalone após autorização explícita do usuário
+
+- [x] Corrigir o título incorreto exibido na faixa e usado na busca do YouTube
+- [x] Invalidar o cache YouTube quando o título ou artista real da faixa mudar
+
+- [x] Usar “hahapoison - I Love_Hate Myself [Lyrics x AMV]” como título completo da faixa bundled e da busca YouTube
