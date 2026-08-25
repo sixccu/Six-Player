@@ -291,3 +291,4 @@
 - [x] Exibir informações da música atual ao tocar no botão de informações
 - [x] Mostrar informações da música abaixo dos controles do player
 - [x] Remover a listagem de faixas abaixo dos controles do player
+- [x] Ocultar a fila de músicas enquanto as informações da faixa estiverem ativas
