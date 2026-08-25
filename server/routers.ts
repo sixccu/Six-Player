@@ -30,11 +30,10 @@ export const appRouter = router({
           part: "snippet",
           q: query,
           type: "video",
-          maxResults: "1",
+          maxResults: "5",
+          order: "relevance",
           videoEmbeddable: "true",
-          videoSyndicated: "true",
           regionCode: "BR",
-          relevanceLanguage: "pt",
           key: ENV.youtubeDataApiKey,
         });
         const response = await fetch(
@@ -53,7 +52,29 @@ export const appRouter = router({
             snippet?: { title?: string; channelTitle?: string; thumbnails?: { medium?: { url?: string } } };
           }>;
         };
-        const result = body.items?.find((item) => item.id?.videoId);
+        const normalize = (value: string) => value
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, " ")
+          .trim();
+        const normalizedTitle = normalize(input.title);
+        const normalizedArtist = normalize(input.artist ?? "");
+        const titleTokens = normalizedTitle.split(/\s+/).filter((token) => token.length > 1);
+        const artistTokens = normalizedArtist.split(/\s+/).filter((token) => token.length > 1);
+        const candidates = (body.items ?? [])
+          .filter((item) => Boolean(item.id?.videoId))
+          .map((item) => {
+            const candidateTitle = normalize(item.snippet?.title ?? "");
+            const candidateChannel = normalize(item.snippet?.channelTitle ?? "");
+            const titleMatches = titleTokens.filter((token) => candidateTitle.includes(token)).length;
+            const artistMatches = artistTokens.filter((token) => candidateTitle.includes(token) || candidateChannel.includes(token)).length;
+            const exactTitleBonus = normalizedTitle && candidateTitle.includes(normalizedTitle) ? 12 : 0;
+            const artistBonus = normalizedArtist && (candidateTitle.includes(normalizedArtist) || candidateChannel.includes(normalizedArtist)) ? 8 : 0;
+            return { item, score: exactTitleBonus + artistBonus + titleMatches * 2 + artistMatches * 3 };
+          })
+          .sort((left, right) => right.score - left.score);
+        const result = candidates[0]?.item;
         if (!result?.id?.videoId) return null;
 
         return {
@@ -61,7 +82,7 @@ export const appRouter = router({
           title: result.snippet?.title ?? input.title,
           channelTitle: result.snippet?.channelTitle ?? input.artist ?? "",
           thumbnailUrl: result.snippet?.thumbnails?.medium?.url ?? null,
-          embedUrl: `https://www.youtube.com/embed/${result.id.videoId}?playsinline=1&origin=https%3A%2F%2Fone-music-player.local`,
+          embedUrl: `https://www.youtube.com/embed/${result.id.videoId}?playsinline=1&rel=0&modestbranding=1`,
         };
       }),
   }),

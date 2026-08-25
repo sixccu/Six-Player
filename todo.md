@@ -302,3 +302,5 @@
 - [x] Corrigir a exibição do artista hahapoison na nova faixa de teste
 - [x] Comprimir a faixa de teste para menos de 1 MB sem publicar no GitHub
 - [x] Validar metadados e compilação após a compressão
+- [x] Corrigir a exibição do vídeo correspondente à faixa no player oficial do YouTube
+- [x] Adicionar fallback compatível para visualizar o resultado no preview Web
