@@ -140,3 +140,9 @@
 
 - [x] Usar branco/cinza com 30% de opacidade quando não houver faixa selecionada
 - [x] Trocar as bolas para a tonalidade da capa somente após selecionar uma música
+
+- [x] Corrigir a paleta fixa das bolas para usar a cor real da capa da faixa selecionada
+- [x] Manter branco/cinza a 30% quando não houver capa utilizável
+
+- [x] Remover definitivamente a paleta fixa baseada na URI
+- [x] Extrair e aplicar a cor real dos pixels da capa selecionada nas bolas

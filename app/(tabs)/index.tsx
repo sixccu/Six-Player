@@ -24,6 +24,7 @@ import {
   View,
 } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
+import * as jpeg from "jpeg-js";
 
 const USER_LOGO = require("../../assets/images/icon.png");
 const APP_LOGO_ASSET = Asset.fromModule(USER_LOGO);
@@ -170,14 +171,54 @@ function Logo({ size = 42 }: { size?: number }) {
   return <Image source={USER_LOGO} style={{ width: size, height: size, borderRadius: size / 2 }} />;
 }
 
-const AMBIENT_PALETTE = ["#8B5CF6", "#EC4899", "#06B6D4", "#F59E0B", "#22C55E", "#3B82F6"];
+function ambientColorFor(source?: { uri: string } | number, sampledColor?: string) {
+  if (!source || !sampledColor) return "#FFFFFF";
+  return sampledColor;
+}
 
-function ambientColorFor(source?: { uri: string } | number) {
-  if (!source) return "#FFFFFF";
-  const key = typeof source === "number" ? "one-logo" : source.uri;
-  let hash = 0;
-  for (let index = 0; index < key.length; index += 1) hash = (hash * 31 + key.charCodeAt(index)) | 0;
-  return AMBIENT_PALETTE[Math.abs(hash) % AMBIENT_PALETTE.length];
+async function extractCoverColor(uri?: string) {
+  if (!uri) return undefined;
+  try {
+    let base64: string;
+    if (uri.startsWith("data:")) {
+      base64 = uri.slice(uri.indexOf(",") + 1);
+    } else if (Platform.OS === "web") {
+      const response = await fetch(uri);
+      base64 = bytesToBase64(new Uint8Array(await response.arrayBuffer()));
+    } else {
+      base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+    }
+    const bytes = base64ToBytes(base64);
+    if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) return undefined;
+    const decoded = jpeg.decode(bytes, { useTArray: true });
+    const { data, width, height } = decoded;
+    const step = Math.max(1, Math.floor(Math.max(width, height) / 64));
+    let red = 0;
+    let green = 0;
+    let blue = 0;
+    let count = 0;
+    for (let y = 0; y < height; y += step) {
+      for (let x = 0; x < width; x += step) {
+        const index = (y * width + x) * 4;
+        const alpha = data[index + 3];
+        if (alpha < 24) continue;
+        const pixelRed = data[index];
+        const pixelGreen = data[index + 1];
+        const pixelBlue = data[index + 2];
+        const luminance = (pixelRed * 0.2126) + (pixelGreen * 0.7152) + (pixelBlue * 0.0722);
+        if (luminance < 10) continue;
+        red += pixelRed;
+        green += pixelGreen;
+        blue += pixelBlue;
+        count += 1;
+      }
+    }
+    if (!count) return undefined;
+    const boost = (value: number) => Math.min(255, Math.round((value / count) * 1.18));
+    return `#${[boost(red), boost(green), boost(blue)].map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+  } catch {
+    return undefined;
+  }
 }
 
 function withAlpha(hex: string, alpha: number) {
@@ -188,7 +229,7 @@ function withAlpha(hex: string, alpha: number) {
   return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
 }
 
-function AmbientLights({ cover }: { cover?: { uri: string } | number }) {
+function AmbientLights({ cover, color }: { cover?: { uri: string } | number; color?: string }) {
   const drift = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.loop(
@@ -200,7 +241,7 @@ function AmbientLights({ cover }: { cover?: { uri: string } | number }) {
   }, [drift]);
   const translateX = drift.interpolate({ inputRange: [0, 1], outputRange: [-90, 80] });
   const translateY = drift.interpolate({ inputRange: [0, 1], outputRange: [50, -20] });
-  const ambientColor = ambientColorFor(cover);
+  const ambientColor = ambientColorFor(cover, color);
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Animated.View style={[styles.ambientOne, { backgroundColor: withAlpha(ambientColor, 0.3) }, { transform: [{ translateX }, { translateY }] }]} />
@@ -216,6 +257,7 @@ export default function HomeScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTrack, setActiveTrack] = useState<Track | null>(null);
+  const [ambientColor, setAmbientColor] = useState<string | undefined>(undefined);
   const [isExpanded, setIsExpanded] = useState(false);
   const [playMode, setPlayMode] = useState<PlaybackMode>("auto");
   const [loading, setLoading] = useState(true);
@@ -225,6 +267,16 @@ export default function HomeScreen() {
   const endHandled = useRef(false);
   const coverScanId = useRef(0);
   const statusRef = useRef(status);
+
+  useEffect(() => {
+    let cancelled = false;
+    setAmbientColor(undefined);
+    if (!activeTrack?.coverUri) return () => { cancelled = true; };
+    void extractCoverColor(activeTrack.coverUri).then((color) => {
+      if (!cancelled) setAmbientColor(color);
+    });
+    return () => { cancelled = true; };
+  }, [activeTrack?.id, activeTrack?.coverUri]);
   const progressWidth = useRef(1);
   const seekStartTime = useRef(0);
   const mediaControlRef = useRef<typeof import("expo-media-control") | null>(null);
@@ -541,7 +593,7 @@ export default function HomeScreen() {
     <ScreenContainer edges={["top", "bottom", "left", "right"]} containerClassName="bg-black">
       <StatusBar barStyle="light-content" backgroundColor="#000000" />
       <View style={styles.screen} {...swipeResponder.panHandlers}>
-        <AmbientLights cover={activeTrack?.coverUri ? { uri: activeTrack.coverUri } : undefined} />
+        <AmbientLights cover={activeTrack?.coverUri ? { uri: activeTrack.coverUri } : undefined} color={ambientColor} />
         <View style={styles.header}>
           {searchOpen ? (
             <View style={styles.searchBox}>
@@ -587,7 +639,7 @@ export default function HomeScreen() {
 
       </View>
       <Modal visible={isExpanded} animationType="slide" onRequestClose={() => setIsExpanded(false)}>
-        <View style={styles.playerScreen}><AmbientLights cover={activeTrack?.coverUri ? { uri: activeTrack.coverUri } : undefined} /><Pressable onPress={() => setIsExpanded(false)} style={styles.closeButton} hitSlop={15}><MaterialIcons name="keyboard-arrow-down" size={30} color="#fff" /></Pressable>
+        <View style={styles.playerScreen}><AmbientLights cover={activeTrack?.coverUri ? { uri: activeTrack.coverUri } : undefined} color={ambientColor} /><Pressable onPress={() => setIsExpanded(false)} style={styles.closeButton} hitSlop={15}><MaterialIcons name="keyboard-arrow-down" size={30} color="#fff" /></Pressable>
           {activeTrack && <>
             <Animated.View style={[styles.cover, { transform: [{ rotate: spin }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
             <View style={styles.playerMetaRow}><View style={styles.playerMeta}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text><Text style={styles.playerArtist}>{activeTrack.artist}</Text></View><Pressable onPress={() => Linking.openURL(INSTAGRAM_URL)} hitSlop={12} accessibilityLabel="Instagram @onexxe" style={styles.instagramButton}><MaterialCommunityIcons name="instagram" size={31} color="#fff" /></Pressable></View>
