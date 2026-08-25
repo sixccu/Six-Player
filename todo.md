@@ -190,3 +190,6 @@
 - [x] Usar duas setas circulares grossas e interrompidas como na referência (versão intermediária, posteriormente refinada para traço fino)
 
 - [x] Reduzir o traço e as pontas das setas do repetir circular
+
+- [x] Afastar as duas setas do repetir para não ficarem juntas
+- [x] Alinhar os arcos e pontas do repetir de forma simétrica

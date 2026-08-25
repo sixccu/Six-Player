@@ -25,7 +25,7 @@ import {
 } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
 import * as jpeg from "jpeg-js";
-import Svg, { Path } from "react-native-svg";
+import Svg, { G, Path } from "react-native-svg";
 
 const USER_LOGO = require("../../assets/images/icon.png");
 const APP_LOGO_ASSET = Asset.fromModule(USER_LOGO);
@@ -251,10 +251,14 @@ function RepeatModeIcon({ once, color }: { once: boolean; color: string }) {
   return (
     <View style={styles.repeatIcon} pointerEvents="none">
       <Svg width={40} height={40} viewBox="0 0 40 40" fill="none">
-        <Path d="M6 18C7.8 10.4 14.3 5.5 20.5 5.5C28.5 5.5 34 11.1 34 18" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-        <Path d="M29.5 16H35L32.2 22.1Z" fill={color} stroke={color} strokeWidth={0.4} strokeLinejoin="round" />
-        <Path d="M34 22C32.2 29.6 25.7 34.5 19.5 34.5C11.5 34.5 6 28.9 6 22" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-        <Path d="M5 22H10.5L7.8 15.9Z" fill={color} stroke={color} strokeWidth={0.4} strokeLinejoin="round" />
+        <G>
+          <Path d="M6.5 18C8.6 10.6 14 5.5 20 5.5C27.4 5.5 32.3 10.2 33.5 16.8" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+          <Path d="M35 18L29.4 13.1L30.2 20.2Z" fill={color} stroke={color} strokeWidth={0.35} strokeLinejoin="round" />
+        </G>
+        <G rotation="180" origin="20, 20">
+          <Path d="M6.5 18C8.6 10.6 14 5.5 20 5.5C27.4 5.5 32.3 10.2 33.5 16.8" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+          <Path d="M35 18L29.4 13.1L30.2 20.2Z" fill={color} stroke={color} strokeWidth={0.35} strokeLinejoin="round" />
+        </G>
       </Svg>
       {once && <Text style={[styles.repeatOneBadge, { color }]}>1</Text>}
     </View>
