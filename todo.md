@@ -329,3 +329,8 @@
 - [x] Aplicar títulos limpos a todas as faixas, preservando metadados completos e removendo extensões como .mp3 da interface e da busca YouTube
 
 - [x] Remover o título textual duplicado acima do player no bloco VÍDEO DA MÚSICA, mantendo apenas canal e vídeo
+
+- [x] Exibir no painel o artista retornado pelo vídeo do YouTube
+- [x] Pausar a faixa do app ao iniciar o vídeo e manter pausada ao fechar as informações
+
+- [x] Manter a capa girando enquanto status.playing estiver ativo e parar somente quando a música estiver pausada

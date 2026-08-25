@@ -510,7 +510,6 @@ export default function HomeScreen() {
   const [activeTab, setActiveTab] = useState<"library" | "favorites">("library");
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTrack, setActiveTrack] = useState<Track | null>(null);
-  const [playbackSequence, setPlaybackSequence] = useState(0);
   const [ambientColor, setAmbientColor] = useState<string | undefined>(undefined);
   const [isExpanded, setIsExpanded] = useState(false);
   const [showTrackInfo, setShowTrackInfo] = useState(false);
@@ -532,6 +531,13 @@ export default function HomeScreen() {
       staleTime: Infinity,
     },
   );
+  useEffect(() => {
+    if (!showTrackInfo || !activeTrack) return;
+    // Keep only one audio source active. Closing the info panel does not resume
+    // the local track; the user can restart it with the main play button.
+    audioPlayer.pause();
+  }, [showTrackInfo, activeTrack?.id, audioPlayer]);
+
   const coverRotation = useRef(new Animated.Value(0)).current;
   const visualizerLevel = useRef(new Animated.Value(0)).current;
   const visualizerPhase = useRef(new Animated.Value(0)).current;
@@ -818,7 +824,7 @@ export default function HomeScreen() {
       loop.stop();
       coverRotation.stopAnimation();
     };
-  }, [activeTrack?.id, isExpanded, playbackSequence, status?.playing, coverRotation]);
+  }, [activeTrack?.id, status?.playing, coverRotation]);
 
   const visibleTracks = useMemo(() => {
     const source = activeTab === "favorites" ? tracks.filter((track) => favorites.includes(track.id)) : tracks;
@@ -855,7 +861,6 @@ export default function HomeScreen() {
       audioPlayer.replace({ uri });
       coverRotation.stopAnimation();
       coverRotation.setValue(0);
-      setPlaybackSequence((sequence) => sequence + 1);
       setActiveTrack(nextTrack);
       endHandled.current = false;
       setIsExpanded(true);
@@ -1079,6 +1084,7 @@ export default function HomeScreen() {
                 <ActivityIndicator color="#777" size="small" style={styles.youtubeLoader} />
               ) : youtubeCache[youtubeKey] ? (
                 <>
+                  <Text numberOfLines={1} style={styles.infoArtist}>{youtubeCache[youtubeKey]!.channelTitle}</Text>
                   <View style={styles.youtubeFrame}>
                     {Platform.OS === "web"
                       ? createElement("iframe", { src: youtubeCache[youtubeKey]!.embedUrl, title: youtubeCache[youtubeKey]!.title, style: { width: "100%", height: "100%", border: 0 }, allow: "autoplay; encrypted-media; picture-in-picture", allowFullScreen: true })
