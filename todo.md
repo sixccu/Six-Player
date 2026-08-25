@@ -185,3 +185,8 @@
 - [x] Desenhar o aleatório com linhas cruzadas e setas triangulares clássicas
 - [x] Desenhar o repetir como duas setas circulares interrompidas
 - [x] Preservar estados, cores e funcionamento dos controles
+
+- [x] Aumentar o repetir para ocupar melhor o espaço do controle
+- [x] Usar duas setas circulares grossas e interrompidas como na referência (versão intermediária, posteriormente refinada para traço fino)
+
+- [x] Reduzir o traço e as pontas das setas do repetir circular
