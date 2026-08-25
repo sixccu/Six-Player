@@ -137,3 +137,6 @@
 
 - [x] Manter o fundo preto puro sem artwork espalhada
 - [x] Alterar somente a cor das bolas de brilho conforme a capa selecionada
+
+- [x] Usar branco/cinza com 30% de opacidade quando não houver faixa selecionada
+- [x] Trocar as bolas para a tonalidade da capa somente após selecionar uma música

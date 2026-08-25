@@ -173,7 +173,7 @@ function Logo({ size = 42 }: { size?: number }) {
 const AMBIENT_PALETTE = ["#8B5CF6", "#EC4899", "#06B6D4", "#F59E0B", "#22C55E", "#3B82F6"];
 
 function ambientColorFor(source?: { uri: string } | number) {
-  if (!source) return "#242424";
+  if (!source) return "#FFFFFF";
   const key = typeof source === "number" ? "one-logo" : source.uri;
   let hash = 0;
   for (let index = 0; index < key.length; index += 1) hash = (hash * 31 + key.charCodeAt(index)) | 0;
@@ -203,8 +203,8 @@ function AmbientLights({ cover }: { cover?: { uri: string } | number }) {
   const ambientColor = ambientColorFor(cover);
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Animated.View style={[styles.ambientOne, { backgroundColor: withAlpha(ambientColor, 0.28) }, { transform: [{ translateX }, { translateY }] }]} />
-      <Animated.View style={[styles.ambientTwo, { backgroundColor: withAlpha(ambientColor, 0.21) }, { transform: [{ translateX: Animated.multiply(translateX, -0.55) }, { translateY: Animated.multiply(translateY, -0.4) }] }]} />
+      <Animated.View style={[styles.ambientOne, { backgroundColor: withAlpha(ambientColor, 0.3) }, { transform: [{ translateX }, { translateY }] }]} />
+      <Animated.View style={[styles.ambientTwo, { backgroundColor: withAlpha(ambientColor, 0.3) }, { transform: [{ translateX: Animated.multiply(translateX, -0.55) }, { translateY: Animated.multiply(translateY, -0.4) }] }]} />
     </View>
   );
 }
@@ -541,7 +541,7 @@ export default function HomeScreen() {
     <ScreenContainer edges={["top", "bottom", "left", "right"]} containerClassName="bg-black">
       <StatusBar barStyle="light-content" backgroundColor="#000000" />
       <View style={styles.screen} {...swipeResponder.panHandlers}>
-        <AmbientLights cover={activeTrack?.coverUri ? { uri: activeTrack.coverUri } : USER_LOGO} />
+        <AmbientLights cover={activeTrack?.coverUri ? { uri: activeTrack.coverUri } : undefined} />
         <View style={styles.header}>
           {searchOpen ? (
             <View style={styles.searchBox}>
@@ -587,7 +587,7 @@ export default function HomeScreen() {
 
       </View>
       <Modal visible={isExpanded} animationType="slide" onRequestClose={() => setIsExpanded(false)}>
-        <View style={styles.playerScreen}><AmbientLights cover={activeTrack?.coverUri ? { uri: activeTrack.coverUri } : USER_LOGO} /><Pressable onPress={() => setIsExpanded(false)} style={styles.closeButton} hitSlop={15}><MaterialIcons name="keyboard-arrow-down" size={30} color="#fff" /></Pressable>
+        <View style={styles.playerScreen}><AmbientLights cover={activeTrack?.coverUri ? { uri: activeTrack.coverUri } : undefined} /><Pressable onPress={() => setIsExpanded(false)} style={styles.closeButton} hitSlop={15}><MaterialIcons name="keyboard-arrow-down" size={30} color="#fff" /></Pressable>
           {activeTrack && <>
             <Animated.View style={[styles.cover, { transform: [{ rotate: spin }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
             <View style={styles.playerMetaRow}><View style={styles.playerMeta}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text><Text style={styles.playerArtist}>{activeTrack.artist}</Text></View><Pressable onPress={() => Linking.openURL(INSTAGRAM_URL)} hitSlop={12} accessibilityLabel="Instagram @onexxe" style={styles.instagramButton}><MaterialCommunityIcons name="instagram" size={31} color="#fff" /></Pressable></View>
