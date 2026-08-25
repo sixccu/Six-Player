@@ -389,3 +389,6 @@
 - [x] Etapa 1: calibrar bassRms/beatRms com normalização dinâmica e thresholds adaptativos
 - [x] Etapa 1: fazer o pulso das bolas reagir ao grave/batida real com suavização e baixo custo
 - [ ] Etapa 1: validar troca de faixa, reprodução contínua e ausência de regressões
+
+- [x] Manter a lista de músicas abaixo do player sem exibir botões de favorito nas linhas
+- [x] Validar a lista abaixo do player antes de iniciar a Etapa 2

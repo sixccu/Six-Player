@@ -1150,7 +1150,6 @@ export default function HomeScreen() {
             <Pressable onPress={() => playTrack(item)} style={({ pressed }) => [styles.trackRow, pressed && { opacity: 0.65 }]}>
               <View style={styles.trackThumb}>{item.coverUri ? <Image source={{ uri: item.coverUri }} style={styles.trackThumbImage} resizeMode="cover" /> : <MaterialIcons name={activeTrack?.id === item.id && status?.playing ? "equalizer" : "play-arrow"} size={19} color="#fff" />}</View>
               <View style={styles.trackInfo}><Text numberOfLines={1} style={styles.trackTitle}>{item.title}</Text><ArtistLabel artist={item.artist} style={styles.trackArtist} /></View>
-              <Pressable onPress={() => toggleFavorite(item.id)} hitSlop={12}><MaterialIcons name={favorites.includes(item.id) ? "favorite" : "favorite-border"} size={24} color={favorites.includes(item.id) ? "#fff" : "#777"} /></Pressable>
             </Pressable>
           )} />
         )}
@@ -1215,7 +1214,6 @@ export default function HomeScreen() {
                 <Pressable onPress={() => playTrack(item)} style={({ pressed }) => [styles.trackRow, styles.landscapeTrackRow, pressed && { opacity: 0.65 }]}>
                   <View style={styles.trackThumb}>{item.coverUri ? <Image source={{ uri: item.coverUri }} style={styles.trackThumbImage} resizeMode="cover" /> : <MaterialIcons name={activeTrack?.id === item.id && status?.playing ? "equalizer" : "play-arrow"} size={19} color="#fff" />}</View>
                   <View style={styles.trackInfo}><Text numberOfLines={1} style={styles.trackTitle}>{item.title}</Text><ArtistLabel artist={item.artist} style={styles.trackArtist} /></View>
-                  <Pressable onPress={() => toggleFavorite(item.id)} hitSlop={12}><MaterialIcons name={favorites.includes(item.id) ? "favorite" : "favorite-border"} size={24} color={favorites.includes(item.id) ? "#fff" : "#777"} /></Pressable>
                 </Pressable>
               )} />
             )}
