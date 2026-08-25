@@ -870,7 +870,6 @@ export default function HomeScreen() {
       seekStartTime.current = tappedTime;
       seekPreviewRef.current = tappedTime;
       setSeekPreviewTime(tappedTime);
-      if (duration) audioPlayer.seekTo(tappedTime);
     },
     onPanResponderMove: (_, gesture) => {
       const duration = statusRef.current?.duration || activeTrack?.duration || 0;
@@ -878,7 +877,6 @@ export default function HomeScreen() {
       const nextTime = Math.max(0, Math.min(duration, seekStartTime.current + (gesture.dx / progressWidth.current) * duration));
       seekPreviewRef.current = nextTime;
       setSeekPreviewTime(nextTime);
-      audioPlayer.seekTo(nextTime);
     },
     onPanResponderRelease: () => {
       const finalTime = seekPreviewRef.current;
