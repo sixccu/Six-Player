@@ -146,3 +146,8 @@
 
 - [x] Remover definitivamente a paleta fixa baseada na URI
 - [x] Extrair e aplicar a cor real dos pixels da capa selecionada nas bolas
+
+- [x] Mover o botão de aleatório para o lado esquerdo da fileira principal
+- [x] Substituir favorito por repetir no lado direito dos controles
+- [x] Remover o controle separado de reproduzir próxima automaticamente
+- [x] Fazer repetir alternar entre próxima faixa automática e repetir música (1)
