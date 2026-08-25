@@ -325,3 +325,5 @@
 - [x] Invalidar o cache YouTube quando o título ou artista real da faixa mudar
 
 - [x] Usar “hahapoison - I Love_Hate Myself [Lyrics x AMV]” como título completo da faixa bundled e da busca YouTube
+
+- [x] Aplicar títulos limpos a todas as faixas, preservando metadados completos e removendo extensões como .mp3 da interface e da busca YouTube

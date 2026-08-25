@@ -279,10 +279,20 @@ async function readEmbeddedAudioMetadata(uri?: string): Promise<EmbeddedAudioMet
   return nativeMetadata;
 }
 
+function cleanTrackTitle(value: string) {
+  return value
+    .trim()
+    .replace(/\s*\.(?:mp3|wav|flac|m4a|aac|ogg|opus)$/i, "")
+    .trim();
+}
+
 function parseTrackMetadata(filename: string, metadataArtist?: string, metadataTitle?: string) {
-  const clean = filename.replace(/\.[^/.]+$/, "").replace(/\s*\((?:MP3|WAV|FLAC)[^)]*\)/gi, "").trim();
+  const clean = cleanTrackTitle(filename.replace(/\s*\((?:MP3|WAV|FLAC)[^)]*\)/gi, ""));
   if (metadataArtist?.trim() || metadataTitle?.trim()) {
-    return { title: metadataTitle?.trim() || clean, artist: metadataArtist?.trim() || "Artista desconhecido" };
+    return {
+      title: cleanTrackTitle(metadataTitle || clean),
+      artist: metadataArtist?.trim() || "Artista desconhecido",
+    };
   }
   const separator = clean.match(/\s[-–—]\s/);
   if (separator?.index !== undefined) {
@@ -609,7 +619,7 @@ export default function HomeScreen() {
   }, [visualizerPhase]);
 
   useEffect(() => {
-    AsyncStorage.getItem("one.youtubeVideoCache.v3").then((stored) => {
+    AsyncStorage.getItem("one.youtubeVideoCache.v4").then((stored) => {
       if (!stored) return;
       try {
         setYoutubeCache(JSON.parse(stored) as Record<string, YouTubeVideo | null>);
@@ -623,7 +633,7 @@ export default function HomeScreen() {
     if (!activeTrack || youtubeVideo.data === undefined || Object.prototype.hasOwnProperty.call(youtubeCache, youtubeKey)) return;
     const nextCache = { ...youtubeCache, [youtubeKey]: youtubeVideo.data };
     setYoutubeCache(nextCache);
-    void AsyncStorage.setItem("one.youtubeVideoCache.v3", JSON.stringify(nextCache)).catch(() => undefined);
+    void AsyncStorage.setItem("one.youtubeVideoCache.v4", JSON.stringify(nextCache)).catch(() => undefined);
   }, [activeTrack?.id, youtubeKey, youtubeVideo.data, youtubeCache]);
 
   useEffect(() => {
