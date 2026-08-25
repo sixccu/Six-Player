@@ -524,7 +524,11 @@ export default function HomeScreen() {
   const status = useAudioPlayerStatus(audioPlayer);
   const youtubeKey = activeTrack ? youtubeCacheKey(activeTrack) : "";
   const youtubeQuery = activeTrack ? `${activeTrack.artist} - ${activeTrack.title}` : "";
-  const youtubeArtist = activeTrack && youtubeRevealed[youtubeKey] ? youtubeCache[youtubeKey]?.channelTitle : undefined;
+  const youtubeArtistFor = (track: Pick<Track, "title" | "artist">) => {
+    const key = youtubeCacheKey(track);
+    return youtubeRevealed[key] ? youtubeCache[key]?.channelTitle : undefined;
+  };
+  const youtubeArtist = activeTrack ? youtubeArtistFor(activeTrack) : undefined;
   const youtubeVideo = trpc.youtube.searchTrack.useQuery(
     { query: youtubeQuery },
     {
@@ -1068,19 +1072,19 @@ export default function HomeScreen() {
           <FlatList data={visibleTracks} keyExtractor={(item) => item.id} contentContainerStyle={styles.list} renderItem={({ item }) => (
             <Pressable onPress={() => playTrack(item)} style={({ pressed }) => [styles.trackRow, pressed && { opacity: 0.65 }]}>
               <View style={styles.trackThumb}>{item.coverUri ? <Image source={{ uri: item.coverUri }} style={styles.trackThumbImage} resizeMode="cover" /> : <MaterialIcons name={activeTrack?.id === item.id && status?.playing ? "equalizer" : "play-arrow"} size={19} color="#fff" />}</View>
-              <View style={styles.trackInfo}><Text numberOfLines={1} style={styles.trackTitle}>{item.title}</Text><ArtistLabel artist={item.id === activeTrack?.id ? (youtubeArtist || item.artist) : item.artist} style={styles.trackArtist} /></View>
+              <View style={styles.trackInfo}><Text numberOfLines={1} style={styles.trackTitle}>{item.title}</Text>{youtubeArtistFor(item) ? <ArtistLabel artist={youtubeArtistFor(item)!} style={styles.trackArtist} /> : null}</View>
               <Pressable onPress={() => toggleFavorite(item.id)} hitSlop={12}><MaterialIcons name={favorites.includes(item.id) ? "favorite" : "favorite-border"} size={24} color={favorites.includes(item.id) ? "#fff" : "#777"} /></Pressable>
             </Pressable>
           )} />
         )}
-        {activeTrack && !isExpanded && <Pressable onPress={() => setIsExpanded(true)} style={styles.miniPlayer}><Animated.View style={[styles.miniCover, { transform: [{ rotate: spin }] }]}><Image source={activeCover} style={styles.miniCoverImage} resizeMode="cover" /></Animated.View><View style={styles.miniInfo}><Text numberOfLines={1} style={styles.trackTitle}>{activeTrack.title}</Text><ArtistLabel artist={youtubeArtist || activeTrack.artist} style={styles.trackArtist} /></View><Pressable onPress={togglePlay} hitSlop={12}><MaterialIcons name={status?.playing ? "pause" : "play-arrow"} size={26} color="#fff" /></Pressable></Pressable>}
+        {activeTrack && !isExpanded && <Pressable onPress={() => setIsExpanded(true)} style={styles.miniPlayer}><Animated.View style={[styles.miniCover, { transform: [{ rotate: spin }] }]}><Image source={activeCover} style={styles.miniCoverImage} resizeMode="cover" /></Animated.View><View style={styles.miniInfo}><Text numberOfLines={1} style={styles.trackTitle}>{activeTrack.title}</Text>{youtubeArtist ? <ArtistLabel artist={youtubeArtist} style={styles.trackArtist} /> : null}</View><Pressable onPress={togglePlay} hitSlop={12}><MaterialIcons name={status?.playing ? "pause" : "play-arrow"} size={26} color="#fff" /></Pressable></Pressable>}
 
       </View>
       <Modal visible={isExpanded} animationType="slide" onRequestClose={() => setIsExpanded(false)}>
         <View style={styles.playerScreen}><AmbientLights cover={activeTrack?.coverUri ? { uri: activeTrack.coverUri } : undefined} color={ambientColor} visualizerLevel={visualizerLevel} visualizerPhase={visualizerPhase} /><View style={styles.playerTopBar}><Pressable onPress={() => setIsExpanded(false)} style={styles.closeButton} hitSlop={15} accessibilityLabel="Fechar player"><MaterialIcons name="keyboard-arrow-down" size={30} color="#fff" /></Pressable><Pressable onPress={() => setShowTrackInfo((visible) => !visible)} style={[styles.infoButton, showTrackInfo && styles.infoButtonActive]} hitSlop={8} accessibilityLabel={showTrackInfo ? "Ocultar informações da música" : "Mostrar informações da música"}><MaterialIcons name="info-outline" size={23} color="#fff" /></Pressable></View>
           {activeTrack && <>
             <Animated.View style={[styles.cover, { transform: [{ rotate: spin }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
-            <View style={styles.playerMetaRow}><View style={styles.playerMeta}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text><ArtistLabel artist={youtubeArtist || activeTrack.artist} style={styles.playerArtist} /></View><Pressable onPress={() => Linking.openURL(INSTAGRAM_URL)} hitSlop={12} accessibilityLabel="Instagram @onexxe" style={styles.instagramButton}><MaterialCommunityIcons name="instagram" size={31} color="#fff" /></Pressable></View>
+            <View style={styles.playerMetaRow}><View style={styles.playerMeta}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text>{youtubeArtist ? <ArtistLabel artist={youtubeArtist} style={styles.playerArtist} /> : null}</View><Pressable onPress={() => Linking.openURL(INSTAGRAM_URL)} hitSlop={12} accessibilityLabel="Instagram @onexxe" style={styles.instagramButton}><MaterialCommunityIcons name="instagram" size={31} color="#fff" /></Pressable></View>
             <View style={styles.progressArea} {...seekResponder.panHandlers}><View onLayout={(event) => { progressWidth.current = Math.max(1, event.nativeEvent.layout.width); }} style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progressPercent}%` }]} /><View pointerEvents="none" style={[styles.progressThumb, { left: `${progressPercent}%` }]} /></View><View style={styles.timeRow}><Text style={styles.timeText}>{formatTime(displayedCurrentTime)}</Text><Text style={styles.timeText}>{formatTime(progressDuration)}</Text></View></View>
             <View style={styles.controls}>
               <Pressable

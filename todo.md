@@ -346,3 +346,5 @@
 
 - [x] Mostrar somente o título original ao iniciar e revelar/persistir o artista do YouTube apenas após visualizar o vídeo
 - [x] Manter título e capa originais independentemente do resultado do YouTube
+
+- [x] Ocultar também o artista original nos componentes Biblioteca e mini-player antes de o vídeo ser visualizado
