@@ -202,3 +202,6 @@
 
 - [x] Substituir o repetir por um contorno arredondado em forma de balão
 - [x] Adicionar a seta curta inferior apontando para a esquerda e preservar 🔂
+
+- [x] Fechar o contorno do repetir para que o balão arredondado apareça completo no preview
+- [x] Integrar a seta inferior ao contorno sem cortes ou desalinhamentos
