@@ -196,3 +196,6 @@
 
 - [x] Reproduzir o repetir com duas setas curvas largas e pontas grandes separadas na diagonal
 - [x] Preservar os estados 🔁/🔂, indicador 1 e cores condicionais
+
+- [x] Substituir o repetir por uma única seta circular com arco quase completo
+- [x] Preservar o estado 🔂, o indicador 1, as cores e a lógica do botão
