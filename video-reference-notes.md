@@ -1,0 +1,3 @@
+# Referência de animação do vídeo
+
+O vídeo mostra sinais de mais (+) brancos sobre fundo preto. As partículas variam de tamanho e descem verticalmente de cima para baixo, com velocidades variadas que sugerem profundidade. Elas não mudam de escala durante o percurso; surgem e desaparecem por fade suave, usando transparência para criar o brilho. O vídeo não possui áudio nem sincronização sonora. Para o app one, adaptar o sistema de partículas usando a cor dinâmica atual das bolas, baixa opacidade, posições horizontais variadas, velocidades diferentes e nascimento contínuo das partículas. O efeito deve coexistir com os círculos reativos aos graves já implementados.

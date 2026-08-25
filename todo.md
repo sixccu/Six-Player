@@ -234,3 +234,7 @@
 - [x] Permitir modo paisagem quando a rotação automática do celular estiver ativada
 
 - [x] Fazer as bolas de fundo emitirem círculos animados quando os graves da música forem detectados
+
+- [x] Adaptar a animação do vídeo de referência para o fundo, usando a mesma cor das bolas
+
+- [x] Criar a animação de fundo diretamente no código, sem inserir o vídeo, com loop infinito e cor igual às bolas
