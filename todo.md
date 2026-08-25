@@ -247,3 +247,11 @@
 - [x] Analisar graves e batidas em tempo real pela amostragem de áudio/FFT
 - [x] Fazer as bolas reagirem proporcionalmente com escala, vibração e movimento suaves
 - [x] Validar sincronização, estabilidade e preservação do visual atual
+
+- [ ] Configurar o remoto GitHub phhonko-ui/one.git sem publicar alterações
+- [ ] Confirmar e enviar o branch principal para o GitHub
+- [ ] Verificar a sincronização final com o repositório remoto
+
+- [ ] Criar workflow GitHub Actions para gerar APK Android de teste
+- [ ] Enviar o workflow ao repositório GitHub e iniciar a execução
+- [ ] Disponibilizar o artefato APK gerado para download e teste
