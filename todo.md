@@ -224,3 +224,5 @@
 - [x] Impedir que o teclado desloque, corte ou altere a largura da interface durante a digitação da pesquisa
 
 - [x] Fixar a largura da pesquisa e impedir que textos longos expandam o campo ou desloquem o app
+
+- [x] Pausar quando outro player assumir o áudio ou quando fone/Bluetooth/dispositivo de saída for desconectado

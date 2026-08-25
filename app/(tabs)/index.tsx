@@ -403,7 +403,7 @@ export default function HomeScreen() {
           setTracks([bundledTestTrack]);
           return;
         }
-        await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionModeAndroid: "doNotMix" });
+        await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: "doNotMix", interruptionModeAndroid: "doNotMix" });
         await APP_LOGO_ASSET.downloadAsync();
         await setIsAudioActiveAsync(true);
         if (Platform.OS === "android") {
