@@ -178,3 +178,6 @@
 
 - [x] Redesenhar 🔁 e 🔂 com contorno mais arredondado conforme a referência
 - [x] Preservar a alternância de repetir e as cores condicionais dos estados
+
+- [x] Deixar o contorno de 🔁/🔂 mais circular e suave
+- [x] Reduzir a espessura do aleatório para igualar ao 🔁

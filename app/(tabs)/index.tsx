@@ -236,14 +236,25 @@ function lightenHex(hex: string, amount: number) {
   return `#${channels.map((channel) => Math.min(255, Math.round(channel + (255 - channel) * amount)).toString(16).padStart(2, "0")).join("")}`;
 }
 
+function ShuffleModeIcon({ color }: { color: string }) {
+  return (
+    <Svg width={30} height={30} viewBox="0 0 30 30" fill="none" pointerEvents="none">
+      <Path d="M4 8.5H6.3C8.2 8.5 9.3 9.5 10.4 11.2L19.6 18.8C20.7 20.5 21.8 21.5 23.7 21.5H26" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M20.5 7.5H23.7C24.7 7.5 25.5 8.3 25.5 9.3V11.5" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M22.5 5.5L25.5 8.5L28 5.5" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M4 21.5H6.3C8.2 21.5 9.3 20.5 10.4 18.8L13 16.3" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
 function RepeatModeIcon({ once, color }: { once: boolean; color: string }) {
   return (
     <View style={styles.repeatIcon} pointerEvents="none">
-      <Svg width={34} height={34} viewBox="0 0 34 34" fill="none">
-        <Path d="M8.5 8.5H22.8C26.5 8.5 29.5 11.3 29.5 15V17" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
-        <Path d="M26.4 14.2L29.5 17.3L32.5 14.2" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
-        <Path d="M25.5 25.5H11.2C7.5 25.5 4.5 22.7 4.5 19V17" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
-        <Path d="M7.6 19.8L4.5 16.7L1.5 19.8" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
+      <Svg width={36} height={36} viewBox="0 0 36 36" fill="none">
+        <Path d="M8 8.5H21A8.5 8.5 0 0 1 29.5 17V18" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M26.3 14.8L29.5 18L32.4 14.8" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M28 27.5H15A8.5 8.5 0 0 1 6.5 19V18" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M9.7 21.2L6.5 18L3.6 21.2" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
       </Svg>
       {once && <Text style={[styles.repeatOneBadge, { color }]}>1</Text>}
     </View>
@@ -708,7 +719,7 @@ export default function HomeScreen() {
                 accessibilityLabel={shuffleEnabled ? "Desativar modo aleatório" : "Ativar modo aleatório"}
                 style={[styles.modeButton, shuffleEnabled && styles.modeButtonActive]}
               >
-                <MaterialCommunityIcons name="shuffle-variant" size={28} color={shuffleIconColor} />
+                <ShuffleModeIcon color={shuffleIconColor} />
               </Pressable>
               <Pressable onPress={() => skip(-1)} accessibilityLabel="Faixa anterior">
                 <MaterialIcons name="skip-previous" size={32} color="#fff" />
