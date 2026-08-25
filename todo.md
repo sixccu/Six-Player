@@ -287,3 +287,7 @@
 - [x] Reduzir o botão de repetir 🔁 para o mesmo tamanho visual dos demais controles do player
 - [x] Adicionar ponto arrastável ao final da barra branca para alterar o tempo ao soltar
 - [x] Fazer o seek real ocorrer somente ao soltar o ponto arrastável
+- [x] Adicionar botão circular de informações no topo direito do player
+- [x] Exibir informações da música atual ao tocar no botão de informações
+- [x] Mostrar informações da música abaixo dos controles do player
+- [x] Remover a listagem de faixas abaixo dos controles do player
