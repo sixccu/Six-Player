@@ -5,7 +5,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
 import { Asset } from "expo-asset";
 import { setAudioModeAsync, setIsAudioActiveAsync, useAudioPlayer, useAudioPlayerStatus, type AudioSample } from "expo-audio";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createElement, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -28,6 +28,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { trpc } from "@/lib/trpc";
 import * as jpeg from "jpeg-js";
 import Svg, { Path } from "react-native-svg";
+import { WebView } from "react-native-webview";
 
 const USER_LOGO = require("../../assets/images/icon.png");
 const APP_LOGO_ASSET = Asset.fromModule(USER_LOGO);
@@ -47,18 +48,17 @@ type Track = {
 
 type PlaybackMode = "off" | "auto" | "repeat";
 
-type SpotifyArtist = {
-  id: string;
-  name: string;
-  imageUrl: string | null;
-  followers: number;
-  genres: string[];
-  popularity: number;
-  spotifyUrl: string;
+type YouTubeVideo = {
+  videoId: string;
+  title: string;
+  channelTitle: string;
+  thumbnailUrl: string | null;
+  embedUrl: string;
+  watchUrl: string;
 };
 
-function spotifyCacheKey(artist: string) {
-  return artist.trim().toLowerCase().replace(/\\s+/g, " ");
+function youtubeCacheKey(track: Pick<Track, "title" | "artist">) {
+  return `${track.artist} - ${track.title}`.trim().toLowerCase().replace(/\\s+/g, " ");
 }
 
 const TEST_AUDIO_ASSET = require("../../assets/audio/stereolove2-test-30s.mp3");
@@ -504,7 +504,7 @@ export default function HomeScreen() {
   const [ambientColor, setAmbientColor] = useState<string | undefined>(undefined);
   const [isExpanded, setIsExpanded] = useState(false);
   const [showTrackInfo, setShowTrackInfo] = useState(false);
-  const [spotifyCache, setSpotifyCache] = useState<Record<string, SpotifyArtist | null>>({});
+  const [youtubeCache, setYoutubeCache] = useState<Record<string, YouTubeVideo | null>>({});
   const [playMode, setPlayMode] = useState<PlaybackMode>("off");
   const [shuffleEnabled, setShuffleEnabled] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
@@ -512,11 +512,12 @@ export default function HomeScreen() {
   const [seekPreviewTime, setSeekPreviewTime] = useState<number | null>(null);
   const audioPlayer = useAudioPlayer();
   const status = useAudioPlayerStatus(audioPlayer);
-  const spotifyKey = activeTrack ? spotifyCacheKey(activeTrack.artist) : "";
-  const spotifyArtist = trpc.spotify.getArtist.useQuery(
-    { artist: activeTrack?.artist || "Artista desconhecido", title: activeTrack?.title },
+  const youtubeKey = activeTrack ? youtubeCacheKey(activeTrack) : "";
+  const youtubeQuery = activeTrack ? `${activeTrack.artist} - ${activeTrack.title}` : "";
+  const youtubeVideo = trpc.youtube.searchTrack.useQuery(
+    { query: youtubeQuery },
     {
-      enabled: showTrackInfo && Boolean(activeTrack?.artist) && !Object.prototype.hasOwnProperty.call(spotifyCache, spotifyKey),
+      enabled: showTrackInfo && Boolean(youtubeQuery) && !Object.prototype.hasOwnProperty.call(youtubeCache, youtubeKey),
       retry: false,
       staleTime: Infinity,
     },
@@ -608,10 +609,10 @@ export default function HomeScreen() {
   }, [visualizerPhase]);
 
   useEffect(() => {
-    AsyncStorage.getItem("one.spotifyArtistCache.v1").then((stored) => {
+    AsyncStorage.getItem("one.youtubeVideoCache.v2").then((stored) => {
       if (!stored) return;
       try {
-        setSpotifyCache(JSON.parse(stored) as Record<string, SpotifyArtist | null>);
+        setYoutubeCache(JSON.parse(stored) as Record<string, YouTubeVideo | null>);
       } catch {
         // Cache corrompido é ignorado e reconstruído sob demanda.
       }
@@ -619,11 +620,11 @@ export default function HomeScreen() {
   }, []);
 
   useEffect(() => {
-    if (!activeTrack || spotifyArtist.data === undefined || Object.prototype.hasOwnProperty.call(spotifyCache, spotifyKey)) return;
-    const nextCache = { ...spotifyCache, [spotifyKey]: spotifyArtist.data };
-    setSpotifyCache(nextCache);
-    void AsyncStorage.setItem("one.spotifyArtistCache.v1", JSON.stringify(nextCache)).catch(() => undefined);
-  }, [activeTrack?.id, spotifyKey, spotifyArtist.data, spotifyCache]);
+    if (!activeTrack || youtubeVideo.data === undefined || Object.prototype.hasOwnProperty.call(youtubeCache, youtubeKey)) return;
+    const nextCache = { ...youtubeCache, [youtubeKey]: youtubeVideo.data };
+    setYoutubeCache(nextCache);
+    void AsyncStorage.setItem("one.youtubeVideoCache.v2", JSON.stringify(nextCache)).catch(() => undefined);
+  }, [activeTrack?.id, youtubeKey, youtubeVideo.data, youtubeCache]);
 
   useEffect(() => {
     Promise.all([
@@ -1062,7 +1063,27 @@ export default function HomeScreen() {
                 <RepeatModeIcon once={playMode === "repeat"} color={repeatIconColor} />
               </Pressable>
             </View>
-            {showTrackInfo && <View style={styles.trackInfoPanel}><Text style={styles.infoEyebrow}>SOBRE O ARTISTA</Text>{spotifyArtist.isFetching && !Object.prototype.hasOwnProperty.call(spotifyCache, spotifyKey) ? <ActivityIndicator color="#777" size="small" style={styles.spotifyLoader} /> : spotifyCache[spotifyKey] ? <><Image source={{ uri: spotifyCache[spotifyKey]!.imageUrl ?? undefined }} style={styles.artistHeroImage} /><Text numberOfLines={1} style={styles.infoTitle}>{spotifyCache[spotifyKey]!.name}</Text><Text style={styles.infoArtist}>{spotifyCache[spotifyKey]!.followers.toLocaleString("pt-BR")} ouvintes mensais</Text>{spotifyCache[spotifyKey]!.genres.length > 0 && <Text style={styles.artistGenres}>{spotifyCache[spotifyKey]!.genres.slice(0, 3).join(" • ")}</Text>}<View style={styles.infoMetaRow}><Text style={styles.infoMetaLabel}>Popularidade</Text><Text style={styles.infoMetaValue}>{spotifyCache[spotifyKey]!.popularity}/100</Text></View><Pressable onPress={() => Linking.openURL(spotifyCache[spotifyKey]!.spotifyUrl)} style={styles.spotifyLink}><Text style={styles.spotifyLinkText}>Abrir no Spotify</Text></Pressable></> : spotifyArtist.data === null || spotifyArtist.error ? <Text style={styles.spotifyUnavailable}>Artista não encontrado no Spotify.</Text> : null}</View>}
+            {showTrackInfo && <View style={styles.trackInfoPanel}>
+              <Text style={styles.infoEyebrow}>VÍDEO DA MÚSICA</Text>
+              {youtubeVideo.isFetching && !Object.prototype.hasOwnProperty.call(youtubeCache, youtubeKey) ? (
+                <ActivityIndicator color="#777" size="small" style={styles.youtubeLoader} />
+              ) : youtubeCache[youtubeKey] ? (
+                <>
+                  <Text numberOfLines={2} style={styles.infoTitle}>{youtubeCache[youtubeKey]!.title}</Text>
+                  <Text numberOfLines={1} style={styles.infoArtist}>{youtubeCache[youtubeKey]!.channelTitle}</Text>
+                  <View style={styles.youtubeFrame}>
+                    {Platform.OS === "web"
+                      ? createElement("iframe", { src: youtubeCache[youtubeKey]!.embedUrl, title: youtubeCache[youtubeKey]!.title, style: { width: "100%", height: "100%", border: 0 }, allow: "autoplay; encrypted-media; picture-in-picture", allowFullScreen: true })
+                      : <WebView source={{ uri: youtubeCache[youtubeKey]!.embedUrl }} style={styles.youtubeWebView} allowsFullscreen mediaPlaybackRequiresUserAction javaScriptEnabled domStorageEnabled />}
+                  </View>
+                  <Pressable onPress={() => Linking.openURL(youtubeCache[youtubeKey]!.watchUrl)} style={styles.youtubeLink}>
+                    <Text style={styles.youtubeLinkText}>Abrir no YouTube</Text>
+                  </Pressable>
+                </>
+              ) : youtubeVideo.data === null || youtubeVideo.error ? (
+                <Text style={styles.youtubeUnavailable}>Vídeo não encontrado para esta faixa.</Text>
+              ) : null}
+            </View>}
           </>}
         </View>
       </Modal>
@@ -1071,6 +1092,6 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#000" }, header: { width: "100%", minWidth: 0, height: 76, paddingHorizontal: 22, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, searchBox: { flexGrow: 0, flexShrink: 0, width: 190, maxWidth: 190, height: 42, paddingHorizontal: 10, borderRadius: 12, backgroundColor: "#151515", flexDirection: "row", alignItems: "center", gap: 7, overflow: "hidden" }, searchInput: { flex: 1, minWidth: 0, height: 42, color: "#fff", backgroundColor: "transparent", borderWidth: 0, paddingHorizontal: 0, paddingVertical: 0, fontSize: 15, lineHeight: 21, textAlign: "left", textAlignVertical: "center", includeFontPadding: false }, brand: { flexDirection: "row", alignItems: "center", gap: 10 }, brandName: { color: "#fff", fontSize: 22, fontWeight: "700", letterSpacing: -0.5 },   tabHeading: { flexDirection: "row", gap: 24, paddingHorizontal: 22, paddingBottom: 16 }, heading: { color: "#555", fontSize: 16, fontWeight: "700" }, headingActive: { color: "#fff" }, list: { paddingBottom: 110 }, loader: { marginTop: 80 }, trackRow: { minHeight: 76, paddingHorizontal: 22, paddingVertical: 12, flexDirection: "row", alignItems: "center", borderBottomColor: "#101010", borderBottomWidth: 1, gap: 15 }, trackThumb: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#151515", alignItems: "center", justifyContent: "center", overflow: "hidden" }, trackThumbImage: { width: "100%", height: "100%" }, trackInfo: { flex: 1, minWidth: 0 }, artistLabel: { minWidth: 0, flexShrink: 1 }, trackTitle: { color: "#f5f5f5", fontSize: 15, fontWeight: "700" }, trackArtist: { color: "#777", fontSize: 13, marginTop: 4 }, empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 120 }, emptyText: { color: "#777", marginTop: 18, fontSize: 14 }, bottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, height: 82, paddingBottom: 12, backgroundColor: "#000", borderTopColor: "#111", borderTopWidth: 1, flexDirection: "row", justifyContent: "space-around", alignItems: "center" }, bottomItem: { alignItems: "center", gap: 3, minWidth: 110 }, bottomText: { color: "#666", fontSize: 12 }, bottomTextActive: { color: "#fff" }, miniPlayer: { position: "absolute", left: 12, right: 12, bottom: 84, padding: 10, backgroundColor: "#151515", borderRadius: 12, flexDirection: "row", alignItems: "center", gap: 10 }, miniCover: { width: 44, height: 44, borderRadius: 22, overflow: "hidden", backgroundColor: "#202020" }, miniCoverImage: { width: "100%", height: "100%" }, miniInfo: { flex: 1 }, playerScreen: { flex: 1, backgroundColor: "#000", paddingTop: 44, paddingHorizontal: 20, overflow: "hidden" }, playerTopBar: { height: 40, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, closeButton: { height: 40, width: 40, alignItems: "flex-start", justifyContent: "center" }, infoButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "#111", borderWidth: 1, borderColor: "#2c2c2c" }, infoButtonActive: { backgroundColor: "#242424", borderColor: "#555" }, cover: { alignSelf: "center", width: 290, height: 290, borderRadius: 145, backgroundColor: "#151515", marginTop: 10, overflow: "hidden", shadowColor: "#fff", shadowOpacity: 0.08, shadowRadius: 30, shadowOffset: { width: 0, height: 0 } }, coverImage: { width: "100%", height: "100%" }, playerMetaRow: { marginTop: 32, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }, playerMeta: { flex: 1 }, playerTitle: { color: "#fff", fontSize: 22, fontWeight: "800" }, playerArtist: { color: "#777", fontSize: 15, marginTop: 8 }, instagramButton: { width: 42, height: 42, alignItems: "center", justifyContent: "center" }, progressArea: { marginTop: 25 }, progressTrack: { height: 4, borderRadius: 2, backgroundColor: "#383838", overflow: "visible" }, progressFill: { height: 4, borderRadius: 2, backgroundColor: "#fff" }, progressThumb: { position: "absolute", top: -3, marginLeft: -5, width: 10, height: 10, borderRadius: 5, backgroundColor: "#fff" }, timeRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 8 }, timeText: { color: "#777", fontSize: 11 }, trackInfoPanel: { marginTop: 24, paddingTop: 16, paddingBottom: 4, borderTopWidth: 1, borderTopColor: "#171717" }, infoEyebrow: { color: "#666", fontSize: 10, letterSpacing: 1.2, fontWeight: "700" }, infoTitle: { color: "#fff", fontSize: 17, fontWeight: "700", marginTop: 8 }, infoArtist: { color: "#888", fontSize: 14, marginTop: 5 }, infoMetaRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 14 }, infoMetaLabel: { color: "#666", fontSize: 12 },   infoMetaValue: { color: "#aaa", fontSize: 12 }, spotifyLoader: { marginTop: 18 }, artistHeroImage: { width: "100%", height: 180, borderRadius: 14, marginTop: 14, backgroundColor: "#171717" }, artistGenres: { color: "#777", fontSize: 12, marginTop: 12 }, spotifyLink: { alignSelf: "flex-start", marginTop: 16, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20, borderWidth: 1, borderColor: "#555" }, spotifyLinkText: { color: "#fff", fontSize: 13, fontWeight: "700" }, spotifyUnavailable: { color: "#666", fontSize: 12, marginTop: 16 }, controls: {
+  screen: { flex: 1, backgroundColor: "#000" }, header: { width: "100%", minWidth: 0, height: 76, paddingHorizontal: 22, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, searchBox: { flexGrow: 0, flexShrink: 0, width: 190, maxWidth: 190, height: 42, paddingHorizontal: 10, borderRadius: 12, backgroundColor: "#151515", flexDirection: "row", alignItems: "center", gap: 7, overflow: "hidden" }, searchInput: { flex: 1, minWidth: 0, height: 42, color: "#fff", backgroundColor: "transparent", borderWidth: 0, paddingHorizontal: 0, paddingVertical: 0, fontSize: 15, lineHeight: 21, textAlign: "left", textAlignVertical: "center", includeFontPadding: false }, brand: { flexDirection: "row", alignItems: "center", gap: 10 }, brandName: { color: "#fff", fontSize: 22, fontWeight: "700", letterSpacing: -0.5 },   tabHeading: { flexDirection: "row", gap: 24, paddingHorizontal: 22, paddingBottom: 16 }, heading: { color: "#555", fontSize: 16, fontWeight: "700" }, headingActive: { color: "#fff" }, list: { paddingBottom: 110 }, loader: { marginTop: 80 }, trackRow: { minHeight: 76, paddingHorizontal: 22, paddingVertical: 12, flexDirection: "row", alignItems: "center", borderBottomColor: "#101010", borderBottomWidth: 1, gap: 15 }, trackThumb: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#151515", alignItems: "center", justifyContent: "center", overflow: "hidden" }, trackThumbImage: { width: "100%", height: "100%" }, trackInfo: { flex: 1, minWidth: 0 }, artistLabel: { minWidth: 0, flexShrink: 1 }, trackTitle: { color: "#f5f5f5", fontSize: 15, fontWeight: "700" }, trackArtist: { color: "#777", fontSize: 13, marginTop: 4 }, empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 120 }, emptyText: { color: "#777", marginTop: 18, fontSize: 14 }, bottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, height: 82, paddingBottom: 12, backgroundColor: "#000", borderTopColor: "#111", borderTopWidth: 1, flexDirection: "row", justifyContent: "space-around", alignItems: "center" }, bottomItem: { alignItems: "center", gap: 3, minWidth: 110 }, bottomText: { color: "#666", fontSize: 12 }, bottomTextActive: { color: "#fff" }, miniPlayer: { position: "absolute", left: 12, right: 12, bottom: 84, padding: 10, backgroundColor: "#151515", borderRadius: 12, flexDirection: "row", alignItems: "center", gap: 10 }, miniCover: { width: 44, height: 44, borderRadius: 22, overflow: "hidden", backgroundColor: "#202020" }, miniCoverImage: { width: "100%", height: "100%" }, miniInfo: { flex: 1 }, playerScreen: { flex: 1, backgroundColor: "#000", paddingTop: 44, paddingHorizontal: 20, overflow: "hidden" }, playerTopBar: { height: 40, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, closeButton: { height: 40, width: 40, alignItems: "flex-start", justifyContent: "center" }, infoButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "#111", borderWidth: 1, borderColor: "#2c2c2c" }, infoButtonActive: { backgroundColor: "#242424", borderColor: "#555" }, cover: { alignSelf: "center", width: 290, height: 290, borderRadius: 145, backgroundColor: "#151515", marginTop: 10, overflow: "hidden", shadowColor: "#fff", shadowOpacity: 0.08, shadowRadius: 30, shadowOffset: { width: 0, height: 0 } }, coverImage: { width: "100%", height: "100%" }, playerMetaRow: { marginTop: 32, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }, playerMeta: { flex: 1 }, playerTitle: { color: "#fff", fontSize: 22, fontWeight: "800" }, playerArtist: { color: "#777", fontSize: 15, marginTop: 8 }, instagramButton: { width: 42, height: 42, alignItems: "center", justifyContent: "center" }, progressArea: { marginTop: 25 }, progressTrack: { height: 4, borderRadius: 2, backgroundColor: "#383838", overflow: "visible" }, progressFill: { height: 4, borderRadius: 2, backgroundColor: "#fff" }, progressThumb: { position: "absolute", top: -3, marginLeft: -5, width: 10, height: 10, borderRadius: 5, backgroundColor: "#fff" }, timeRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 8 }, timeText: { color: "#777", fontSize: 11 }, trackInfoPanel: { marginTop: 24, paddingTop: 16, paddingBottom: 4, borderTopWidth: 1, borderTopColor: "#171717" }, infoEyebrow: { color: "#666", fontSize: 10, letterSpacing: 1.2, fontWeight: "700" }, infoTitle: { color: "#fff", fontSize: 17, fontWeight: "700", marginTop: 8 }, infoArtist: { color: "#888", fontSize: 14, marginTop: 5 }, infoMetaRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 14 }, infoMetaLabel: { color: "#666", fontSize: 12 },   infoMetaValue: { color: "#aaa", fontSize: 12 }, youtubeLoader: { marginTop: 18 }, youtubeFrame: { width: "100%", height: 190, marginTop: 14, borderRadius: 14, overflow: "hidden", backgroundColor: "#171717" }, youtubeWebView: { flex: 1, backgroundColor: "#171717" }, youtubeLink: { alignSelf: "flex-start", marginTop: 14, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20, borderWidth: 1, borderColor: "#555" }, youtubeLinkText: { color: "#fff", fontSize: 13, fontWeight: "700" }, youtubeUnavailable: { color: "#666", fontSize: 12, marginTop: 16 }, controls: {
  marginTop: 26, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, playButton: { width: 72, height: 72, borderRadius: 36, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" }, modeButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" }, modeButtonActive: { backgroundColor: "transparent" }, repeatButton: { width: 44, height: 44, borderRadius: 22 }, repeatIcon: { width: 30, height: 30, alignItems: "center", justifyContent: "center" }, repeatOneBadge: { position: "absolute", right: 2, bottom: 1, fontSize: 10, lineHeight: 11, fontWeight: "800" }, queue: { marginTop: 18 }, queueRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomColor: "#111", borderBottomWidth: 1 }, queueThumb: { width: 34, height: 34, borderRadius: 17, backgroundColor: "#151515", alignItems: "center", justifyContent: "center", overflow: "hidden" }, queueThumbImage: { width: "100%", height: "100%" },   ambientOne: { position: "absolute", width: 460, height: 460, borderRadius: 230, backgroundColor: "rgba(16,16,16,0.38)", top: 90, left: -220 }, ambientTwo: { position: "absolute", width: 410, height: 410, borderRadius: 205, backgroundColor: "rgba(21,21,21,0.32)", bottom: -80, right: -180 },
 });

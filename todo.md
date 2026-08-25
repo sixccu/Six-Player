@@ -310,3 +310,13 @@
 - [x] Remover a integração e o player de vídeo do YouTube
 - [x] Integrar informações do artista via Spotify com cache local por artista
 - [x] Exibir imagem, nome, seguidores, gêneros e popularidade do artista nas informações da faixa
+
+- [ ] Remover novamente a integração Spotify e o painel de artista
+- [ ] Buscar vídeo do YouTube pelo nome completo da faixa, sem usar o artista como termo principal
+- [ ] Restaurar o player do YouTube no bloco de informações
+- [ ] Preservar cache persistente e evitar chamadas repetidas à API
+
+- [x] Migrar o Track Info de Spotify para YouTube, usando a busca completa “artista - título”
+- [x] Persistir o resultado da busca YouTube em cache local por faixa e renderizar player oficial no Android/Web
+- [x] Validar TypeScript, lint, Vitest e build do backend sem publicar no GitHub
+- [ ] Gerar e testar o AAB standalone após autorização explícita do usuário

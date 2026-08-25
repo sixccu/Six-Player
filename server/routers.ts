@@ -6,30 +6,17 @@ import { TRPCError } from "@trpc/server";
 import { ENV } from "./_core/env";
 import { z } from "zod";
 
-let spotifyToken: { value: string; expiresAt: number } | null = null;
+const youtubeCache = new Map<string, { value: YouTubeVideo | null; expiresAt: number }>();
+const YOUTUBE_CACHE_TTL = 1000 * 60 * 60 * 24 * 30;
 
-async function getSpotifyToken() {
-  if (spotifyToken && spotifyToken.expiresAt > Date.now() + 30_000) return spotifyToken.value;
-  if (!ENV.spotifyClientId || !ENV.spotifyClientSecret) {
-    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Spotify API is not configured" });
-  }
-  const credentials = Buffer.from(`${ENV.spotifyClientId}:${ENV.spotifyClientSecret}`).toString("base64");
-  const response = await fetch("https://accounts.spotify.com/api/token", {
-    method: "POST",
-    headers: {
-      Authorization: `Basic ${credentials}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: "grant_type=client_credentials",
-  });
-  if (!response.ok) {
-    throw new TRPCError({ code: "BAD_GATEWAY", message: `Spotify authentication failed with HTTP ${response.status}` });
-  }
-  const body = (await response.json()) as { access_token?: string; expires_in?: number };
-  if (!body.access_token) throw new TRPCError({ code: "BAD_GATEWAY", message: "Spotify returned no access token" });
-  spotifyToken = { value: body.access_token, expiresAt: Date.now() + (body.expires_in ?? 3600) * 1000 };
-  return body.access_token;
-}
+type YouTubeVideo = {
+  videoId: string;
+  title: string;
+  channelTitle: string;
+  thumbnailUrl: string | null;
+  embedUrl: string;
+  watchUrl: string;
+};
 
 const normalize = (value: string) => value
   .normalize("NFD")
@@ -40,36 +27,67 @@ const normalize = (value: string) => value
 
 export const appRouter = router({
   system: systemRouter,
-  spotify: router({
-    getArtist: publicProcedure
-      .input(z.object({ artist: z.string().trim().min(1).max(160), title: z.string().trim().max(200).optional() }))
+  youtube: router({
+    searchTrack: publicProcedure
+      .input(z.object({ query: z.string().trim().min(1).max(240) }))
       .query(async ({ input }) => {
-        const token = await getSpotifyToken();
-        const params = new URLSearchParams({ q: `artist:${input.artist}`, type: "artist", limit: "10" });
-        const response = await fetch(`https://api.spotify.com/v1/search?${params.toString()}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!response.ok) {
-          throw new TRPCError({ code: "BAD_GATEWAY", message: `Spotify artist search failed with HTTP ${response.status}` });
+        const cacheKey = normalize(input.query);
+        const cached = youtubeCache.get(cacheKey);
+        if (cached && cached.expiresAt > Date.now()) return cached.value;
+        if (!ENV.youtubeDataApiKey) {
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: "YouTube Data API is not configured" });
         }
-        const body = (await response.json()) as {
-          artists?: { items?: Array<{ id: string; name: string; href?: string; images?: Array<{ url: string; width?: number; height?: number }>; followers?: { total: number }; genres?: string[]; popularity?: number }> };
+
+        const params = new URLSearchParams({
+          part: "snippet",
+          q: input.query,
+          type: "video",
+          maxResults: "5",
+          videoEmbeddable: "true",
+          videoSyndicated: "true",
+          key: ENV.youtubeDataApiKey,
+        });
+        const response = await fetch(`https://www.googleapis.com/youtube/v3/search?${params.toString()}`);
+        if (!response.ok) {
+          throw new TRPCError({ code: "BAD_GATEWAY", message: `YouTube search failed with HTTP ${response.status}` });
+        }
+        type SearchItem = {
+          id?: { videoId?: string };
+          snippet?: {
+            title?: string;
+            channelTitle?: string;
+            thumbnails?: {
+              high?: { url?: string };
+              medium?: { url?: string };
+              default?: { url?: string };
+            };
+          };
         };
-        const requested = normalize(input.artist);
-        const candidates = body.artists?.items ?? [];
-        const result = candidates
-          .map((artist) => ({ artist, score: normalize(artist.name) === requested ? 100 : normalize(artist.name).includes(requested) || requested.includes(normalize(artist.name)) ? 60 : 0 }))
-          .sort((a, b) => b.score - a.score)[0]?.artist;
-        if (!result) return null;
-        return {
-          id: result.id,
-          name: result.name,
-          imageUrl: result.images?.[0]?.url ?? null,
-          followers: result.followers?.total ?? 0,
-          genres: result.genres ?? [],
-          popularity: result.popularity ?? 0,
-          spotifyUrl: result.href ?? `https://open.spotify.com/artist/${result.id}`,
-        };
+        const body = (await response.json()) as { items?: SearchItem[] };
+        const requested = normalize(input.query);
+        const result = (body.items ?? [])
+          .filter((item) => Boolean(item.id?.videoId))
+          .map((item) => {
+            const title = item.snippet?.title ?? "";
+            const normalizedTitle = normalize(title);
+            const words = requested.split(" ").filter((word) => word.length > 2);
+            const matchedWords = words.filter((word) => normalizedTitle.includes(word)).length;
+            const score = matchedWords * 10 + (normalizedTitle === requested ? 100 : 0);
+            return { item, score };
+          })
+          .sort((a, b) => b.score - a.score)[0]?.item;
+
+        const videoId = result?.id?.videoId;
+        const value = videoId ? {
+          videoId,
+          title: result.snippet?.title ?? input.query,
+          channelTitle: result.snippet?.channelTitle ?? "YouTube",
+          thumbnailUrl: result.snippet?.thumbnails?.high?.url ?? result.snippet?.thumbnails?.medium?.url ?? result.snippet?.thumbnails?.default?.url ?? null,
+          embedUrl: `https://www.youtube.com/embed/${videoId}?playsinline=1&rel=0&modestbranding=1`,
+          watchUrl: `https://www.youtube.com/watch?v=${videoId}`,
+        } : null;
+        youtubeCache.set(cacheKey, { value, expiresAt: Date.now() + YOUTUBE_CACHE_TTL });
+        return value;
       }),
   }),
   auth: router({
