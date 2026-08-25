@@ -265,3 +265,7 @@
 - [x] Validar a exibição no Android sem alterar player, capas ou layout
 
 - [x] Manter a correção de metadados somente local até o usuário autorizar envio ao GitHub
+
+- [x] Iniciar músicas novas sem bloquear a interface com leitura pesada de metadados/capas
+- [x] Colocar metadados, artwork e cor das bolas em carregamento assíncrono com cache
+- [x] Validar troca rápida de faixas e resposta visual imediata sem enviar ao GitHub

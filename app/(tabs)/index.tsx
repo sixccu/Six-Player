@@ -590,23 +590,26 @@ export default function HomeScreen() {
 
   async function preloadCovers(items: Track[]) {
     const scanId = ++coverScanId.current;
-    for (const track of items) {
+    const pending = items.filter((track) => !track.coverUri && track.assetId && Platform.OS !== "web");
+    const stored = await AsyncStorage.getItem("one.coverCache.v2").catch(() => null);
+    let cache: Record<string, string> = {};
+    try { cache = stored ? JSON.parse(stored) as Record<string, string> : {}; } catch { cache = {}; }
+
+    for (let start = 0; start < pending.length; start += 3) {
       if (scanId !== coverScanId.current) return;
-      if (track.coverUri || !track.assetId || Platform.OS === "web") continue;
-      try {
-        const info = await MediaLibrary.getAssetInfoAsync(track.assetId);
-        const uri = info.localUri ?? track.uri;
-        const coverUri = await readEmbeddedCover(uri);
-        if (!coverUri || scanId !== coverScanId.current) continue;
-        setTracks((current) => current.map((item) => item.id === track.id ? { ...item, coverUri } : item));
-        setActiveTrack((current) => current?.id === track.id ? { ...current, coverUri } : current);
-        const stored = await AsyncStorage.getItem("one.coverCache.v2").catch(() => null);
-        const cache = stored ? JSON.parse(stored) as Record<string, string> : {};
-        cache[track.id] = coverUri;
-        await AsyncStorage.setItem("one.coverCache.v2", JSON.stringify(cache)).catch(() => undefined);
-      } catch {
-        // Uma faixa sem capa não interrompe o pré-carregamento das demais.
-      }
+      const batch = pending.slice(start, start + 3);
+      await Promise.all(batch.map(async (track) => {
+        try {
+          const coverUri = cache[track.id] ?? await readEmbeddedCover(track.uri);
+          if (!coverUri || scanId !== coverScanId.current) return;
+          cache[track.id] = coverUri;
+          setTracks((current) => current.map((item) => item.id === track.id ? { ...item, coverUri } : item));
+          setActiveTrack((current) => current?.id === track.id ? { ...current, coverUri } : current);
+        } catch {
+          // Uma faixa sem capa não interrompe o pré-carregamento das demais.
+        }
+      }));
+      await AsyncStorage.setItem("one.coverCache.v2", JSON.stringify(cache)).catch(() => undefined);
       await new Promise<void>((resolve) => setTimeout(resolve, 24));
     }
   }
@@ -741,10 +744,9 @@ export default function HomeScreen() {
 
   async function playTrack(track: Track) {
     try {
-      const info = track.assetId && Platform.OS !== "web"
-        ? await MediaLibrary.getAssetInfoAsync(track.assetId).catch(() => undefined)
-        : undefined;
-      const uri = info?.localUri ?? track.uri;
+      // The scanner already resolves Android assets to a playable local URI.
+      // Avoid querying MediaLibrary again on every tap, which made new tracks feel slow.
+      const uri = track.uri;
       if (!uri) return;
       const nextTrack = { ...track, uri };
       const coverPromise = track.coverUri ? Promise.resolve(track.coverUri) : readEmbeddedCover(uri);
