@@ -368,3 +368,7 @@
 - [x] Melhorar a sincronização de tempo entre música e vídeo, inclusive durante seek
 - [x] Adicionar opção visível para ativar reprodução em segundo plano de música e vídeo
 - [ ] Validar fluidez do vídeo e comportamento em Android físico
+
+- [x] Remover do painel de vídeo o botão visível “Tocar em segundo plano”
+- [x] Aumentar o espaçamento superior seguro do player para evitar câmeras e recortes centrais
+- [ ] Validar retrato e paisagem em telas com notch/câmera frontal
