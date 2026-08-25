@@ -297,3 +297,8 @@
 - [x] Configurar a chave protegida da YouTube Data API no servidor
 - [x] Buscar e salvar localmente o videoId por música, evitando chamadas repetidas
 - [x] Exibir o player oficial do YouTube somente no bloco de informações
+- [x] Substituir a música de teste pelo MP3 enviado sem publicar no GitHub
+- [x] Validar metadados, capa e reprodução da nova música de teste
+- [x] Corrigir a exibição do artista hahapoison na nova faixa de teste
+- [x] Comprimir a faixa de teste para menos de 1 MB sem publicar no GitHub
+- [x] Validar metadados e compilação após a compressão

@@ -61,9 +61,10 @@ function youtubeCacheKey(track: Track) {
 }
 
 const TEST_AUDIO_ASSET = require("../../assets/audio/stereolove2-test-30s.mp3");
-const TEST_COVER_ASSET = require("../../assets/images/stereolove2-cover.jpg");
+const TEST_COVER_ASSET = require("../../assets/images/ilove-hatemyself-cover.jpg");
 const TEST_COVER_URI = Asset.fromModule(TEST_COVER_ASSET).uri;
-const TEST_TRACK_ID = "bundled-stereolove2-test-30s";
+const TEST_TRACK_ID = "bundled-ilove-hate-myself";
+const TEST_TRACK_DURATION = 162.108;
 
 function formatTime(value = 0) {
   const minutes = Math.floor(value / 60);
@@ -696,13 +697,21 @@ export default function HomeScreen() {
       try {
         const testAudioAsset = Asset.fromModule(TEST_AUDIO_ASSET);
         if (Platform.OS !== "web") await testAudioAsset.downloadAsync();
+        const testAudioUri = testAudioAsset.localUri ?? testAudioAsset.uri;
+        const embeddedTestMetadata = await readEmbeddedAudioMetadata(testAudioUri);
+        const testMetadata = parseTrackMetadata(
+          "hahapoison - I Love Hate Myself.mp3",
+          embeddedTestMetadata?.artist || "hahapoison",
+          embeddedTestMetadata?.title || "I Love/Hate Myself",
+        );
         const bundledTestTrack: Track = {
           id: TEST_TRACK_ID,
-          title: "STEREO LOVE 2 (teste 30s)",
-          artist: "DVRKLXGHT",
-          uri: testAudioAsset.localUri ?? testAudioAsset.uri,
-          duration: 30,
-          coverUri: TEST_COVER_URI,
+          title: testMetadata.title || "I Love/Hate Myself",
+          artist: testMetadata.artist === "Artista desconhecido" ? "hahapoison" : testMetadata.artist,
+          uri: testAudioUri,
+          duration: TEST_TRACK_DURATION,
+          coverUri: embeddedTestMetadata?.coverUri ?? TEST_COVER_URI,
+          dominantColor: embeddedTestMetadata?.dominantColor,
         };
         if (Platform.OS === "web") {
           setTracks([bundledTestTrack]);
