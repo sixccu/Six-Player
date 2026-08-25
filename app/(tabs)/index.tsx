@@ -486,7 +486,7 @@ export default function HomeScreen() {
       loop.stop();
       coverRotation.stopAnimation();
     };
-  }, [activeTrack?.id, playbackSequence, status?.playing, coverRotation]);
+  }, [activeTrack?.id, isExpanded, playbackSequence, status?.playing, coverRotation]);
 
   const visibleTracks = useMemo(() => {
     const source = activeTab === "favorites" ? tracks.filter((track) => favorites.includes(track.id)) : tracks;

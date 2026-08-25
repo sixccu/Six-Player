@@ -228,3 +228,5 @@
 - [x] Pausar quando outro player assumir o áudio ou quando fone/Bluetooth/dispositivo de saída for desconectado
 
 - [x] Manter a capa girando após tocar no botão de faixa anterior
+
+- [x] Diagnosticar e corrigir novamente a capa que continua parando ao usar faixa anterior
