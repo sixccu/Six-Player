@@ -446,18 +446,22 @@ function analyzeAudioSpectrum(sample: AudioSample) {
   const halfSpectrum = Math.floor(fftSize / 2);
   const bassEndBin = Math.min(8, halfSpectrum - 1);
   const beatEndBin = Math.min(24, halfSpectrum - 1);
-  let bassPower = 0;
+    let bassPower = 0;
   let beatPower = 0;
-  for (let bin = 1; bin <= beatEndBin; bin += 1) {
+  let totalPower = 0;
+  for (let bin = 1; bin <= halfSpectrum - 1; bin += 1) {
     const magnitude = Math.hypot(real[bin], imaginary[bin]) / (fftSize / 2);
     const power = magnitude * magnitude;
-    beatPower += power;
-    if (bin <= bassEndBin) bassPower += power;
+    totalPower += power;
+    if (bin <= beatEndBin) {
+      beatPower += power;
+      if (bin <= bassEndBin) bassPower += power;
+    }
   }
-
+  const safeTotalPower = Math.max(totalPower, 1e-9);
   return {
-    bassRms: Math.sqrt(bassPower / bassEndBin),
-    beatRms: Math.sqrt(beatPower / beatEndBin),
+    bassRms: clamp01(Math.sqrt(bassPower / safeTotalPower) * 1.8),
+    beatRms: clamp01(Math.sqrt(beatPower / safeTotalPower) * 1.35),
   };
 }
 
@@ -534,7 +538,6 @@ export default function HomeScreen() {
   const [activeTrack, setActiveTrack] = useState<Track | null>(null);
   const [ambientColor, setAmbientColor] = useState<string | undefined>(undefined);
   const [isExpanded, setIsExpanded] = useState(false);
-  const [showTrackInfo, setShowTrackInfo] = useState(false);
   const [isLandscape, setIsLandscape] = useState(false);
   const playerTopInset = isLandscape ? Math.max(insets.top + 20, 36) : Math.max(insets.top + 28, 52);
   const [backgroundPlayback, setBackgroundPlayback] = useState(false);
@@ -559,10 +562,10 @@ export default function HomeScreen() {
   const bassEnvelope = useRef(0);
   const previousBassEnergy = useRef(0);
   const previousBeatEnergy = useRef(0);
-  const bassNoiseFloor = useRef(0.002);
-  const bassPeak = useRef(0.035);
-  const beatNoiseFloor = useRef(0.002);
-  const beatPeak = useRef(0.05);
+  const bassNoiseFloor = useRef(0.04);
+  const bassPeak = useRef(0.28);
+  const beatNoiseFloor = useRef(0.05);
+  const beatPeak = useRef(0.36);
   const visualizerSampleCount = useRef(0);
   const lastVisualizerLogAt = useRef(0);
   const webAudioContext = useRef<AudioContext | null>(null);
@@ -647,7 +650,7 @@ export default function HomeScreen() {
   }, [status]);
 
   useEffect(() => {
-    if (Platform.OS === "web" || !audioSamplingPermissionGranted || !audioPlayer.isAudioSamplingSupported) {
+    if (Platform.OS === "web" || !audioSamplingPermissionGranted) {
       if (__DEV__ && Platform.OS !== "web") console.debug("[one visualizer] sampling não iniciado", { permission: audioSamplingPermissionGranted, supported: audioPlayer.isAudioSamplingSupported });
       return;
     }
@@ -718,10 +721,10 @@ export default function HomeScreen() {
         bassEnvelope.current = 0;
         previousBassEnergy.current = 0;
         previousBeatEnergy.current = 0;
-        bassNoiseFloor.current = 0.002;
-        bassPeak.current = 0.035;
-        beatNoiseFloor.current = 0.002;
-        beatPeak.current = 0.05;
+        bassNoiseFloor.current = 0.04;
+        bassPeak.current = 0.28;
+        beatNoiseFloor.current = 0.05;
+        beatPeak.current = 0.36;
         visualizerSampleCount.current = 0;
         lastVisualizerLogAt.current = 0;
         lastBeatTimestamp.current = -Infinity;
@@ -730,7 +733,7 @@ export default function HomeScreen() {
     } catch {
       return undefined;
     }
-  }, [activeTrack?.id, audioPlayer, audioSamplingPermissionGranted, audioPlayer.isAudioSamplingSupported, status?.isLoaded, visualizerLevel, visualizerPhase]);
+  }, [activeTrack?.id, audioPlayer, audioSamplingPermissionGranted, status?.isLoaded, visualizerLevel, visualizerPhase]);
 
   useEffect(() => {
     if (Platform.OS !== "web" || !status?.playing || !status?.isLoaded || !activeTrack) return;
@@ -1282,7 +1285,7 @@ export default function HomeScreen() {
 
       </View>
       <Modal visible={isExpanded} animationType="slide" onRequestClose={() => setIsExpanded(false)}>
-        <View style={[styles.playerScreen, isLandscape && styles.playerScreenLandscape, { paddingTop: playerTopInset }]}><AmbientLights cover={activeTrack?.coverUri ? { uri: activeTrack.coverUri } : undefined} color={ambientColor} visualizerLevel={visualizerLevel} visualizerPhase={visualizerPhase} /><View style={[styles.playerColumn, isLandscape && styles.playerColumnLandscape]}><View style={styles.playerTopBar}><Pressable onPress={() => setIsExpanded(false)} style={styles.closeButton} hitSlop={15} accessibilityLabel="Fechar player"><MaterialIcons name="keyboard-arrow-down" size={30} color="#fff" /></Pressable><Pressable onPress={() => setShowTrackInfo((visible) => !visible)} style={[styles.infoButton, showTrackInfo && styles.infoButtonActive]} hitSlop={8} accessibilityLabel={showTrackInfo ? "Ocultar informações da música" : "Mostrar informações da música"}><MaterialIcons name="info-outline" size={23} color="#fff" /></Pressable></View>
+        <View style={[styles.playerScreen, isLandscape && styles.playerScreenLandscape, { paddingTop: playerTopInset }]}><AmbientLights cover={activeTrack?.coverUri ? { uri: activeTrack.coverUri } : undefined} color={ambientColor} visualizerLevel={visualizerLevel} visualizerPhase={visualizerPhase} /><View style={[styles.playerColumn, isLandscape && styles.playerColumnLandscape]}><View style={styles.playerTopBar}><Pressable onPress={() => setIsExpanded(false)} style={styles.closeButton} hitSlop={15} accessibilityLabel="Fechar player"><MaterialIcons name="keyboard-arrow-down" size={30} color="#fff" /></Pressable></View>
           {activeTrack && <>
             <Animated.View style={[styles.cover, { transform: [{ rotate: spin }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
             <View style={styles.playerMetaRow}><View style={styles.playerMeta}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text><ArtistLabel artist={activeTrack.artist} style={styles.playerArtist} /></View><Pressable onPress={() => Linking.openURL(INSTAGRAM_URL)} hitSlop={12} accessibilityLabel="Instagram @onexxe" style={styles.instagramButton}><MaterialCommunityIcons name="instagram" size={31} color="#fff" /></Pressable></View>
@@ -1312,7 +1315,7 @@ export default function HomeScreen() {
                 <RepeatModeIcon once={playMode === "repeat"} color={repeatIconColor} />
               </Pressable>
             </View>
-            {showTrackInfo && !isLandscape && <View style={styles.trackInfoPanel}>
+            {false && !isLandscape && <View style={styles.trackInfoPanel}>
               <Text style={styles.infoEyebrow}>VÍDEO DA MÚSICA</Text>
               {localVideo ? (
                 <Pressable onPress={() => { videoManualPlayback.current = true; audioPlayer.pause(); localVideoPlayer.play(); }} style={styles.youtubeFrame} accessibilityLabel="Reproduzir vídeo da música">
@@ -1325,7 +1328,7 @@ export default function HomeScreen() {
           </>}
           </View>
           {isLandscape && <View style={styles.landscapeRail}>
-            {showTrackInfo ? (
+            {false ? (
               <View style={styles.landscapeInfoPanel}>
                 <Text style={styles.infoEyebrow}>VÍDEO DA MÚSICA</Text>
                 {localVideo ? (
