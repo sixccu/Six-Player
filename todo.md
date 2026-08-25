@@ -205,3 +205,6 @@
 
 - [x] Fechar o contorno do repetir para que o balão arredondado apareça completo no preview
 - [x] Integrar a seta inferior ao contorno sem cortes ou desalinhamentos
+
+- [x] Reduzir a opacidade das bolas de brilho do fundo
+- [x] Manter o fundo preto e a cor das bolas derivada da capa
