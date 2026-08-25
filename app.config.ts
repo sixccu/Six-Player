@@ -60,7 +60,7 @@ const config: ExpoConfig = {
       backgroundColor: "#000000",
       foregroundImage: "./assets/images/android-icon-foreground.png",
       backgroundImage: "./assets/images/android-icon-background.png",
-      monochromeImage: "./assets/images/android-icon-monochrome.png",
+      monochromeImage: "./assets/images/android_icon_monochrome.png",
     },
     edgeToEdgeEnabled: true,
     softwareKeyboardLayoutMode: "pan",
@@ -98,7 +98,7 @@ const config: ExpoConfig = {
       {
         enableBackgroundAudio: true,
         audioSessionCategory: "playback",
-        notificationIcon: "./assets/images/android-icon-monochrome.png",
+        notificationIcon: "./assets/images/android_icon_monochrome.png",
       },
     ],
     [
