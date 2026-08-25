@@ -284,3 +284,4 @@
 - [x] Alinhar cabeçalho, abas, lista e mini-player aos espaçamentos da referência
 - [x] Ajustar bolas de fundo e estados visuais sem alterar a lógica do player
 - [x] Validar a aparência final e manter a versão somente local
+- [x] Reduzir o botão de repetir 🔁 para o mesmo tamanho visual dos demais controles do player
