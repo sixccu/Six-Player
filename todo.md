@@ -154,3 +154,11 @@
 
 - [x] Parar a música ao chegar ao fim quando não houver próxima faixa disponível
 - [x] Manter o modo repetir reiniciando somente a faixa atual quando estiver ativo
+
+- [x] Fazer o primeiro clique ativar próxima faixa automaticamente (🔁)
+- [x] Fazer o segundo clique ativar repetir a faixa atual (🔂)
+- [x] Remover qualquer terceiro estado de reprodução ou comportamento de aleatório desse botão; o terceiro toque apenas desativa o modo
+
+- [x] Iniciar o botão de repetir desligado para o primeiro clique ativar próxima faixa automática
+- [x] Fazer o segundo clique mudar para repetir a faixa atual (1)
+- [x] Permitir desligar os modos no terceiro clique sem afetar aleatório

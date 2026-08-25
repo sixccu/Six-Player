@@ -41,7 +41,7 @@ type Track = {
   assetId?: string;
 };
 
-type PlaybackMode = "auto" | "repeat";
+type PlaybackMode = "off" | "auto" | "repeat";
 
 const TEST_AUDIO_ASSET = require("../../assets/audio/stereolove2-test-30s.mp3");
 const TEST_COVER_ASSET = require("../../assets/images/stereolove2-cover.jpg");
@@ -259,7 +259,7 @@ export default function HomeScreen() {
   const [activeTrack, setActiveTrack] = useState<Track | null>(null);
   const [ambientColor, setAmbientColor] = useState<string | undefined>(undefined);
   const [isExpanded, setIsExpanded] = useState(false);
-  const [playMode, setPlayMode] = useState<PlaybackMode>("auto");
+  const [playMode, setPlayMode] = useState<PlaybackMode>("off");
   const [shuffleEnabled, setShuffleEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
   const audioPlayer = useAudioPlayer();
@@ -592,7 +592,11 @@ export default function HomeScreen() {
   }
 
   function cycleRepeatMode() {
-    setPlayMode((mode) => mode === "auto" ? "repeat" : "auto");
+    setPlayMode((mode) => {
+      if (mode === "off") return "auto";
+      if (mode === "auto") return "repeat";
+      return "off";
+    });
   }
 
   togglePlayRef.current = togglePlay;
@@ -678,10 +682,10 @@ export default function HomeScreen() {
               </Pressable>
               <Pressable
                 onPress={cycleRepeatMode}
-                accessibilityLabel={playMode === "repeat" ? "Repetir música" : "Reproduzir próxima automaticamente"}
-                style={[styles.modeButton, styles.repeatButton, playMode === "repeat" && styles.modeButtonActive]}
+                accessibilityLabel={playMode === "repeat" ? "Repetir música" : playMode === "auto" ? "Reproduzir próxima automaticamente" : "Ativar reprodução automática"}
+                style={[styles.modeButton, styles.repeatButton, playMode !== "off" && styles.modeButtonActive]}
               >
-                <MaterialIcons name={playMode === "repeat" ? "repeat-one" : "repeat"} size={26} color={playMode === "repeat" ? "#c98cff" : "#fff"} />
+                <MaterialIcons name={playMode === "repeat" ? "repeat-one" : "repeat"} size={26} color={playMode !== "off" ? "#c98cff" : "#fff"} />
               </Pressable>
             </View>
             <FlatList data={tracks.filter((track) => track.id !== activeTrack.id)} keyExtractor={(item) => `queue-${item.id}`} style={styles.queue} renderItem={({ item }) => <Pressable onPress={() => playTrack(item)} style={styles.queueRow}><View style={styles.queueThumb}>{item.coverUri ? <Image source={{ uri: item.coverUri }} style={styles.queueThumbImage} resizeMode="cover" /> : <MaterialIcons name="play-arrow" size={16} color="#fff" />}</View><View style={styles.trackInfo}><Text numberOfLines={1} style={styles.trackTitle}>{item.title}</Text><Text numberOfLines={1} style={styles.trackArtist}>{item.artist}</Text></View><MaterialIcons name={favorites.includes(item.id) ? "favorite" : "favorite-border"} size={22} color={favorites.includes(item.id) ? "#fff" : "#777"} /></Pressable>} />
