@@ -476,8 +476,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     coverRotation.stopAnimation();
-    coverRotation.setValue(0);
-    if (!activeTrack) return;
+    if (!activeTrack?.id || !status?.playing) return;
     const loop = Animated.loop(
       Animated.timing(coverRotation, { toValue: 1, duration: 30000, easing: Easing.linear, useNativeDriver: true }),
       { resetBeforeIteration: true },
@@ -487,7 +486,7 @@ export default function HomeScreen() {
       loop.stop();
       coverRotation.stopAnimation();
     };
-  }, [activeTrack, status?.playing, coverRotation]);
+  }, [activeTrack?.id, status?.playing, coverRotation]);
 
   const visibleTracks = useMemo(() => {
     const source = activeTab === "favorites" ? tracks.filter((track) => favorites.includes(track.id)) : tracks;

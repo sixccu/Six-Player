@@ -210,3 +210,5 @@
 - [x] Manter o fundo preto e a cor das bolas derivada da capa
 
 - [x] Ajustar a opacidade das bolas de brilho de 16% para 20%
+
+- [x] Fazer a capa circular girar continuamente enquanto a música estiver tocando e parar ao pausar
