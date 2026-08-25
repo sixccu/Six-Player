@@ -348,3 +348,14 @@
 - [x] Manter título e capa originais independentemente do resultado do YouTube
 
 - [x] Ocultar também o artista original nos componentes Biblioteca e mini-player antes de o vídeo ser visualizado
+
+- [x] Remover a chamada e a configuração da YouTube Data API
+- [x] Localizar vídeo correspondente usando título e artista originais do dispositivo sem credencial da API
+- [x] Reproduzir o vídeo sem áudio e sincronizá-lo ao tempo da música local
+- [ ] Validar no Android a fluidez do vídeo local e o desempenho próximo de 60 FPS
+
+- [x] Remover a integração YouTube do fluxo de informações da música
+- [x] Solicitar acesso a arquivos e mídias e varrer vídeos locais no Android
+- [x] Associar automaticamente vídeo local por nome igual ou semelhante ao título/artista da música
+- [x] Exibir somente “VÍDEO DA MÚSICA” quando não houver correspondência local
+- [x] Reproduzir vídeo local sem áudio e sincronizado ao tempo da música
