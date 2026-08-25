@@ -220,3 +220,5 @@
 - [x] Corrigir o fundo e o layout da pesquisa quando o teclado do celular estiver aberto
 
 - [x] Exibir o campo de pesquisa automaticamente ao abrir a Biblioteca, sem exigir toque no ícone
+
+- [x] Impedir que o teclado desloque, corte ou altere a largura da interface durante a digitação da pesquisa
