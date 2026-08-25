@@ -434,3 +434,6 @@
 - [x] Gerar pacote ZIP sanitizado com a estrutura e o código necessário para auditoria externa, sem segredos.
 - [x] Enviar a versão atual do projeto one para o repositório GitHub conectado e confirmar o commit publicado.
 - [x] Corrigir overflow no modo paisagem, afastando player e conteúdo do topo/notch e mantendo tudo dentro da área segura; preview validado.
+- [x] Consolidar notificações de mídia em uma única notificação do one, evitando notificações duplicadas ou de progresso aparecendo separadamente.
+- [x] Adicionar seek/progresso arrastável na notificação de mídia, sincronizado com a posição real da faixa.
+- [ ] Validar ações de reprodução, pausa, faixa anterior/próxima e seek no Android físico; preview web não reproduz fielmente a notificação nativa.

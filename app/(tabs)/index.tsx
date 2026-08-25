@@ -769,6 +769,7 @@ export default function HomeScreen() {
   const togglePlayRef = useRef<() => void>(() => undefined);
   const skipRef = useRef<(direction: 1 | -1) => void>(() => undefined);
   const toggleFavoriteRef = useRef<() => void>(() => undefined);
+  const seekFromMediaControlRef = useRef<(position: number) => void>(() => undefined);
 
   useEffect(() => {
     statusRef.current = status;
@@ -1186,15 +1187,19 @@ export default function HomeScreen() {
         if (cancelled) return;
         mediaControlRef.current = mediaControl;
         await mediaControl.MediaControl.enableMediaControls({
-          capabilities: [mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.NEXT_TRACK, mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.SET_RATING],
+          capabilities: [mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.NEXT_TRACK, mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.SEEK, mediaControl.Command.SET_RATING],
           compactCapabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.NEXT_TRACK],
-          notification: { color: "#28143f" },
+          notification: { color: "#28143f", showWhenClosed: true },
         });
         if (cancelled) return;
         removeMediaListenerRef.current = mediaControl.MediaControl.addListener((event) => {
           if (event.command === mediaControl.Command.NEXT_TRACK) skipRef.current(1);
           if (event.command === mediaControl.Command.PREVIOUS_TRACK) skipRef.current(-1);
           if (event.command === mediaControl.Command.PLAY || event.command === mediaControl.Command.PAUSE) togglePlayRef.current();
+          if (event.command === mediaControl.Command.SEEK) {
+            const position = Number(event.data?.position);
+            if (Number.isFinite(position) && position >= 0) seekFromMediaControlRef.current(position);
+          }
           if (event.command === mediaControl.Command.SET_RATING) toggleFavoriteRef.current();
         });
       } catch {
@@ -1310,16 +1315,9 @@ export default function HomeScreen() {
     if (!activeTrack || Platform.OS === "web" || !status?.isLoaded) return;
     const artworkUrl = activeTrack.coverUri ?? APP_LOGO_URI;
     try {
-      audioPlayer.setActiveForLockScreen(true, {
-        title: activeTrack.title,
-        artist: activeTrack.artist,
-        artworkUrl,
-      });
-      audioPlayer.updateLockScreenMetadata({
-        title: activeTrack.title,
-        artist: activeTrack.artist,
-        artworkUrl,
-      });
+      // expo-media-control é a única fonte da notificação de mídia. Não usamos
+      // setActiveForLockScreen/updateLockScreenMetadata do expo-audio aqui,
+      // pois eles podem criar uma segunda notificação no Android.
       const mediaControl = mediaControlRef.current;
       if (mediaControl) {
         void mediaControl.MediaControl.updateMetadata({
@@ -1342,6 +1340,17 @@ export default function HomeScreen() {
       // A sessão de mídia pode ainda não estar disponível no Web ou no Expo Go.
     }
   }, [activeTrack, activeTrack?.id, activeTrack?.title, activeTrack?.artist, activeTrack?.coverUri, currentPlaybackTime, currentPlaybackDuration, status?.isLoaded, status?.playing, audioPlayer]);
+
+  useEffect(() => {
+    seekFromMediaControlRef.current = (position) => {
+      const duration = statusRef.current?.duration ?? 0;
+      const safePosition = duration > 0 ? Math.min(position, Math.max(0, duration - 0.05)) : position;
+      audioPlayer.seekTo(Math.max(0, safePosition));
+    };
+    return () => {
+      seekFromMediaControlRef.current = () => undefined;
+    };
+  }, [audioPlayer]);
 
   function togglePlay() {
     if (!activeTrack) return;
