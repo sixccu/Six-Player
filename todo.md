@@ -126,3 +126,7 @@
 
 - [x] Melhorar artwork, metadados e ordem dos controles da notificação Android conforme a referência
 - [x] Adicionar ação de favorito (coração) na notificação via comando SET_RATING; a posição visual é definida pelo Android
+
+- [x] Criar ciclo de modos: próxima automática → aleatório → repetir → próxima automática
+- [x] Desativar próxima automática ao ativar aleatório e iniciar uma faixa aleatória
+- [x] Mostrar ícones distintos para aleatório, repetir e próxima automática
