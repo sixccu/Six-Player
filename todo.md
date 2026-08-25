@@ -218,3 +218,5 @@
 - [x] Fazer o ícone de chat abrir um campo compacto de pesquisa digitável e filtrar músicas por título ou artista
 
 - [x] Corrigir o fundo e o layout da pesquisa quando o teclado do celular estiver aberto
+
+- [x] Exibir o campo de pesquisa automaticamente ao abrir a Biblioteca, sem exigir toque no ícone
