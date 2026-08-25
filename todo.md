@@ -175,3 +175,6 @@
 - [x] Deixar o ícone 🔁 ativo levemente mais claro que o 🔂
 
 - [x] Deixar o aleatório branco desligado e colorido pela capa somente quando ativado
+
+- [x] Redesenhar 🔁 e 🔂 com contorno mais arredondado conforme a referência
+- [x] Preservar a alternância de repetir e as cores condicionais dos estados
