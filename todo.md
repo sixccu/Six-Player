@@ -293,3 +293,7 @@
 - [x] Remover a listagem de faixas abaixo dos controles do player
 - [x] Ocultar a fila de músicas enquanto as informações da faixa estiverem ativas
 - [x] Manter título e artista visíveis no topo do player com informações abertas
+
+- [x] Configurar a chave protegida da YouTube Data API no servidor
+- [x] Buscar e salvar localmente o videoId por música, evitando chamadas repetidas
+- [x] Exibir o player oficial do YouTube somente no bloco de informações
