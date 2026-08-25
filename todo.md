@@ -360,4 +360,4 @@
 - [x] Exibir somente “VÍDEO DA MÚSICA” quando não houver correspondência local
 - [x] Reproduzir vídeo local sem áudio e sincronizado ao tempo da música
 
-- [ ] Enviar o checkpoint local aprovado para o repositório GitHub conectado, conforme autorização do usuário
+- [x] Enviar o checkpoint local aprovado para o repositório GitHub conectado, conforme autorização do usuário
