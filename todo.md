@@ -208,3 +208,5 @@
 
 - [x] Reduzir a opacidade das bolas de brilho do fundo
 - [x] Manter o fundo preto e a cor das bolas derivada da capa
+
+- [x] Ajustar a opacidade das bolas de brilho de 16% para 20%
