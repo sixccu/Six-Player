@@ -214,3 +214,5 @@
 - [x] Fazer a capa circular girar continuamente enquanto a música estiver tocando e parar ao pausar
 
 - [x] Remover pesquisa do cabeçalho e adicionar chat pequeno, clicável e sem texto no lado direito
+
+- [x] Fazer o ícone de chat abrir um campo compacto de pesquisa digitável e filtrar músicas por título ou artista
