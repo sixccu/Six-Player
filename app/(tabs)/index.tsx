@@ -211,6 +211,7 @@ export default function HomeScreen() {
   const removeMediaListenerRef = useRef<(() => void) | null>(null);
   const togglePlayRef = useRef<() => void>(() => undefined);
   const skipRef = useRef<(direction: 1 | -1) => void>(() => undefined);
+  const toggleFavoriteRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     statusRef.current = status;
@@ -321,15 +322,16 @@ export default function HomeScreen() {
         if (cancelled) return;
         mediaControlRef.current = mediaControl;
         await mediaControl.MediaControl.enableMediaControls({
-          capabilities: [mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.NEXT_TRACK, mediaControl.Command.PREVIOUS_TRACK],
+          capabilities: [mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.NEXT_TRACK, mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.SET_RATING],
           compactCapabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.NEXT_TRACK],
-          notification: { color: "#000000" },
+          notification: { color: "#28143f" },
         });
         if (cancelled) return;
         removeMediaListenerRef.current = mediaControl.MediaControl.addListener((event) => {
           if (event.command === mediaControl.Command.NEXT_TRACK) skipRef.current(1);
           if (event.command === mediaControl.Command.PREVIOUS_TRACK) skipRef.current(-1);
           if (event.command === mediaControl.Command.PLAY || event.command === mediaControl.Command.PAUSE) togglePlayRef.current();
+          if (event.command === mediaControl.Command.SET_RATING) toggleFavoriteRef.current();
         });
       } catch {
         // O módulo só fica disponível após um build nativo; o Expo Go continua usando expo-audio.
@@ -414,7 +416,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!activeTrack || Platform.OS === "web" || !status?.isLoaded) return;
-    const artworkUrl = APP_LOGO_URI;
+    const artworkUrl = activeTrack.coverUri ?? APP_LOGO_URI;
     try {
       audioPlayer.setActiveForLockScreen(true, {
         title: activeTrack.title,
@@ -431,8 +433,11 @@ export default function HomeScreen() {
         void mediaControl.MediaControl.updateMetadata({
           title: activeTrack.title,
           artist: activeTrack.artist,
+          album: "one",
           artwork: { uri: artworkUrl },
           duration: status.duration || activeTrack.duration || 0,
+          color: "#28143f",
+          colorized: true,
           elapsedTime: status.currentTime || 0,
         }).catch(() => undefined);
         void mediaControl.MediaControl.updatePlaybackState(
@@ -491,6 +496,9 @@ export default function HomeScreen() {
 
   togglePlayRef.current = togglePlay;
   skipRef.current = skip;
+  toggleFavoriteRef.current = () => {
+    if (activeTrack) toggleFavorite(activeTrack.id);
+  };
 
   const spin = coverRotation.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
   const activeCover = activeTrack?.coverUri ? { uri: activeTrack.coverUri } : USER_LOGO;

@@ -123,3 +123,6 @@
 
 - [x] Adicionar a versão de teste de 30 segundos de STEREOLOVE2 ao app
 - [x] Preservar o arquivo original fora do bundle e permitir remoção posterior da faixa de teste
+
+- [x] Melhorar artwork, metadados e ordem dos controles da notificação Android conforme a referência
+- [x] Adicionar ação de favorito (coração) na notificação via comando SET_RATING; a posição visual é definida pelo Android
