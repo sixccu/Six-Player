@@ -377,3 +377,15 @@
 - [x] Detectar graves/kick e volume com baixa latência e pulso proporcional
 - [x] Aplicar suavização e movimento reativo sem alterar o design visual
 - [ ] Validar a reação em Android com faixa de graves fortes
+
+- [x] Auditar tecnicamente o projeto one sem modificar o código
+- [x] Produzir relatório completo para revisão por outra IA
+- [x] Gerar ZIP sanitizado sem segredos, tokens, certificados ou chaves privadas
+
+- [x] Comparar o arquivo de auditoria reenviado com o relatório existente
+- [x] Verificar se existem informações novas que exijam atualização do pacote sanitizado
+
+- [x] Etapa 1: instrumentar audioSampleUpdate e confirmar recebimento de dados reais
+- [x] Etapa 1: calibrar bassRms/beatRms com normalização dinâmica e thresholds adaptativos
+- [x] Etapa 1: fazer o pulso das bolas reagir ao grave/batida real com suavização e baixo custo
+- [ ] Etapa 1: validar troca de faixa, reprodução contínua e ausência de regressões

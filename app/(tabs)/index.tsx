@@ -393,15 +393,17 @@ function clamp01(value: number) {
 function analyzeAudioSpectrum(sample: AudioSample) {
   const firstChannel = sample.channels[0]?.frames ?? [];
   const frameCount = Math.min(VISUALIZER_FFT_SIZE, firstChannel.length);
-  if (frameCount < 64) return { bassRms: 0, beatRms: 0 };
+  if (frameCount < 64 || sample.channels.length === 0) return { bassRms: 0, beatRms: 0 };
 
   const fftSize = 2 ** Math.floor(Math.log2(frameCount));
   const real = new Float64Array(fftSize);
   const imaginary = new Float64Array(fftSize);
+  const channelCount = sample.channels.length;
   for (let index = 0; index < fftSize; index += 1) {
-    const mixedSample = sample.channels.reduce((total, channel) => total + (channel.frames[index] ?? 0), 0) / sample.channels.length;
+    let mixedSample = 0;
+    for (const channel of sample.channels) mixedSample += channel.frames[index] ?? 0;
     const window = 0.5 * (1 - Math.cos((2 * Math.PI * index) / Math.max(1, fftSize - 1)));
-    real[index] = mixedSample * window;
+    real[index] = (mixedSample / channelCount) * window;
   }
 
   for (let index = 1, reversed = 0; index < fftSize; index += 1) {
@@ -442,8 +444,8 @@ function analyzeAudioSpectrum(sample: AudioSample) {
   }
 
   const halfSpectrum = Math.floor(fftSize / 2);
-  const bassEndBin = Math.min(6, halfSpectrum - 1);
-  const beatEndBin = Math.min(18, halfSpectrum - 1);
+  const bassEndBin = Math.min(8, halfSpectrum - 1);
+  const beatEndBin = Math.min(24, halfSpectrum - 1);
   let bassPower = 0;
   let beatPower = 0;
   for (let bin = 1; bin <= beatEndBin; bin += 1) {
@@ -553,6 +555,12 @@ export default function HomeScreen() {
   const bassEnvelope = useRef(0);
   const previousBassEnergy = useRef(0);
   const previousBeatEnergy = useRef(0);
+  const bassNoiseFloor = useRef(0.002);
+  const bassPeak = useRef(0.035);
+  const beatNoiseFloor = useRef(0.002);
+  const beatPeak = useRef(0.05);
+  const visualizerSampleCount = useRef(0);
+  const lastVisualizerLogAt = useRef(0);
   const lastBeatTimestamp = useRef(-Infinity);
   const phaseSign = useRef(1);
   const endHandled = useRef(false);
@@ -631,28 +639,58 @@ export default function HomeScreen() {
   }, [status]);
 
   useEffect(() => {
-    if (Platform.OS === "web" || !audioSamplingPermissionGranted || !audioPlayer.isAudioSamplingSupported) return;
+    if (Platform.OS === "web" || !audioSamplingPermissionGranted || !audioPlayer.isAudioSamplingSupported) {
+      if (__DEV__ && Platform.OS !== "web") console.debug("[one visualizer] sampling não iniciado", { permission: audioSamplingPermissionGranted, supported: audioPlayer.isAudioSamplingSupported });
+      return;
+    }
     try {
       const subscription = audioPlayer.addListener("audioSampleUpdate", (sample: AudioSample) => {
-        if (!statusRef.current?.playing || sample.channels.length === 0) return;
+        if (sample.channels.length === 0) return;
         const { bassRms, beatRms } = analyzeAudioSpectrum(sample);
-        const bassStrength = clamp01((bassRms - 0.012) / 0.11);
-        const beatStrength = clamp01((beatRms - 0.01) / 0.095);
-        const bassRise = clamp01((bassRms - previousBassEnergy.current) / 0.025);
-        const beatRise = clamp01((beatRms - previousBeatEnergy.current) / 0.03);
-        const beatAccent = clamp01((bassRise * 0.8) + (beatRise * 0.2));
-        const targetLevel = clamp01((bassStrength * 0.54) + (beatStrength * 0.18) + (beatAccent * 0.28));
-        const smoothing = targetLevel > bassEnvelope.current ? 0.62 : 0.2;
+        visualizerSampleCount.current += 1;
+
+        // A amplitude varia bastante entre codecs, faixas e volume. O piso acompanha o ruído
+        // lentamente, enquanto o pico decai devagar; assim a faixa se calibra sem usar timer.
+        bassNoiseFloor.current += (Math.min(bassRms, bassNoiseFloor.current * 1.5) - bassNoiseFloor.current) * 0.025;
+        bassPeak.current = Math.max(bassRms, bassPeak.current * 0.995);
+        beatNoiseFloor.current += (Math.min(beatRms, beatNoiseFloor.current * 1.5) - beatNoiseFloor.current) * 0.025;
+        beatPeak.current = Math.max(beatRms, beatPeak.current * 0.995);
+        const bassRange = Math.max(0.004, bassPeak.current - bassNoiseFloor.current);
+        const beatRange = Math.max(0.006, beatPeak.current - beatNoiseFloor.current);
+        const bassStrength = clamp01((bassRms - bassNoiseFloor.current * 1.25) / bassRange);
+        const beatStrength = clamp01((beatRms - beatNoiseFloor.current * 1.25) / beatRange);
+        const bassRise = clamp01((bassRms - previousBassEnergy.current) / Math.max(0.003, bassRange * 0.32));
+        const beatRise = clamp01((beatRms - previousBeatEnergy.current) / Math.max(0.004, beatRange * 0.32));
+        const beatAccent = clamp01((bassRise * 0.82) + (beatRise * 0.18));
+        const targetLevel = clamp01((bassStrength * 0.58) + (beatStrength * 0.14) + (beatAccent * 0.28));
+        const smoothing = targetLevel > bassEnvelope.current ? 0.72 : 0.16;
         bassEnvelope.current += (targetLevel - bassEnvelope.current) * smoothing;
         visualizerLevel.setValue(bassEnvelope.current);
 
+        if (__DEV__ && Date.now() - lastVisualizerLogAt.current > 2000) {
+          lastVisualizerLogAt.current = Date.now();
+          console.debug("[one visualizer] audioSampleUpdate", {
+            samples: visualizerSampleCount.current,
+            frames: sample.channels[0]?.frames.length ?? 0,
+            timestamp: sample.timestamp,
+            bassRms: Number(bassRms.toFixed(5)),
+            beatRms: Number(beatRms.toFixed(5)),
+            bassStrength: Number(bassStrength.toFixed(3)),
+            beatStrength: Number(beatStrength.toFixed(3)),
+            level: Number(bassEnvelope.current.toFixed(3)),
+          });
+        }
+
         // No Android, expo-audio envia `timestamp` em milissegundos (ref.currentPosition).
         // Não converter novamente: isso faria o bloqueio anti-repetição durar cerca de 90 segundos.
-        const timestamp = Number.isFinite(sample.timestamp) ? sample.timestamp : Date.now();
-        const isBeatAttack = beatAccent > 0.18 && timestamp - lastBeatTimestamp.current > 90;
+        const rawTimestamp = Number.isFinite(sample.timestamp) ? sample.timestamp : 0;
+        // O módulo Android emite currentPosition em ms; outras plataformas/documentações usam s.
+        const timestamp = rawTimestamp > 1000 ? rawTimestamp : rawTimestamp * 1000;
+        const timestampForDebounce = timestamp || Date.now();
+        const isBeatAttack = beatAccent > 0.18 && timestampForDebounce - lastBeatTimestamp.current > 90;
         if (isBeatAttack) {
           phaseSign.current *= -1;
-          lastBeatTimestamp.current = timestamp;
+          lastBeatTimestamp.current = timestampForDebounce;
         }
         visualizerPhase.setValue(phaseSign.current * bassEnvelope.current);
         previousBassEnergy.current = bassRms;
@@ -669,13 +707,19 @@ export default function HomeScreen() {
         bassEnvelope.current = 0;
         previousBassEnergy.current = 0;
         previousBeatEnergy.current = 0;
+        bassNoiseFloor.current = 0.002;
+        bassPeak.current = 0.035;
+        beatNoiseFloor.current = 0.002;
+        beatPeak.current = 0.05;
+        visualizerSampleCount.current = 0;
+        lastVisualizerLogAt.current = 0;
         lastBeatTimestamp.current = -Infinity;
         phaseSign.current = 1;
       };
     } catch {
       return undefined;
     }
-  }, [audioPlayer, audioSamplingPermissionGranted, visualizerLevel, visualizerPhase]);
+  }, [activeTrack?.id, audioPlayer, audioSamplingPermissionGranted, audioPlayer.isAudioSamplingSupported, status?.isLoaded, visualizerLevel, visualizerPhase]);
 
   useEffect(() => {
     if (status?.playing) return;
@@ -688,7 +732,7 @@ export default function HomeScreen() {
     previousBeatEnergy.current = 0;
     lastBeatTimestamp.current = -Infinity;
     phaseSign.current = 1;
-  }, [status?.playing, visualizerLevel]);
+  }, [status?.playing, visualizerLevel, visualizerPhase]);
 
   useEffect(() => {
     AsyncStorage.getItem("one.localVideoCache.v1").then((stored) => {
