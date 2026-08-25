@@ -343,3 +343,6 @@
 - [ ] Não pausar a música apenas ao abrir o painel de informações
 
 - [x] Exibir o artista/canal do YouTube também na Biblioteca e no mini-player inferior
+
+- [x] Mostrar somente o título original ao iniciar e revelar/persistir o artista do YouTube apenas após visualizar o vídeo
+- [x] Manter título e capa originais independentemente do resultado do YouTube

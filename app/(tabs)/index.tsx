@@ -514,6 +514,7 @@ export default function HomeScreen() {
   const [isExpanded, setIsExpanded] = useState(false);
   const [showTrackInfo, setShowTrackInfo] = useState(false);
   const [youtubeCache, setYoutubeCache] = useState<Record<string, YouTubeVideo | null>>({});
+  const [youtubeRevealed, setYoutubeRevealed] = useState<Record<string, boolean>>({});
   const [playMode, setPlayMode] = useState<PlaybackMode>("off");
   const [shuffleEnabled, setShuffleEnabled] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
@@ -523,7 +524,7 @@ export default function HomeScreen() {
   const status = useAudioPlayerStatus(audioPlayer);
   const youtubeKey = activeTrack ? youtubeCacheKey(activeTrack) : "";
   const youtubeQuery = activeTrack ? `${activeTrack.artist} - ${activeTrack.title}` : "";
-  const youtubeArtist = activeTrack ? youtubeCache[youtubeKey]?.channelTitle : undefined;
+  const youtubeArtist = activeTrack && youtubeRevealed[youtubeKey] ? youtubeCache[youtubeKey]?.channelTitle : undefined;
   const youtubeVideo = trpc.youtube.searchTrack.useQuery(
     { query: youtubeQuery },
     {
@@ -542,6 +543,13 @@ export default function HomeScreen() {
   const coverScanId = useRef(0);
   const statusRef = useRef(status);
   const youtubeWebViewRef = useRef<any>(null);
+
+  function revealYoutubeArtist() {
+    if (!youtubeKey || !youtubeCache[youtubeKey] || youtubeRevealed[youtubeKey]) return;
+    const nextRevealed = { ...youtubeRevealed, [youtubeKey]: true };
+    setYoutubeRevealed(nextRevealed);
+    void AsyncStorage.setItem("one.youtubeArtistRevealed.v1", JSON.stringify(nextRevealed)).catch(() => undefined);
+  }
 
   function pauseYoutubeVideo() {
     youtubeWebViewRef.current?.injectJavaScript(`
@@ -639,6 +647,17 @@ export default function HomeScreen() {
         setYoutubeCache(JSON.parse(stored) as Record<string, YouTubeVideo | null>);
       } catch {
         // Cache corrompido é ignorado e reconstruído sob demanda.
+      }
+    }).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    AsyncStorage.getItem("one.youtubeArtistRevealed.v1").then((stored) => {
+      if (!stored) return;
+      try {
+        setYoutubeRevealed(JSON.parse(stored) as Record<string, boolean>);
+      } catch {
+        // Registro corrompido é ignorado e reconstruído após novas visualizações.
       }
     }).catch(() => undefined);
   }, []);
@@ -1096,8 +1115,8 @@ export default function HomeScreen() {
                 <>
                   <View style={styles.youtubeFrame}>
                     {Platform.OS === "web"
-                      ? createElement("iframe", { src: youtubeCache[youtubeKey]!.embedUrl, title: youtubeCache[youtubeKey]!.title, style: { width: "100%", height: "100%", border: 0 }, allow: "autoplay; encrypted-media; picture-in-picture", allowFullScreen: true })
-                      : <WebView ref={youtubeWebViewRef} source={{ uri: `${youtubeCache[youtubeKey]!.embedUrl}&enablejsapi=1` }} onTouchStart={() => audioPlayer.pause()} style={styles.youtubeWebView} allowsFullscreen mediaPlaybackRequiresUserAction={false} javaScriptEnabled domStorageEnabled />}
+                      ? createElement("iframe", { src: youtubeCache[youtubeKey]!.embedUrl, title: youtubeCache[youtubeKey]!.title, onLoad: revealYoutubeArtist, style: { width: "100%", height: "100%", border: 0 }, allow: "autoplay; encrypted-media; picture-in-picture", allowFullScreen: true })
+                      : <WebView ref={youtubeWebViewRef} source={{ uri: `${youtubeCache[youtubeKey]!.embedUrl}&enablejsapi=1` }} onLoadEnd={revealYoutubeArtist} onTouchStart={() => audioPlayer.pause()} style={styles.youtubeWebView} allowsFullscreen mediaPlaybackRequiresUserAction={false} javaScriptEnabled domStorageEnabled />}
                   </View>
                   <Pressable onPress={() => Linking.openURL(youtubeCache[youtubeKey]!.watchUrl)} style={styles.youtubeLink}>
                     <Text style={styles.youtubeLinkText}>Abrir no YouTube</Text>
