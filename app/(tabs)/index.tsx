@@ -393,17 +393,19 @@ function clamp01(value: number) {
 function analyzeAudioSpectrum(sample: AudioSample) {
   const firstChannel = sample.channels[0]?.frames ?? [];
   const frameCount = Math.min(VISUALIZER_FFT_SIZE, firstChannel.length);
-  if (frameCount < 64 || sample.channels.length === 0) return { bassRms: 0, beatRms: 0 };
+  if (frameCount < 64 || sample.channels.length === 0) return { bassRms: 0, beatRms: 0, energyRms: 0 };
 
   const fftSize = 2 ** Math.floor(Math.log2(frameCount));
   const real = new Float64Array(fftSize);
   const imaginary = new Float64Array(fftSize);
   const channelCount = sample.channels.length;
+  let framePower = 0;
   for (let index = 0; index < fftSize; index += 1) {
     let mixedSample = 0;
     for (const channel of sample.channels) mixedSample += channel.frames[index] ?? 0;
     const window = 0.5 * (1 - Math.cos((2 * Math.PI * index) / Math.max(1, fftSize - 1)));
     real[index] = (mixedSample / channelCount) * window;
+    framePower += real[index] * real[index];
   }
 
   for (let index = 1, reversed = 0; index < fftSize; index += 1) {
@@ -446,7 +448,8 @@ function analyzeAudioSpectrum(sample: AudioSample) {
   const halfSpectrum = Math.floor(fftSize / 2);
   const bassEndBin = Math.min(8, halfSpectrum - 1);
   const beatEndBin = Math.min(24, halfSpectrum - 1);
-    let bassPower = 0;
+  const energyRms = clamp01(Math.sqrt(framePower / Math.max(1, fftSize)) * 2.4);
+  let bassPower = 0;
   let beatPower = 0;
   let totalPower = 0;
   for (let bin = 1; bin <= halfSpectrum - 1; bin += 1) {
@@ -460,8 +463,9 @@ function analyzeAudioSpectrum(sample: AudioSample) {
   }
   const safeTotalPower = Math.max(totalPower, 1e-9);
   return {
-    bassRms: clamp01(Math.sqrt(bassPower / safeTotalPower) * 1.8),
-    beatRms: clamp01(Math.sqrt(beatPower / safeTotalPower) * 1.35),
+    bassRms: clamp01(Math.sqrt(bassPower / safeTotalPower) * 2.4),
+    beatRms: clamp01(Math.sqrt(beatPower / safeTotalPower) * 1.7),
+    energyRms,
   };
 }
 
@@ -489,8 +493,8 @@ function RepeatModeIcon({ once, color }: { once: boolean; color: string }) {
   );
 }
 
-const VISUALIZER_MAX_TRANSLATION = 20;
-const VISUALIZER_MAX_SCALE = 0.16;
+const VISUALIZER_MAX_TRANSLATION = 30;
+const VISUALIZER_MAX_SCALE = 0.22;
 const VISUALIZER_MAX_ROTATION = 1.6;
 
 function AmbientLights({ cover, color, visualizerLevel, visualizerPhase }: { cover?: { uri: string } | number; color?: string; visualizerLevel: Animated.Value; visualizerPhase: Animated.Value }) {
@@ -514,10 +518,10 @@ function AmbientLights({ cover, color, visualizerLevel, visualizerPhase }: { cov
   const agitationX = motionX;
   const agitationY = motionY;
   const agitationRotation = visualizerPhase.interpolate({ inputRange: [-1, 0, 1], outputRange: [`-${VISUALIZER_MAX_ROTATION}deg`, "0deg", `${VISUALIZER_MAX_ROTATION}deg`] });
-  // Batidas fortes comprimem levemente as bolas; o envelope suavizado faz o retorno
+  // Batidas fortes ampliam levemente as bolas; o envelope suavizado faz o retorno
   // gradual ao tamanho original, sem alterar o desenho ou o tamanho-base.
-  const firstScale = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 - (VISUALIZER_MAX_SCALE * 0.82)] });
-  const secondScale = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 - (VISUALIZER_MAX_SCALE * 0.58)] });
+  const firstScale = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + (VISUALIZER_MAX_SCALE * 0.82)] });
+  const secondScale = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + (VISUALIZER_MAX_SCALE * 0.58)] });
   const ambientColor = ambientColorFor(cover, color);
   const secondTranslateX = Animated.multiply(translateX, -0.55);
   const secondTranslateY = Animated.multiply(translateY, -0.4);
@@ -562,10 +566,15 @@ export default function HomeScreen() {
   const bassEnvelope = useRef(0);
   const previousBassEnergy = useRef(0);
   const previousBeatEnergy = useRef(0);
-  const bassNoiseFloor = useRef(0.04);
-  const bassPeak = useRef(0.28);
-  const beatNoiseFloor = useRef(0.05);
-  const beatPeak = useRef(0.36);
+  const previousFrameEnergy = useRef(0);
+  // Os valores iniciais precisam ficar abaixo de uma waveform PCM normalizada;
+  // pisos altos faziam faixas com mixagem silenciosa nunca ultrapassarem o threshold.
+  const bassNoiseFloor = useRef(0.008);
+  const bassPeak = useRef(0.12);
+  const beatNoiseFloor = useRef(0.012);
+  const beatPeak = useRef(0.16);
+  const energyNoiseFloor = useRef(0.02);
+  const energyPeak = useRef(0.3);
   const visualizerSampleCount = useRef(0);
   const lastVisualizerLogAt = useRef(0);
   const webAudioContext = useRef<AudioContext | null>(null);
@@ -574,6 +583,7 @@ export default function HomeScreen() {
   const webAnimationFrame = useRef<number | null>(null);
   const lastBeatTimestamp = useRef(-Infinity);
   const phaseSign = useRef(1);
+  const visualizerMotionPhase = useRef(0);
   const endHandled = useRef(false);
   const coverScanId = useRef(0);
   const statusRef = useRef(status);
@@ -657,7 +667,7 @@ export default function HomeScreen() {
     try {
       const subscription = audioPlayer.addListener("audioSampleUpdate", (sample: AudioSample) => {
         if (sample.channels.length === 0) return;
-        const { bassRms, beatRms } = analyzeAudioSpectrum(sample);
+        const { bassRms, beatRms, energyRms } = analyzeAudioSpectrum(sample);
         visualizerSampleCount.current += 1;
 
         // A amplitude varia bastante entre codecs, faixas e volume. O piso acompanha o ruído
@@ -666,14 +676,21 @@ export default function HomeScreen() {
         bassPeak.current = Math.max(bassRms, bassPeak.current * 0.995);
         beatNoiseFloor.current += (Math.min(beatRms, beatNoiseFloor.current * 1.5) - beatNoiseFloor.current) * 0.025;
         beatPeak.current = Math.max(beatRms, beatPeak.current * 0.995);
-        const bassRange = Math.max(0.004, bassPeak.current - bassNoiseFloor.current);
-        const beatRange = Math.max(0.006, beatPeak.current - beatNoiseFloor.current);
-        const bassStrength = clamp01((bassRms - bassNoiseFloor.current * 1.25) / bassRange);
-        const beatStrength = clamp01((beatRms - beatNoiseFloor.current * 1.25) / beatRange);
-        const bassRise = clamp01((bassRms - previousBassEnergy.current) / Math.max(0.003, bassRange * 0.32));
-        const beatRise = clamp01((beatRms - previousBeatEnergy.current) / Math.max(0.004, beatRange * 0.32));
-        const beatAccent = clamp01((bassRise * 0.82) + (beatRise * 0.18));
-        const targetLevel = clamp01((bassStrength * 0.58) + (beatStrength * 0.14) + (beatAccent * 0.28));
+        energyNoiseFloor.current += (Math.min(energyRms, energyNoiseFloor.current * 1.5) - energyNoiseFloor.current) * 0.025;
+        energyPeak.current = Math.max(energyRms, energyPeak.current * 0.995);
+        const bassRange = Math.max(0.003, bassPeak.current - bassNoiseFloor.current);
+        const beatRange = Math.max(0.004, beatPeak.current - beatNoiseFloor.current);
+        const energyRange = Math.max(0.01, energyPeak.current - energyNoiseFloor.current);
+        // O valor já é a energia relativa da banda; subtrair somente o piso
+        // preserva graves reais que ficariam abaixo de um multiplicador rígido.
+        const bassStrength = clamp01((bassRms - bassNoiseFloor.current) / bassRange);
+        const beatStrength = clamp01((beatRms - beatNoiseFloor.current) / beatRange);
+        const energyStrength = clamp01((energyRms - energyNoiseFloor.current) / energyRange);
+        const bassRise = clamp01((bassRms - previousBassEnergy.current) / Math.max(0.003, bassRange * 0.24));
+        const beatRise = clamp01((beatRms - previousBeatEnergy.current) / Math.max(0.004, beatRange * 0.24));
+        const energyRise = clamp01((energyRms - previousFrameEnergy.current) / Math.max(0.008, energyRange * 0.24));
+        const beatAccent = clamp01((bassRise * 0.68) + (beatRise * 0.14) + (energyRise * 0.18));
+        const targetLevel = clamp01((bassStrength * 0.56) + (beatStrength * 0.16) + (energyStrength * 0.10) + (beatAccent * 0.30));
         const smoothing = targetLevel > bassEnvelope.current ? 0.72 : 0.16;
         bassEnvelope.current += (targetLevel - bassEnvelope.current) * smoothing;
         visualizerLevel.setValue(bassEnvelope.current);
@@ -686,6 +703,7 @@ export default function HomeScreen() {
             timestamp: sample.timestamp,
             bassRms: Number(bassRms.toFixed(5)),
             beatRms: Number(beatRms.toFixed(5)),
+            energyRms: Number(energyRms.toFixed(5)),
             bassStrength: Number(bassStrength.toFixed(3)),
             beatStrength: Number(beatStrength.toFixed(3)),
             level: Number(bassEnvelope.current.toFixed(3)),
@@ -698,17 +716,21 @@ export default function HomeScreen() {
         // O módulo Android emite currentPosition em ms; outras plataformas/documentações usam s.
         const timestamp = rawTimestamp > 1000 ? rawTimestamp : rawTimestamp * 1000;
         const timestampForDebounce = timestamp || Date.now();
-        const isBeatAttack = beatAccent > 0.18 && timestampForDebounce - lastBeatTimestamp.current > 90;
+        const isBeatAttack = beatAccent > 0.08 && timestampForDebounce - lastBeatTimestamp.current > 90;
         if (isBeatAttack) {
           phaseSign.current *= -1;
+          visualizerMotionPhase.current += phaseSign.current * (0.8 + beatAccent * 1.8);
           lastBeatTimestamp.current = timestampForDebounce;
         }
-        // O ataque usa a intensidade instantânea para inverter o sentido rapidamente;
-        // entre batidas, o envelope suavizado mantém o movimento estável.
+        // A fase acumula somente eventos reais de áudio. A energia do grave controla
+        // a velocidade: em silêncio a bola fica estável; no kick ela percorre o ciclo
+        // mais rapidamente, sem depender de timer ou valor aleatório.
         const motionLevel = clamp01(Math.max(bassEnvelope.current, beatAccent));
-        visualizerPhase.setValue(phaseSign.current * motionLevel);
+        visualizerMotionPhase.current += 0.12 + motionLevel * 0.95;
+        visualizerPhase.setValue(Math.sin(visualizerMotionPhase.current) * motionLevel);
         previousBassEnergy.current = bassRms;
         previousBeatEnergy.current = beatRms;
+        previousFrameEnergy.current = energyRms;
       });
       audioPlayer.setAudioSamplingEnabled(true);
       return () => {
@@ -721,14 +743,17 @@ export default function HomeScreen() {
         bassEnvelope.current = 0;
         previousBassEnergy.current = 0;
         previousBeatEnergy.current = 0;
-        bassNoiseFloor.current = 0.04;
-        bassPeak.current = 0.28;
-        beatNoiseFloor.current = 0.05;
-        beatPeak.current = 0.36;
+        bassNoiseFloor.current = 0.008;
+        bassPeak.current = 0.12;
+        beatNoiseFloor.current = 0.012;
+        beatPeak.current = 0.16;
+        energyNoiseFloor.current = 0.02;
+        energyPeak.current = 0.3;
         visualizerSampleCount.current = 0;
         lastVisualizerLogAt.current = 0;
         lastBeatTimestamp.current = -Infinity;
         phaseSign.current = 1;
+        visualizerMotionPhase.current = 0;
       };
     } catch {
       return undefined;
@@ -858,6 +883,7 @@ export default function HomeScreen() {
     bassEnvelope.current = 0;
     previousBassEnergy.current = 0;
     previousBeatEnergy.current = 0;
+    previousFrameEnergy.current = 0;
     lastBeatTimestamp.current = -Infinity;
     phaseSign.current = 1;
   }, [status?.playing, visualizerLevel, visualizerPhase]);

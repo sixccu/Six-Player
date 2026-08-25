@@ -408,3 +408,9 @@
 - [x] Remover o botão circular de informações do topo do player
 - [x] Corrigir definitivamente a entrega/processamento de áudio real para pulsos visíveis nas bolas
 - [ ] Validar graves, troca de faixa e ausência de animação aleatória
+
+- [ ] Analisar estaticamente o APK AveePlayer enviado, sem executá-lo
+- [ ] Comparar técnicas de áudio/visualizador do APK com o one
+- [ ] Aplicar somente uma melhoria compatível ao visualizador, se houver evidência técnica
+- [ ] Validar o one após a investigação do APK
+- [x] Reforçar a reação das bolas com energia PCM auxiliar, FFT de graves e ataques adaptativos, sem alterar o design visual.
