@@ -134,3 +134,6 @@
 - [x] Derivar a cor das luzes de fundo a partir da capa da faixa atual
 - [x] Substituir os ícones de aleatório e repetir por versões próximas às referências
 - [x] Deixar o botão de repetir visualmente mais arredondado
+
+- [x] Manter o fundo preto puro sem artwork espalhada
+- [x] Alterar somente a cor das bolas de brilho conforme a capa selecionada
