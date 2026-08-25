@@ -158,9 +158,84 @@ async function readEmbeddedCover(uri?: string) {
   return undefined;
 }
 
-function parseTrackMetadata(filename: string, metadataArtist?: string) {
+function decodeId3Text(bytes: Uint8Array) {
+  if (!bytes.length) return "";
+  const encoding = bytes[0];
+  const payload = bytes.slice(1);
+  if (encoding === 1 || encoding === 2) {
+    let offset = 0;
+    let littleEndian = encoding === 1;
+    if (payload.length >= 2 && payload[0] === 0xff && payload[1] === 0xfe) { littleEndian = true; offset = 2; }
+    else if (payload.length >= 2 && payload[0] === 0xfe && payload[1] === 0xff) { littleEndian = false; offset = 2; }
+    let output = "";
+    for (let index = offset; index + 1 < payload.length; index += 2) {
+      const code = littleEndian ? payload[index] | (payload[index + 1] << 8) : (payload[index] << 8) | payload[index + 1];
+      if (code === 0) break;
+      output += String.fromCharCode(code);
+    }
+    return output.trim();
+  }
+  if (encoding === 3) {
+    try {
+      return decodeURIComponent(Array.from(payload).map((value) => `%${value.toString(16).padStart(2, "0")}`).join("")).split("\0")[0].trim();
+    } catch {
+      return Array.from(payload).map((value) => String.fromCharCode(value)).join("").split("\0")[0].trim();
+    }
+  }
+  return Array.from(payload).map((value) => String.fromCharCode(value)).join("").split("\0")[0].trim();
+}
+
+async function readEmbeddedAudioMetadata(uri?: string) {
+  if (!uri || Platform.OS === "web") return undefined;
+  try {
+    const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+    const bytes = base64ToBytes(base64);
+    const tagStart = findBytes(bytes, [0x49, 0x44, 0x33], 0);
+    if (tagStart < 0 || bytes.length < tagStart + 10) return undefined;
+    const version = bytes[tagStart + 3];
+    if (version < 2 || version > 4) return undefined;
+    const headerSize = version === 2 ? 6 : 10;
+    const tagSize = ((bytes[tagStart + 6] & 0x7f) << 21) | ((bytes[tagStart + 7] & 0x7f) << 14) | ((bytes[tagStart + 8] & 0x7f) << 7) | (bytes[tagStart + 9] & 0x7f);
+    const tagEnd = Math.min(bytes.length, tagStart + 10 + tagSize);
+    let artist = "";
+    let title = "";
+    let offset = tagStart + headerSize;
+    while (offset + headerSize <= tagEnd) {
+      const idLength = version === 2 ? 3 : 4;
+      const frameId = String.fromCharCode(...bytes.slice(offset, offset + idLength));
+      const frameSize = version === 2
+        ? (bytes[offset + 3] << 16) | (bytes[offset + 4] << 8) | bytes[offset + 5]
+        : version === 4
+          ? ((bytes[offset + 4] & 0x7f) << 21) | ((bytes[offset + 5] & 0x7f) << 14) | ((bytes[offset + 6] & 0x7f) << 7) | (bytes[offset + 7] & 0x7f)
+          : (bytes[offset + 4] << 24) | (bytes[offset + 5] << 16) | (bytes[offset + 6] << 8) | bytes[offset + 7];
+      if (!frameId.trim() || frameSize <= 0) break;
+      const frameStart = offset + headerSize;
+      const frameEnd = Math.min(tagEnd, frameStart + frameSize);
+      if (frameEnd > frameStart && (frameId === "TPE1" || frameId === "TP1" || frameId === "TIT2" || frameId === "TT2")) {
+        const value = decodeId3Text(bytes.slice(frameStart, frameEnd));
+        if (frameId === "TPE1" || frameId === "TP1") artist = value;
+        if (frameId === "TIT2" || frameId === "TT2") title = value;
+      }
+      offset = frameEnd;
+      if (artist && title) break;
+    }
+    if (artist || title) return { artist, title };
+    const legacyStart = findBytes(bytes, [0x54, 0x41, 0x47], Math.max(0, bytes.length - 256));
+    if (legacyStart >= 0 && legacyStart + 128 <= bytes.length) {
+      const readLegacyField = (start: number, length: number) => Array.from(bytes.slice(start, start + length)).map((value) => String.fromCharCode(value)).join("").replace(/\0/g, "").trim();
+      return { title: readLegacyField(legacyStart + 3, 30), artist: readLegacyField(legacyStart + 33, 30) };
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+function parseTrackMetadata(filename: string, metadataArtist?: string, metadataTitle?: string) {
   const clean = filename.replace(/\.[^/.]+$/, "").replace(/\s*\((?:MP3|WAV|FLAC)[^)]*\)/gi, "").trim();
-  if (metadataArtist?.trim()) return { title: clean, artist: metadataArtist.trim() };
+  if (metadataArtist?.trim() || metadataTitle?.trim()) {
+    return { title: metadataTitle?.trim() || clean, artist: metadataArtist?.trim() || "Artista desconhecido" };
+  }
   const separator = clean.match(/\s[-–—]\s/);
   if (separator?.index !== undefined) {
     return { title: clean.slice(separator.index + separator[0].length).trim(), artist: clean.slice(0, separator.index).trim() };
@@ -573,10 +648,17 @@ export default function HomeScreen() {
           const storedCovers = await AsyncStorage.getItem("one.coverCache.v2").catch(() => null);
           let coverCache: Record<string, string> = {};
           try { coverCache = storedCovers ? JSON.parse(storedCovers) : {}; } catch { coverCache = {}; }
-          const localTracks = result.assets.map((asset) => {
-            const metadata = parseTrackMetadata(asset.filename, (asset as unknown as { artist?: string }).artist);
-            return { id: asset.id, title: metadata.title, artist: metadata.artist, uri: asset.uri, duration: asset.duration, assetId: asset.id, coverUri: coverCache[asset.id] };
-          });
+          const localTracks = await Promise.all(result.assets.map(async (asset) => {
+            const info = await MediaLibrary.getAssetInfoAsync(asset.id).catch(() => undefined);
+            const localUri = info?.localUri ?? asset.uri;
+            const embedded = await readEmbeddedAudioMetadata(localUri);
+            const metadata = parseTrackMetadata(
+              asset.filename,
+              embedded?.artist || (asset as unknown as { artist?: string }).artist,
+              embedded?.title,
+            );
+            return { id: asset.id, title: metadata.title, artist: metadata.artist, uri: localUri, duration: asset.duration, assetId: asset.id, coverUri: coverCache[asset.id] };
+          }));
           const allTracks = [bundledTestTrack, ...localTracks];
           setTracks(allTracks);
           void preloadCovers(allTracks);

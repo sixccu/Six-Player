@@ -259,3 +259,9 @@
 - [x] Ajustar a GitHub Action para gerar APK standalone com bundle JavaScript incluído
 - [x] Executar e validar o novo APK sem depender do Metro local
 - [x] Entregar o APK corrigido para instalação no celular
+
+- [x] Ler artista e título reais dos metadados das músicas locais
+- [x] Aplicar fallback seguro quando o arquivo não tiver metadados completos
+- [x] Validar a exibição no Android sem alterar player, capas ou layout
+
+- [x] Manter a correção de metadados somente local até o usuário autorizar envio ao GitHub
