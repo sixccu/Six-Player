@@ -432,4 +432,4 @@
 - [x] Tornar a exclusão por arraste à direita invisível, sem fundo de confirmação, ícone, texto ou animação na linha.
 - [x] Corrigir visualizador invertido: pouca batida não deve agitar mais que batida forte; reação deve aumentar com bass/kick real; teste físico permanece pendente.
 - [x] Gerar pacote ZIP sanitizado com a estrutura e o código necessário para auditoria externa, sem segredos.
-- [ ] Enviar a versão atual do projeto one para o repositório GitHub conectado e confirmar o commit publicado.
+- [x] Enviar a versão atual do projeto one para o repositório GitHub conectado e confirmar o commit publicado.
