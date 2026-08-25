@@ -279,3 +279,8 @@
 - [x] Revisar as Actions e os artefatos do repositório de referência
 - [x] Aplicar localmente as configurações necessárias sem enviar ao GitHub
 - [x] Validar e preparar a versão atualizada para publicação
+
+- [x] Reproduzir a moldura e a área externa da referência visual
+- [x] Alinhar cabeçalho, abas, lista e mini-player aos espaçamentos da referência
+- [x] Ajustar bolas de fundo e estados visuais sem alterar a lógica do player
+- [x] Validar a aparência final e manter a versão somente local

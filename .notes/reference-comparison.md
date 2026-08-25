@@ -17,3 +17,9 @@ Fonte externa: https://github.com/nilendz-ship-it/one
 - O `app.config.ts` local já possui orientação default, teclado pan, permissões de mídia e `android_icon_monochrome.png`, mas não inclui o plugin nativo `with-one-audio-metadata`, `expo-screen-orientation`, `expo-navigation-bar` ou o XML de ícone de notificação usado pela referência.
 - O package local possui `expo-media-control`, `expo-media-library` e `jpeg-js`, porém suas versões e dependências diferem da referência; qualquer atualização deve respeitar o lockfile e o funcionamento atual.
 - A referência é a fonte de comportamento e configuração; nenhuma alteração foi aplicada ao projeto local nesta etapa.
+
+## Componentes visuais confirmados na referência
+
+A referência usa `ArtistSpotifyAvatar` opcional dentro de `ArtistLabel`, com imagem circular pequena e link para o perfil do artista no Spotify quando há dados em cache/API. O `ArtistLabel` aparece abaixo do título na biblioteca, no mini-player e no player expandido. A tela principal mantém cabeçalho com marca à esquerda, busca escura compacta à direita, abas Biblioteca/Favoritas, linhas de 76px e mini-player absoluto inferior.
+
+Fonte local de referência: `/tmp/one-reference/app/(tabs)/index.tsx` (linhas 263-325 e 1284-1311).
