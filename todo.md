@@ -429,3 +429,4 @@
 - [x] Corrigir bloqueio que impede iniciar a reprodução de músicas após as otimizações recentes.
 - [x] Adicionar exclusão rápida: segurar uma música e arrastar para a direita para removê-la da biblioteca local.
 - [x] Adicionar indicador discreto e acionado por evento para Bluetooth/fone conectado e nível da bateria, sem GIF ou loop contínuo; validação nativa no APK permanece pendente.
+- [x] Tornar a exclusão por arraste à direita invisível, sem fundo de confirmação, ícone, texto ou animação na linha.

@@ -123,34 +123,29 @@ function DeviceStatusBanner({ visible, batteryLevel, onHidden }: { visible: bool
 }
 
 function SwipeToDeleteRow({ children, onPress, onDelete }: { children: ReactNode; onPress: () => void; onDelete: () => void }) {
-  const translateX = useRef(new Animated.Value(0)).current;
   const armed = useRef(false);
   const didDelete = useRef(false);
   const responder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
     onMoveShouldSetPanResponder: (_, gesture) => armed.current && Math.abs(gesture.dx) > 8,
-    onPanResponderMove: (_, gesture) => {
-      if (gesture.dx > 0) translateX.setValue(Math.min(150, gesture.dx));
+    onPanResponderMove: () => {
+      // O arraste é intencionalmente invisível; a linha não se desloca nem revela conteúdo.
     },
     onPanResponderRelease: (_, gesture) => {
       if (gesture.dx > 90) {
         didDelete.current = true;
-        Animated.timing(translateX, { toValue: 420, duration: 180, useNativeDriver: true }).start(onDelete);
-      } else {
-        Animated.spring(translateX, { toValue: 0, useNativeDriver: true, damping: 18, stiffness: 180 }).start();
+        onDelete();
       }
       armed.current = false;
     },
     onPanResponderTerminate: () => {
       armed.current = false;
-      Animated.spring(translateX, { toValue: 0, useNativeDriver: true, damping: 18, stiffness: 180 }).start();
     },
-  }), [onDelete, translateX]);
+  }), [onDelete]);
 
   return (
     <View style={styles.swipeRowContainer}>
-      <View pointerEvents="none" style={styles.deleteReveal}><MaterialIcons name="delete-outline" size={21} color="#fff" /></View>
-      <Animated.View style={{ transform: [{ translateX }] }} {...responder.panHandlers}>
+      <Animated.View {...responder.panHandlers}>
         <Pressable
           onPress={() => { if (!didDelete.current) onPress(); didDelete.current = false; }}
           onLongPress={() => { armed.current = true; }}
