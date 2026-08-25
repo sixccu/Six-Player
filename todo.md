@@ -243,3 +243,7 @@
 
 - [x] Fazer as bolas agitarem 20% durante graves, usando 50% da velocidade atual
 - [x] Remover completamente os sinais de mais animados do fundo
+
+- [x] Analisar graves e batidas em tempo real pela amostragem de áudio/FFT
+- [x] Fazer as bolas reagirem proporcionalmente com escala, vibração e movimento suaves
+- [x] Validar sincronização, estabilidade e preservação do visual atual

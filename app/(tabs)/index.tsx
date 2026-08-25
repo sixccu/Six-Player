@@ -236,6 +236,81 @@ function lightenHex(hex: string, amount: number) {
   return `#${channels.map((channel) => Math.min(255, Math.round(channel + (255 - channel) * amount)).toString(16).padStart(2, "0")).join("")}`;
 }
 
+const VISUALIZER_FFT_SIZE = 512;
+
+function clamp01(value: number) {
+  return Math.max(0, Math.min(1, value));
+}
+
+function analyzeAudioSpectrum(sample: AudioSample) {
+  const firstChannel = sample.channels[0]?.frames ?? [];
+  const frameCount = Math.min(VISUALIZER_FFT_SIZE, firstChannel.length);
+  if (frameCount < 64) return { bassRms: 0, beatRms: 0 };
+
+  const fftSize = 2 ** Math.floor(Math.log2(frameCount));
+  const real = new Float64Array(fftSize);
+  const imaginary = new Float64Array(fftSize);
+  for (let index = 0; index < fftSize; index += 1) {
+    const mixedSample = sample.channels.reduce((total, channel) => total + (channel.frames[index] ?? 0), 0) / sample.channels.length;
+    const window = 0.5 * (1 - Math.cos((2 * Math.PI * index) / Math.max(1, fftSize - 1)));
+    real[index] = mixedSample * window;
+  }
+
+  for (let index = 1, reversed = 0; index < fftSize; index += 1) {
+    let bit = fftSize >> 1;
+    while (reversed & bit) {
+      reversed ^= bit;
+      bit >>= 1;
+    }
+    reversed ^= bit;
+    if (index < reversed) {
+      const realValue = real[index];
+      real[index] = real[reversed];
+      real[reversed] = realValue;
+      const imaginaryValue = imaginary[index];
+      imaginary[index] = imaginary[reversed];
+      imaginary[reversed] = imaginaryValue;
+    }
+  }
+
+  for (let blockSize = 2; blockSize <= fftSize; blockSize *= 2) {
+    const halfBlock = blockSize / 2;
+    const phaseStep = (-2 * Math.PI) / blockSize;
+    for (let blockStart = 0; blockStart < fftSize; blockStart += blockSize) {
+      for (let offset = 0; offset < halfBlock; offset += 1) {
+        const phase = phaseStep * offset;
+        const cosine = Math.cos(phase);
+        const sine = Math.sin(phase);
+        const evenIndex = blockStart + offset;
+        const oddIndex = evenIndex + halfBlock;
+        const transformedReal = (real[oddIndex] * cosine) - (imaginary[oddIndex] * sine);
+        const transformedImaginary = (real[oddIndex] * sine) + (imaginary[oddIndex] * cosine);
+        real[oddIndex] = real[evenIndex] - transformedReal;
+        imaginary[oddIndex] = imaginary[evenIndex] - transformedImaginary;
+        real[evenIndex] += transformedReal;
+        imaginary[evenIndex] += transformedImaginary;
+      }
+    }
+  }
+
+  const halfSpectrum = Math.floor(fftSize / 2);
+  const bassEndBin = Math.min(6, halfSpectrum - 1);
+  const beatEndBin = Math.min(18, halfSpectrum - 1);
+  let bassPower = 0;
+  let beatPower = 0;
+  for (let bin = 1; bin <= beatEndBin; bin += 1) {
+    const magnitude = Math.hypot(real[bin], imaginary[bin]) / (fftSize / 2);
+    const power = magnitude * magnitude;
+    beatPower += power;
+    if (bin <= bassEndBin) bassPower += power;
+  }
+
+  return {
+    bassRms: Math.sqrt(bassPower / bassEndBin),
+    beatRms: Math.sqrt(beatPower / beatEndBin),
+  };
+}
+
 function ShuffleModeIcon({ color }: { color: string }) {
   return (
     <Svg width={30} height={30} viewBox="0 0 30 30" fill="none" pointerEvents="none">
@@ -260,32 +335,38 @@ function RepeatModeIcon({ once, color }: { once: boolean; color: string }) {
   );
 }
 
-const BASS_AGITATION_INTENSITY = 0.2;
-const BASS_AGITATION_SPEED = 0.5;
+const VISUALIZER_MAX_TRANSLATION = 20;
+const VISUALIZER_MAX_SCALE = 0.16;
+const VISUALIZER_MAX_ROTATION = 1.6;
 
-function AmbientLights({ cover, color, bassPulse }: { cover?: { uri: string } | number; color?: string; bassPulse: Animated.Value }) {
+function AmbientLights({ cover, color, visualizerLevel, visualizerPhase }: { cover?: { uri: string } | number; color?: string; visualizerLevel: Animated.Value; visualizerPhase: Animated.Value }) {
   const drift = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const driftAnimation = Animated.loop(
       Animated.sequence([
         Animated.timing(drift, { toValue: 1, duration: 18000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(drift, { toValue: 0, duration: 18000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ]),
-    ).start();
+    );
+    driftAnimation.start();
+    return () => driftAnimation.stop();
   }, [drift]);
   const translateX = drift.interpolate({ inputRange: [0, 1], outputRange: [-90, 80] });
   const translateY = drift.interpolate({ inputRange: [0, 1], outputRange: [50, -20] });
-  const bassShakeX = bassPulse.interpolate({ inputRange: [0, 0.18, 0.36, 0.54, 0.72, 0.9, 1], outputRange: [0, -24 * BASS_AGITATION_INTENSITY, 24 * BASS_AGITATION_INTENSITY, -18 * BASS_AGITATION_INTENSITY, 16 * BASS_AGITATION_INTENSITY, -8 * BASS_AGITATION_INTENSITY, 0] });
-  const bassShakeY = bassPulse.interpolate({ inputRange: [0, 0.18, 0.36, 0.54, 0.72, 0.9, 1], outputRange: [0, 14 * BASS_AGITATION_INTENSITY, -14 * BASS_AGITATION_INTENSITY, 10 * BASS_AGITATION_INTENSITY, -8 * BASS_AGITATION_INTENSITY, 4 * BASS_AGITATION_INTENSITY, 0] });
-  const bassRotation = bassPulse.interpolate({ inputRange: [0, 0.18, 0.36, 0.54, 0.72, 0.9, 1], outputRange: ["0deg", "-1.6deg", "1.6deg", "-1.2deg", "1deg", "-0.5deg", "0deg"] });
-  const bassScale = bassPulse.interpolate({ inputRange: [0, 0.36, 0.72, 1], outputRange: [1, 1 + (0.1 * BASS_AGITATION_INTENSITY), 1 + (0.05 * BASS_AGITATION_INTENSITY), 1] });
+  const motionX = visualizerPhase.interpolate({ inputRange: [-1, 0, 1], outputRange: [-1, 0, 1] });
+  const motionY = visualizerPhase.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.65, 0, -0.65] });
+  const agitationX = Animated.multiply(motionX, visualizerLevel);
+  const agitationY = Animated.multiply(motionY, visualizerLevel);
+  const agitationRotation = visualizerPhase.interpolate({ inputRange: [-1, 0, 1], outputRange: [`-${VISUALIZER_MAX_ROTATION}deg`, "0deg", `${VISUALIZER_MAX_ROTATION}deg`] });
+  const firstScale = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + VISUALIZER_MAX_SCALE] });
+  const secondScale = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + (VISUALIZER_MAX_SCALE * 0.72)] });
   const ambientColor = ambientColorFor(cover, color);
   const secondTranslateX = Animated.multiply(translateX, -0.55);
   const secondTranslateY = Animated.multiply(translateY, -0.4);
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Animated.View style={[styles.ambientOne, { backgroundColor: withAlpha(ambientColor, 0.2) }, { transform: [{ translateX: Animated.add(translateX, bassShakeX) }, { translateY: Animated.add(translateY, bassShakeY) }, { rotate: bassRotation }, { scale: bassScale }] }]} />
-      <Animated.View style={[styles.ambientTwo, { backgroundColor: withAlpha(ambientColor, 0.2) }, { transform: [{ translateX: Animated.add(secondTranslateX, Animated.multiply(bassShakeX, -0.8)) }, { translateY: Animated.add(secondTranslateY, Animated.multiply(bassShakeY, -0.8)) }, { rotate: bassRotation }, { scale: bassScale }] }]} />
+      <Animated.View style={[styles.ambientOne, { backgroundColor: withAlpha(ambientColor, 0.2) }, { transform: [{ translateX: Animated.add(translateX, Animated.multiply(agitationX, VISUALIZER_MAX_TRANSLATION)) }, { translateY: Animated.add(translateY, Animated.multiply(agitationY, VISUALIZER_MAX_TRANSLATION)) }, { rotate: agitationRotation }, { scale: firstScale }] }]} />
+      <Animated.View style={[styles.ambientTwo, { backgroundColor: withAlpha(ambientColor, 0.2) }, { transform: [{ translateX: Animated.add(secondTranslateX, Animated.multiply(agitationX, -VISUALIZER_MAX_TRANSLATION * 0.78)) }, { translateY: Animated.add(secondTranslateY, Animated.multiply(agitationY, -VISUALIZER_MAX_TRANSLATION * 0.78)) }, { rotate: agitationRotation }, { scale: secondScale }] }]} />
     </View>
   );
 }
@@ -306,10 +387,11 @@ export default function HomeScreen() {
   const audioPlayer = useAudioPlayer();
   const status = useAudioPlayerStatus(audioPlayer);
   const coverRotation = useRef(new Animated.Value(0)).current;
-  const bassPulse = useRef(new Animated.Value(0)).current;
-  const bassLowPass = useRef(0);
+  const visualizerLevel = useRef(new Animated.Value(0)).current;
+  const visualizerPhase = useRef(new Animated.Value(0)).current;
+  const bassEnvelope = useRef(0);
   const previousBassEnergy = useRef(0);
-  const lastBassPulseAt = useRef(0);
+  const previousBeatEnergy = useRef(0);
   const endHandled = useRef(false);
   const coverScanId = useRef(0);
   const statusRef = useRef(status);
@@ -341,41 +423,53 @@ export default function HomeScreen() {
       audioPlayer.setAudioSamplingEnabled(true);
       const subscription = audioPlayer.addListener("audioSampleUpdate", (sample: AudioSample) => {
         if (!statusRef.current?.playing || sample.channels.length === 0) return;
-        const frameCount = Math.min(2048, sample.channels[0]?.frames.length ?? 0);
-        if (frameCount === 0) return;
-        let lowPass = bassLowPass.current;
-        let energy = 0;
-        let count = 0;
-        for (let index = 0; index < frameCount; index += 2) {
-          const mixedSample = sample.channels.reduce((total, channel) => total + (channel.frames[index] ?? 0), 0) / sample.channels.length;
-          lowPass += (mixedSample - lowPass) * 0.055;
-          energy += lowPass * lowPass;
-          count += 1;
-        }
-        bassLowPass.current = lowPass;
-        const bassLevel = Math.sqrt(energy / Math.max(1, count));
-        const rising = bassLevel > 0.12 && bassLevel > previousBassEnergy.current + 0.018;
-        const now = Date.now();
-        if (rising && now - lastBassPulseAt.current > 260) {
-          lastBassPulseAt.current = now;
-          bassPulse.stopAnimation();
-          bassPulse.setValue(0);
-          Animated.timing(bassPulse, { toValue: 1, duration: Math.round(680 / BASS_AGITATION_SPEED), easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(({ finished }) => {
-            if (finished) bassPulse.setValue(0);
-          });
-        }
-        previousBassEnergy.current = bassLevel;
+        const { bassRms, beatRms } = analyzeAudioSpectrum(sample);
+        const bassStrength = clamp01((bassRms - 0.02) / 0.16);
+        const beatStrength = clamp01((beatRms - 0.018) / 0.14);
+        const bassRise = clamp01((bassRms - previousBassEnergy.current) / 0.045);
+        const beatRise = clamp01((beatRms - previousBeatEnergy.current) / 0.055);
+        const beatAccent = clamp01((bassRise * 0.72) + (beatRise * 0.28));
+        const targetLevel = clamp01((bassStrength * 0.68) + (beatStrength * 0.2) + (beatAccent * 0.12));
+        const smoothing = targetLevel > bassEnvelope.current ? 0.42 : 0.16;
+        bassEnvelope.current += (targetLevel - bassEnvelope.current) * smoothing;
+        visualizerLevel.setValue(bassEnvelope.current);
+        previousBassEnergy.current = bassRms;
+        previousBeatEnergy.current = beatRms;
       });
       return () => {
         subscription.remove();
         audioPlayer.setAudioSamplingEnabled(false);
-        bassPulse.stopAnimation();
-        bassPulse.setValue(0);
+        visualizerLevel.stopAnimation();
+        visualizerLevel.setValue(0);
+        bassEnvelope.current = 0;
+        previousBassEnergy.current = 0;
+        previousBeatEnergy.current = 0;
       };
     } catch {
       return undefined;
     }
-  }, [audioPlayer, bassPulse]);
+  }, [audioPlayer, visualizerLevel]);
+
+  useEffect(() => {
+    if (status?.playing) return;
+    visualizerLevel.stopAnimation();
+    visualizerLevel.setValue(0);
+    bassEnvelope.current = 0;
+    previousBassEnergy.current = 0;
+    previousBeatEnergy.current = 0;
+  }, [status?.playing, visualizerLevel]);
+
+  useEffect(() => {
+    const phaseAnimation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(visualizerPhase, { toValue: 1, duration: 360, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(visualizerPhase, { toValue: -1, duration: 720, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(visualizerPhase, { toValue: 0, duration: 360, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    );
+    phaseAnimation.start();
+    return () => phaseAnimation.stop();
+  }, [visualizerPhase]);
 
   useEffect(() => {
     Promise.all([
@@ -718,7 +812,7 @@ export default function HomeScreen() {
     <ScreenContainer edges={["top", "bottom", "left", "right"]} containerClassName="bg-black">
       <StatusBar barStyle="light-content" backgroundColor="#000000" />
       <View style={styles.screen} {...swipeResponder.panHandlers}>
-        <AmbientLights cover={activeTrack?.coverUri ? { uri: activeTrack.coverUri } : undefined} color={ambientColor} bassPulse={bassPulse} />
+        <AmbientLights cover={activeTrack?.coverUri ? { uri: activeTrack.coverUri } : undefined} color={ambientColor} visualizerLevel={visualizerLevel} visualizerPhase={visualizerPhase} />
         <View style={styles.header}>
           <View style={styles.brand}><Logo size={38} /><Text style={styles.brandName}>one</Text></View>
           <View style={styles.searchBox}>
@@ -751,7 +845,7 @@ export default function HomeScreen() {
 
       </View>
       <Modal visible={isExpanded} animationType="slide" onRequestClose={() => setIsExpanded(false)}>
-        <View style={styles.playerScreen}><AmbientLights cover={activeTrack?.coverUri ? { uri: activeTrack.coverUri } : undefined} color={ambientColor} bassPulse={bassPulse} /><Pressable onPress={() => setIsExpanded(false)} style={styles.closeButton} hitSlop={15}><MaterialIcons name="keyboard-arrow-down" size={30} color="#fff" /></Pressable>
+        <View style={styles.playerScreen}><AmbientLights cover={activeTrack?.coverUri ? { uri: activeTrack.coverUri } : undefined} color={ambientColor} visualizerLevel={visualizerLevel} visualizerPhase={visualizerPhase} /><Pressable onPress={() => setIsExpanded(false)} style={styles.closeButton} hitSlop={15}><MaterialIcons name="keyboard-arrow-down" size={30} color="#fff" /></Pressable>
           {activeTrack && <>
             <Animated.View style={[styles.cover, { transform: [{ rotate: spin }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
             <View style={styles.playerMetaRow}><View style={styles.playerMeta}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text><Text style={styles.playerArtist}>{activeTrack.artist}</Text></View><Pressable onPress={() => Linking.openURL(INSTAGRAM_URL)} hitSlop={12} accessibilityLabel="Instagram @onexxe" style={styles.instagramButton}><MaterialCommunityIcons name="instagram" size={31} color="#fff" /></Pressable></View>
