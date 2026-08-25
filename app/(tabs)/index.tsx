@@ -629,7 +629,7 @@ export default function HomeScreen() {
   const spin = coverRotation.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
   const activeCover = activeTrack?.coverUri ? { uri: activeTrack.coverUri } : USER_LOGO;
   const modeAccent = activeTrack && ambientColor ? ambientColor : "#fff";
-  const shuffleIconColor = shuffleEnabled ? modeAccent : "#fff";
+  const shuffleIconColor = shuffleEnabled && activeTrack && ambientColor ? ambientColor : "#fff";
   const repeatIconColor = playMode === "repeat" ? modeAccent : playMode === "auto" ? lightenHex(modeAccent, 0.2) : "#fff";
 
   return (

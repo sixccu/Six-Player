@@ -173,3 +173,5 @@
 - [x] Manter aleatório e repetir brancos quando estiverem desligados
 - [x] Aplicar a cor da capa somente ao modo ativo
 - [x] Deixar o ícone 🔁 ativo levemente mais claro que o 🔂
+
+- [x] Deixar o aleatório branco desligado e colorido pela capa somente quando ativado
