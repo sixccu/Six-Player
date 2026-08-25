@@ -199,3 +199,6 @@
 
 - [x] Substituir o repetir por uma única seta circular com arco quase completo
 - [x] Preservar o estado 🔂, o indicador 1, as cores e a lógica do botão
+
+- [x] Substituir o repetir por um contorno arredondado em forma de balão
+- [x] Adicionar a seta curta inferior apontando para a esquerda e preservar 🔂

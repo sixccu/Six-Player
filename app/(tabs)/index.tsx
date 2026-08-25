@@ -251,8 +251,8 @@ function RepeatModeIcon({ once, color }: { once: boolean; color: string }) {
   return (
     <View style={styles.repeatIcon} pointerEvents="none">
       <Svg width={42} height={42} viewBox="0 0 42 42" fill="none">
-        <Path d="M9.4 18.2C11.8 10.5 18.7 5.4 26.5 5.4C34.7 5.4 39.5 12.2 39.5 21C39.5 30.6 32 38.5 22.4 38.5C14.1 38.5 7.6 33 5.4 25.4" stroke={color} strokeWidth={3.4} strokeLinecap="round" strokeLinejoin="round" />
-        <Path d="M10.2 18.6L3 12.2L3.6 23.1Z" fill={color} stroke={color} strokeWidth={0.45} strokeLinejoin="round" />
+        <Path d="M14 7.8H29C34.3 7.8 37.5 10.8 37.5 15.4V26.2C37.5 30.9 34.3 34.2 29 34.2H15.5" stroke={color} strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M16 28.3L9.2 34.2L16 40.1M9.6 34.2H16" stroke={color} strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round" />
       </Svg>
       {once && <Text style={[styles.repeatOneBadge, { color }]}>1</Text>}
     </View>
