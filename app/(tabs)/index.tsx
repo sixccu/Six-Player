@@ -1079,8 +1079,6 @@ export default function HomeScreen() {
                 <ActivityIndicator color="#777" size="small" style={styles.youtubeLoader} />
               ) : youtubeCache[youtubeKey] ? (
                 <>
-                  <Text numberOfLines={2} style={styles.infoTitle}>{youtubeCache[youtubeKey]!.title}</Text>
-                  <Text numberOfLines={1} style={styles.infoArtist}>{youtubeCache[youtubeKey]!.channelTitle}</Text>
                   <View style={styles.youtubeFrame}>
                     {Platform.OS === "web"
                       ? createElement("iframe", { src: youtubeCache[youtubeKey]!.embedUrl, title: youtubeCache[youtubeKey]!.title, style: { width: "100%", height: "100%", border: 0 }, allow: "autoplay; encrypted-media; picture-in-picture", allowFullScreen: true })

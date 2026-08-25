@@ -327,3 +327,5 @@
 - [x] Usar “hahapoison - I Love_Hate Myself [Lyrics x AMV]” como título completo da faixa bundled e da busca YouTube
 
 - [x] Aplicar títulos limpos a todas as faixas, preservando metadados completos e removendo extensões como .mp3 da interface e da busca YouTube
+
+- [x] Remover o título textual duplicado acima do player no bloco VÍDEO DA MÚSICA, mantendo apenas canal e vídeo
