@@ -169,3 +169,7 @@
 - [x] Aproximar o ícone de aleatório do desenho fino mostrado na referência
 - [x] Aproximar os estados 🔁/🔂 do desenho arredondado mostrado na referência
 - [x] Manter a cor dinâmica da capa e a área de toque sem borda externa
+
+- [x] Manter aleatório e repetir brancos quando estiverem desligados
+- [x] Aplicar a cor da capa somente ao modo ativo
+- [x] Deixar o ícone 🔁 ativo levemente mais claro que o 🔂

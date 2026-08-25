@@ -229,6 +229,12 @@ function withAlpha(hex: string, alpha: number) {
   return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
 }
 
+function lightenHex(hex: string, amount: number) {
+  const normalized = hex.replace("#", "");
+  const channels = [0, 2, 4].map((offset) => Number.parseInt(normalized.slice(offset, offset + 2), 16));
+  return `#${channels.map((channel) => Math.min(255, Math.round(channel + (255 - channel) * amount)).toString(16).padStart(2, "0")).join("")}`;
+}
+
 function AmbientLights({ cover, color }: { cover?: { uri: string } | number; color?: string }) {
   const drift = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -623,6 +629,8 @@ export default function HomeScreen() {
   const spin = coverRotation.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
   const activeCover = activeTrack?.coverUri ? { uri: activeTrack.coverUri } : USER_LOGO;
   const modeAccent = activeTrack && ambientColor ? ambientColor : "#fff";
+  const shuffleIconColor = shuffleEnabled ? modeAccent : "#fff";
+  const repeatIconColor = playMode === "repeat" ? modeAccent : playMode === "auto" ? lightenHex(modeAccent, 0.2) : "#fff";
 
   return (
     <ScreenContainer edges={["top", "bottom", "left", "right"]} containerClassName="bg-black">
@@ -685,7 +693,7 @@ export default function HomeScreen() {
                 accessibilityLabel={shuffleEnabled ? "Desativar modo aleatório" : "Ativar modo aleatório"}
                 style={[styles.modeButton, shuffleEnabled && styles.modeButtonActive]}
               >
-                <MaterialCommunityIcons name="shuffle-variant" size={28} color={modeAccent} />
+                <MaterialCommunityIcons name="shuffle-variant" size={28} color={shuffleIconColor} />
               </Pressable>
               <Pressable onPress={() => skip(-1)} accessibilityLabel="Faixa anterior">
                 <MaterialIcons name="skip-previous" size={32} color="#fff" />
@@ -701,7 +709,7 @@ export default function HomeScreen() {
                 accessibilityLabel={playMode === "repeat" ? "Repetir música" : playMode === "auto" ? "Reproduzir próxima automaticamente" : "Ativar reprodução automática"}
                 style={[styles.modeButton, styles.repeatButton, playMode !== "off" && styles.modeButtonActive]}
               >
-                <MaterialCommunityIcons name={playMode === "repeat" ? "repeat-once" : "repeat"} size={30} color={modeAccent} />
+                <MaterialCommunityIcons name={playMode === "repeat" ? "repeat-once" : "repeat"} size={30} color={repeatIconColor} />
               </Pressable>
             </View>
             <FlatList data={tracks.filter((track) => track.id !== activeTrack.id)} keyExtractor={(item) => `queue-${item.id}`} style={styles.queue} renderItem={({ item }) => <Pressable onPress={() => playTrack(item)} style={styles.queueRow}><View style={styles.queueThumb}>{item.coverUri ? <Image source={{ uri: item.coverUri }} style={styles.queueThumbImage} resizeMode="cover" /> : <MaterialIcons name="play-arrow" size={16} color="#fff" />}</View><View style={styles.trackInfo}><Text numberOfLines={1} style={styles.trackTitle}>{item.title}</Text><Text numberOfLines={1} style={styles.trackArtist}>{item.artist}</Text></View><MaterialIcons name={favorites.includes(item.id) ? "favorite" : "favorite-border"} size={22} color={favorites.includes(item.id) ? "#fff" : "#777"} /></Pressable>} />
