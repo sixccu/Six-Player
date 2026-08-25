@@ -361,3 +361,10 @@
 - [x] Reproduzir vídeo local sem áudio e sincronizado ao tempo da música
 
 - [x] Enviar o checkpoint local aprovado para o repositório GitHub conectado, conforme autorização do usuário
+
+- [x] Ajustar layout em paisagem para player à esquerda e lista à direita, com vídeo substituindo a lista ao abrir informações
+- [x] Remover a notificação duplicada e manter somente a notificação correta do player
+- [x] Corrigir a proporção do vídeo local e preservar o enquadramento sem deformação
+- [x] Melhorar a sincronização de tempo entre música e vídeo, inclusive durante seek
+- [x] Adicionar opção visível para ativar reprodução em segundo plano de música e vídeo
+- [ ] Validar fluidez do vídeo e comportamento em Android físico
