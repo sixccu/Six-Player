@@ -392,3 +392,7 @@
 
 - [x] Manter a lista de músicas abaixo do player sem exibir botões de favorito nas linhas
 - [x] Validar a lista abaixo do player antes de iniciar a Etapa 2
+
+- [x] Fazer a agitação e a velocidade das bolas dependerem da intensidade real da batida
+- [x] Reduzir temporariamente o tamanho das bolas conforme a força do grave, com retorno suave
+- [x] Validar que a alteração não muda o design nem usa animação aleatória

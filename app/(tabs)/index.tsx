@@ -505,11 +505,15 @@ function AmbientLights({ cover, color, visualizerLevel, visualizerPhase }: { cov
   const translateY = drift.interpolate({ inputRange: [0, 1], outputRange: [50, -20] });
   const motionX = visualizerPhase.interpolate({ inputRange: [-1, 0, 1], outputRange: [-1, 0, 1] });
   const motionY = visualizerPhase.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.65, 0, -0.65] });
-  const agitationX = Animated.multiply(motionX, visualizerLevel);
-  const agitationY = Animated.multiply(motionY, visualizerLevel);
+  // `visualizerPhase` já carrega o envelope real da batida. Multiplicá-lo novamente
+  // por `visualizerLevel` deixava o deslocamento quadrático e quase invisível.
+  const agitationX = motionX;
+  const agitationY = motionY;
   const agitationRotation = visualizerPhase.interpolate({ inputRange: [-1, 0, 1], outputRange: [`-${VISUALIZER_MAX_ROTATION}deg`, "0deg", `${VISUALIZER_MAX_ROTATION}deg`] });
-  const firstScale = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + VISUALIZER_MAX_SCALE] });
-  const secondScale = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + (VISUALIZER_MAX_SCALE * 0.72)] });
+  // Batidas fortes comprimem levemente as bolas; o envelope suavizado faz o retorno
+  // gradual ao tamanho original, sem alterar o desenho ou o tamanho-base.
+  const firstScale = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 - (VISUALIZER_MAX_SCALE * 0.82)] });
+  const secondScale = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 - (VISUALIZER_MAX_SCALE * 0.58)] });
   const ambientColor = ambientColorFor(cover, color);
   const secondTranslateX = Animated.multiply(translateX, -0.55);
   const secondTranslateY = Animated.multiply(translateY, -0.4);
@@ -692,7 +696,10 @@ export default function HomeScreen() {
           phaseSign.current *= -1;
           lastBeatTimestamp.current = timestampForDebounce;
         }
-        visualizerPhase.setValue(phaseSign.current * bassEnvelope.current);
+        // O ataque usa a intensidade instantânea para inverter o sentido rapidamente;
+        // entre batidas, o envelope suavizado mantém o movimento estável.
+        const motionLevel = clamp01(Math.max(bassEnvelope.current, beatAccent));
+        visualizerPhase.setValue(phaseSign.current * motionLevel);
         previousBassEnergy.current = bassRms;
         previousBeatEnergy.current = beatRms;
       });
