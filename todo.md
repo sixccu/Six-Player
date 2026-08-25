@@ -427,3 +427,5 @@
 - [x] Executar verificação final das etapas aplicadas, incluindo TypeScript, ESLint, testes, Expo config e diff check; build Android físico permanece para o fluxo Publish.
 - [x] Registrar a Etapa 4 de vídeo como ignorada por solicitação do usuário; não alterar sincronização nem reprodução de vídeo.
 - [x] Corrigir bloqueio que impede iniciar a reprodução de músicas após as otimizações recentes.
+- [x] Adicionar exclusão rápida: segurar uma música e arrastar para a direita para removê-la da biblioteca local.
+- [x] Adicionar indicador discreto e acionado por evento para Bluetooth/fone conectado e nível da bateria, sem GIF ou loop contínuo; validação nativa no APK permanece pendente.
