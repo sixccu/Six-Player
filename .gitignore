@@ -64,3 +64,8 @@ Thumbs.db
 # Webdev artifacts (checkpoint zips, migrations, etc.)
 .webdev/
 .project-config.json
+
+# Generated Android build artifacts
+.apk-artifact/
+*.apk
+*.aab

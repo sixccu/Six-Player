@@ -248,10 +248,10 @@
 - [x] Fazer as bolas reagirem proporcionalmente com escala, vibração e movimento suaves
 - [x] Validar sincronização, estabilidade e preservação do visual atual
 
-- [ ] Configurar o remoto GitHub phhonko-ui/one.git sem publicar alterações
-- [ ] Confirmar e enviar o branch principal para o GitHub
-- [ ] Verificar a sincronização final com o repositório remoto
+- [x] Configurar o remoto GitHub phhonko-ui/one.git sem publicar alterações
+- [x] Confirmar e enviar o branch principal para o GitHub
+- [x] Verificar a sincronização final com o repositório remoto
 
-- [ ] Criar workflow GitHub Actions para gerar APK Android de teste
-- [ ] Enviar o workflow ao repositório GitHub e iniciar a execução
-- [ ] Disponibilizar o artefato APK gerado para download e teste
+- [x] Criar workflow GitHub Actions para gerar APK Android de teste
+- [x] Enviar o workflow ao repositório GitHub e iniciar a execução
+- [x] Disponibilizar o artefato APK gerado para download e teste
