@@ -232,3 +232,5 @@
 - [x] Diagnosticar e corrigir novamente a capa que continua parando ao usar faixa anterior
 
 - [x] Permitir modo paisagem quando a rotação automática do celular estiver ativada
+
+- [x] Fazer as bolas de fundo emitirem círculos animados quando os graves da música forem detectados
