@@ -120,3 +120,6 @@
 
 - [x] Corrigir referência inválida ao ícone runtime após integrar expo-media-control
 - [ ] Validar configuração nativa Android e geração do AAB em ambiente com Android SDK
+
+- [x] Adicionar a versão de teste de 30 segundos de STEREOLOVE2 ao app
+- [x] Preservar o arquivo original fora do bundle e permitir remoção posterior da faixa de teste

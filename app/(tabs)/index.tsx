@@ -40,6 +40,11 @@ type Track = {
   assetId?: string;
 };
 
+const TEST_AUDIO_ASSET = require("../../assets/audio/stereolove2-test-30s.mp3");
+const TEST_COVER_ASSET = require("../../assets/images/stereolove2-cover.jpg");
+const TEST_COVER_URI = Asset.fromModule(TEST_COVER_ASSET).uri;
+const TEST_TRACK_ID = "bundled-stereolove2-test-30s";
+
 function formatTime(value = 0) {
   const minutes = Math.floor(value / 60);
   const seconds = Math.floor(value % 60).toString().padStart(2, "0");
@@ -256,8 +261,18 @@ export default function HomeScreen() {
   useEffect(() => {
     async function prepare() {
       try {
+        const testAudioAsset = Asset.fromModule(TEST_AUDIO_ASSET);
+        if (Platform.OS !== "web") await testAudioAsset.downloadAsync();
+        const bundledTestTrack: Track = {
+          id: TEST_TRACK_ID,
+          title: "STEREO LOVE 2 (teste 30s)",
+          artist: "DVRKLXGHT",
+          uri: testAudioAsset.localUri ?? testAudioAsset.uri,
+          duration: 30,
+          coverUri: TEST_COVER_URI,
+        };
         if (Platform.OS === "web") {
-          setTracks([]);
+          setTracks([bundledTestTrack]);
           return;
         }
         await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionModeAndroid: "doNotMix" });
@@ -284,8 +299,9 @@ export default function HomeScreen() {
             const metadata = parseTrackMetadata(asset.filename, (asset as unknown as { artist?: string }).artist);
             return { id: asset.id, title: metadata.title, artist: metadata.artist, uri: asset.uri, duration: asset.duration, assetId: asset.id, coverUri: coverCache[asset.id] };
           });
-          setTracks(localTracks);
-          void preloadCovers(localTracks);
+          const allTracks = [bundledTestTrack, ...localTracks];
+          setTracks(allTracks);
+          void preloadCovers(allTracks);
         }
       } catch {
         setTracks([]);
