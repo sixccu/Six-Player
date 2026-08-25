@@ -385,25 +385,37 @@ function lightenHex(hex: string, amount: number) {
 }
 
 const VISUALIZER_FFT_SIZE = 512;
+const FFT_WINDOW = Float64Array.from({ length: VISUALIZER_FFT_SIZE }, (_, index) => 0.5 * (1 - Math.cos((2 * Math.PI * index) / (VISUALIZER_FFT_SIZE - 1))));
+
+type SpectrumWorkspace = {
+  real: Float64Array;
+  imaginary: Float64Array;
+};
+
+function createSpectrumWorkspace(): SpectrumWorkspace {
+  return { real: new Float64Array(VISUALIZER_FFT_SIZE), imaginary: new Float64Array(VISUALIZER_FFT_SIZE) };
+}
 
 function clamp01(value: number) {
   return Math.max(0, Math.min(1, value));
 }
 
-function analyzeAudioSpectrum(sample: AudioSample) {
+function analyzeAudioSpectrum(sample: AudioSample, workspace: SpectrumWorkspace) {
   const firstChannel = sample.channels[0]?.frames ?? [];
   const frameCount = Math.min(VISUALIZER_FFT_SIZE, firstChannel.length);
   if (frameCount < 64 || sample.channels.length === 0) return { bassRms: 0, beatRms: 0, energyRms: 0 };
 
   const fftSize = 2 ** Math.floor(Math.log2(frameCount));
-  const real = new Float64Array(fftSize);
-  const imaginary = new Float64Array(fftSize);
+  const real = workspace.real;
+  const imaginary = workspace.imaginary;
+  real.fill(0, 0, fftSize);
+  imaginary.fill(0, 0, fftSize);
   const channelCount = sample.channels.length;
   let framePower = 0;
   for (let index = 0; index < fftSize; index += 1) {
     let mixedSample = 0;
     for (const channel of sample.channels) mixedSample += channel.frames[index] ?? 0;
-    const window = 0.5 * (1 - Math.cos((2 * Math.PI * index) / Math.max(1, fftSize - 1)));
+    const window = fftSize === VISUALIZER_FFT_SIZE ? FFT_WINDOW[index] : 0.5 * (1 - Math.cos((2 * Math.PI * index) / Math.max(1, fftSize - 1)));
     real[index] = (mixedSample / channelCount) * window;
     framePower += real[index] * real[index];
   }
@@ -554,6 +566,9 @@ export default function HomeScreen() {
   const [seekPreviewTime, setSeekPreviewTime] = useState<number | null>(null);
   const audioPlayer = useAudioPlayer();
   const status = useAudioPlayerStatus(audioPlayer);
+  const spectrumWorkspace = useMemo(createSpectrumWorkspace, []);
+  const activeTrackId = activeTrack?.id;
+  const hasActiveTrack = Boolean(activeTrackId);
   const localVideo = activeTrack ? findMatchingVideo(activeTrack, localVideos) : undefined;
   const localVideoPlayer = useVideoPlayer(localVideo?.uri ?? null, (player) => {
     player.muted = true;
@@ -587,9 +602,13 @@ export default function HomeScreen() {
   const endHandled = useRef(false);
   const coverScanId = useRef(0);
   const statusRef = useRef(status);
+  const backgroundPlaybackRef = useRef(backgroundPlayback);
+  const preloadCoversRef = useRef<(items: Track[]) => void>(() => undefined);
+  const playTrackRef = useRef<(track: Track) => void>(() => undefined);
   const localVideoPlayerRef = useRef<VideoPlayer | null>(null);
   const videoManualPlayback = useRef(false);
   localVideoPlayerRef.current = localVideoPlayer;
+  backgroundPlaybackRef.current = backgroundPlayback;
 
   useEffect(() => {
     if (Platform.OS === "web") {
@@ -629,7 +648,7 @@ export default function HomeScreen() {
     if (Math.abs(localVideoPlayer.currentTime - targetTime) > 0.18) localVideoPlayer.currentTime = targetTime;
     if (status?.playing || videoManualPlayback.current) localVideoPlayer.play();
     else localVideoPlayer.pause();
-  }, [localVideo?.id, status?.currentTime, status?.playing, localVideoPlayer]);
+  }, [localVideo, status?.currentTime, status?.playing, localVideoPlayer]);
 
   function stopLocalVideo() {
     localVideoPlayer.pause();
@@ -667,7 +686,7 @@ export default function HomeScreen() {
     try {
       const subscription = audioPlayer.addListener("audioSampleUpdate", (sample: AudioSample) => {
         if (sample.channels.length === 0) return;
-        const { bassRms, beatRms, energyRms } = analyzeAudioSpectrum(sample);
+        const { bassRms, beatRms, energyRms } = analyzeAudioSpectrum(sample, spectrumWorkspace);
         visualizerSampleCount.current += 1;
 
         // A amplitude varia bastante entre codecs, faixas e volume. O piso acompanha o ruído
@@ -760,10 +779,10 @@ export default function HomeScreen() {
     } catch {
       return undefined;
     }
-  }, [activeTrack?.id, audioPlayer, audioSamplingPermissionGranted, status?.isLoaded, status?.playing, visualizerLevel, visualizerPhase]);
+  }, [activeTrack, activeTrackId, audioPlayer, audioSamplingPermissionGranted, hasActiveTrack, spectrumWorkspace, status?.isLoaded, status?.playing, visualizerLevel, visualizerPhase]);
 
   useEffect(() => {
-    if (Platform.OS !== "web" || !status?.playing || !status?.isLoaded || !activeTrack) return;
+    if (Platform.OS !== "web" || !status?.playing || !status?.isLoaded || !hasActiveTrack) return;
 
     const media = (audioPlayer as unknown as { media?: HTMLAudioElement }).media;
     const AudioContextConstructor = window.AudioContext ?? (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -874,7 +893,7 @@ export default function HomeScreen() {
       webAudioContext.current = null;
       void context.close();
     };
-  }, [activeTrack?.id, audioPlayer, status?.isLoaded, visualizerLevel, visualizerPhase]);
+  }, [activeTrack, activeTrackId, audioPlayer, hasActiveTrack, spectrumWorkspace, status?.isLoaded, status?.playing, visualizerLevel, visualizerPhase]);
 
   useEffect(() => {
     if (status?.playing) return;
@@ -923,23 +942,26 @@ export default function HomeScreen() {
     AsyncStorage.setItem("one.playbackSettings", JSON.stringify({ playMode, shuffleEnabled })).catch(() => undefined);
   }, [playMode, shuffleEnabled, settingsLoaded]);
 
+  const currentPlaybackTime = status?.currentTime ?? 0;
+  const currentPlaybackDuration = status?.duration ?? 0;
+
   useEffect(() => {
-    if (!status || !activeTrack || !status.duration) return;
-    if (status.currentTime >= status.duration - 0.25 && !endHandled.current) {
+    if (!activeTrack || !currentPlaybackDuration) return;
+    if (currentPlaybackTime >= currentPlaybackDuration - 0.25 && !endHandled.current) {
       endHandled.current = true;
       if (playMode === "repeat") {
-        playTrack(activeTrack);
+        playTrackRef.current(activeTrack);
       } else {
         const currentIndex = tracks.findIndex((track) => track.id === activeTrack.id);
         const hasNextTrack = shuffleEnabled
           ? tracks.length > 1
           : currentIndex >= 0 && currentIndex < tracks.length - 1;
-        if (hasNextTrack) skip(1);
+        if (hasNextTrack) skipRef.current(1);
         else audioPlayer.pause();
       }
     }
-    if (status.currentTime < status.duration - 1) endHandled.current = false;
-  }, [status?.currentTime, status?.duration, activeTrack, playMode, tracks, shuffleEnabled, audioPlayer]);
+    if (currentPlaybackTime < currentPlaybackDuration - 1) endHandled.current = false;
+  }, [currentPlaybackTime, currentPlaybackDuration, activeTrack, playMode, tracks, shuffleEnabled, audioPlayer]);
 
   async function preloadCovers(items: Track[]) {
     const scanId = ++coverScanId.current;
@@ -992,7 +1014,7 @@ export default function HomeScreen() {
           setTracks([bundledTestTrack]);
           return;
         }
-        await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: backgroundPlayback, interruptionMode: "doNotMix", interruptionModeAndroid: "doNotMix" });
+        await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: backgroundPlaybackRef.current, interruptionMode: "doNotMix", interruptionModeAndroid: "doNotMix" });
         await APP_LOGO_ASSET.downloadAsync();
         await setIsAudioActiveAsync(true);
         const samplingPermission = await requestRecordingPermissionsAsync().catch(() => ({ granted: false }));
@@ -1003,17 +1025,35 @@ export default function HomeScreen() {
           const storedCovers = await AsyncStorage.getItem("one.coverCache.v2").catch(() => null);
           let coverCache: Record<string, string> = {};
           try { coverCache = storedCovers ? JSON.parse(storedCovers) : {}; } catch { coverCache = {}; }
-          const localTracks = await Promise.all(result.assets.map(async (asset) => {
-            const info = await MediaLibrary.getAssetInfoAsync(asset.id).catch(() => undefined);
-            const localUri = info?.localUri ?? asset.uri;
-            const embedded = await readEmbeddedAudioMetadata(localUri);
-            const metadata = parseTrackMetadata(
-              asset.filename,
-              embedded?.artist || (asset as unknown as { artist?: string }).artist,
-              embedded?.title,
-            );
-            return { id: asset.id, title: metadata.title, artist: metadata.artist, uri: localUri, duration: asset.duration, assetId: asset.id, coverUri: embedded?.coverUri ?? coverCache[asset.id], dominantColor: embedded?.dominantColor };
-          }));
+          const storedMetadata = await AsyncStorage.getItem("one.metadataCache.v1").catch(() => null);
+          let metadataCache: Record<string, { uri: string; title: string; artist: string; coverUri?: string; dominantColor?: string }> = {};
+          try { metadataCache = storedMetadata ? JSON.parse(storedMetadata) : {}; } catch { metadataCache = {}; }
+          const baseTracks: Track[] = result.assets.map((asset) => {
+            const metadata = parseTrackMetadata(asset.filename, (asset as unknown as { artist?: string }).artist);
+            return { id: asset.id, title: metadata.title, artist: metadata.artist, uri: asset.uri, duration: asset.duration, assetId: asset.id, coverUri: coverCache[asset.id] };
+          });
+          const allTracks = [bundledTestTrack, ...baseTracks];
+          setTracks(allTracks);
+          const enrichedTracks: Track[] = [];
+          for (let start = 0; start < result.assets.length; start += 8) {
+            const batch = result.assets.slice(start, start + 8);
+            const enriched = await Promise.all(batch.map(async (asset) => {
+              const info = await MediaLibrary.getAssetInfoAsync(asset.id).catch(() => undefined);
+              const localUri = info?.localUri ?? asset.uri;
+              const cached = metadataCache[asset.id];
+              if (cached?.uri === localUri) {
+                return { id: asset.id, title: cached.title, artist: cached.artist, uri: localUri, duration: asset.duration, assetId: asset.id, coverUri: cached.coverUri ?? coverCache[asset.id], dominantColor: cached.dominantColor } satisfies Track;
+              }
+              const embedded = await readEmbeddedAudioMetadata(localUri);
+              const metadata = parseTrackMetadata(asset.filename, embedded?.artist || (asset as unknown as { artist?: string }).artist, embedded?.title);
+              const enrichedTrack = { id: asset.id, title: metadata.title, artist: metadata.artist, uri: localUri, duration: asset.duration, assetId: asset.id, coverUri: embedded?.coverUri ?? coverCache[asset.id], dominantColor: embedded?.dominantColor } satisfies Track;
+              metadataCache[asset.id] = { uri: localUri, title: enrichedTrack.title, artist: enrichedTrack.artist, coverUri: enrichedTrack.coverUri, dominantColor: enrichedTrack.dominantColor };
+              return enrichedTrack;
+            }));
+            enrichedTracks.push(...enriched);
+            setTracks((current) => [bundledTestTrack, ...current.slice(1).map((track) => enriched.find((item) => item.id === track.id) ?? track)]);
+            await new Promise<void>((resolve) => setTimeout(resolve, 0));
+          }
           const videoResult = await MediaLibrary.getAssetsAsync({ first: 200, mediaType: ["video"], sortBy: ["modificationTime"] }).catch(() => ({ assets: [] as MediaLibrary.Asset[] }));
           const localVideos = (await Promise.all(videoResult.assets.map(async (asset) => {
             const info = await MediaLibrary.getAssetInfoAsync(asset.id).catch(() => undefined);
@@ -1022,9 +1062,8 @@ export default function HomeScreen() {
           }))).filter((video): video is LocalVideo => Boolean(video));
           setLocalVideos(localVideos);
           void AsyncStorage.setItem("one.localVideoCache.v1", JSON.stringify(localVideos)).catch(() => undefined);
-          const allTracks = [bundledTestTrack, ...localTracks];
-          setTracks(allTracks);
-          void preloadCovers(allTracks);
+          void AsyncStorage.setItem("one.metadataCache.v1", JSON.stringify(metadataCache)).catch(() => undefined);
+          void preloadCoversRef.current([bundledTestTrack, ...enrichedTracks]);
         }
       } catch {
         setTracks([]);
@@ -1034,6 +1073,8 @@ export default function HomeScreen() {
     }
     prepare();
   }, []);
+
+  preloadCoversRef.current = preloadCovers;
 
   useEffect(() => {
     if (Platform.OS === "web") return;
@@ -1162,21 +1203,21 @@ export default function HomeScreen() {
           artist: activeTrack.artist,
           album: "one",
           artwork: { uri: artworkUrl },
-          duration: status.duration || activeTrack.duration || 0,
+          duration: currentPlaybackDuration || activeTrack.duration || 0,
           color: "#28143f",
           colorized: true,
-          elapsedTime: status.currentTime || 0,
+          elapsedTime: currentPlaybackTime || 0,
         }).catch(() => undefined);
         void mediaControl.MediaControl.updatePlaybackState(
           status.playing ? mediaControl.PlaybackState.PLAYING : mediaControl.PlaybackState.PAUSED,
-          status.currentTime || 0,
+          currentPlaybackTime || 0,
           status.playing ? 1 : 0,
         ).catch(() => undefined);
       }
     } catch {
       // A sessão de mídia pode ainda não estar disponível no Web ou no Expo Go.
     }
-  }, [activeTrack?.id, activeTrack?.title, activeTrack?.artist, activeTrack?.coverUri, status?.isLoaded, status?.playing, audioPlayer]);
+  }, [activeTrack, activeTrack?.id, activeTrack?.title, activeTrack?.artist, activeTrack?.coverUri, currentPlaybackTime, currentPlaybackDuration, status?.isLoaded, status?.playing, audioPlayer]);
 
   function togglePlay() {
     if (!activeTrack) return;
@@ -1230,7 +1271,7 @@ export default function HomeScreen() {
       seekPreviewRef.current = null;
       setSeekPreviewTime(null);
     },
-  }), [activeTrack?.id, activeTrack?.duration, audioPlayer]);
+  }), [activeTrack?.duration, audioPlayer, localVideo, localVideoPlayer]);
 
   function skip(direction: 1 | -1) {
     if (!activeTrack || tracks.length === 0) return;
@@ -1265,6 +1306,7 @@ export default function HomeScreen() {
     });
   }
 
+  playTrackRef.current = playTrack;
   togglePlayRef.current = togglePlay;
   skipRef.current = skip;
   toggleFavoriteRef.current = () => {

@@ -416,3 +416,13 @@
 - [x] Reforçar a reação das bolas com energia PCM auxiliar, FFT de graves e ataques adaptativos, sem alterar o design visual.
 - [ ] Corrigir bolas estáticas no Android após teste físico: confirmar entrega de audioSampleUpdate e resposta visual aos graves.
 - [x] Recriar o Visualizer somente quando há faixa carregada e reprodução ativa, evitando sessão de áudio inválida.
+- [x] Executar Etapa 2: corrigir warnings e dependências dos efeitos React sem desativar o ESLint.
+- [x] Executar Etapa 3: otimizar FFT, buffers e processamento de audioSampleUpdate sem alterar o comportamento visual.
+- [ ] Executar Etapa 4: estabilizar a sincronização do vídeo usando o áudio como referência.
+- [x] Executar Etapa 5: otimizar o scanner de músicas e vídeos com carregamento progressivo no áudio; vídeo não foi alterado.
+- [x] Executar Etapa 6: reduzir custo de metadados e capas sem carregar arquivos inteiros desnecessariamente.
+- [x] Executar Etapa 7: revisar MediaSession, player, notificações e listeners sem remover suporte existente.
+- [x] Executar Etapa 8: proteger storage, remover estados sem uso e revisar dependências não utilizadas; nenhuma remoção arriscada foi feita.
+- [x] Executar Etapa 9: avaliar compatibilidade do Expo e dependências sem migrar automaticamente.
+- [x] Executar verificação final das etapas aplicadas, incluindo TypeScript, ESLint, testes, Expo config e diff check; build Android físico permanece para o fluxo Publish.
+- [x] Registrar a Etapa 4 de vídeo como ignorada por solicitação do usuário; não alterar sincronização nem reprodução de vídeo.
