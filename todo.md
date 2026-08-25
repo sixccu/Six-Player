@@ -338,3 +338,8 @@
 - [x] Manter hahapoison como artista da faixa e exibir IDLEGLANCE somente como artista/canal do vídeo na posição marcada
 
 - [x] Substituir visualmente hahapoison por IDLEGLANCE abaixo do título no player principal, usando o canal/artista do vídeo YouTube
+
+- [ ] Pausar a música local somente ao tocar no player YouTube e parar o vídeo ao tocar no player local
+- [ ] Não pausar a música apenas ao abrir o painel de informações
+
+- [x] Exibir o artista/canal do YouTube também na Biblioteca e no mini-player inferior

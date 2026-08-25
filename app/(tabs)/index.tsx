@@ -532,13 +532,6 @@ export default function HomeScreen() {
       staleTime: Infinity,
     },
   );
-  useEffect(() => {
-    if (!showTrackInfo || !activeTrack) return;
-    // Keep only one audio source active. Closing the info panel does not resume
-    // the local track; the user can restart it with the main play button.
-    audioPlayer.pause();
-  }, [showTrackInfo, activeTrack?.id, audioPlayer]);
-
   const coverRotation = useRef(new Animated.Value(0)).current;
   const visualizerLevel = useRef(new Animated.Value(0)).current;
   const visualizerPhase = useRef(new Animated.Value(0)).current;
@@ -548,6 +541,20 @@ export default function HomeScreen() {
   const endHandled = useRef(false);
   const coverScanId = useRef(0);
   const statusRef = useRef(status);
+  const youtubeWebViewRef = useRef<any>(null);
+
+  function pauseYoutubeVideo() {
+    youtubeWebViewRef.current?.injectJavaScript(`
+      (function() {
+        var frame = document.querySelector('iframe');
+        if (frame && frame.contentWindow) {
+          frame.contentWindow.postMessage(JSON.stringify({event:'command',func:'pauseVideo',args:[]}), '*');
+        }
+        true;
+      })();
+    `);
+  }
+
 
   useEffect(() => {
     let cancelled = false;
@@ -858,6 +865,7 @@ export default function HomeScreen() {
 
       // Replace the source first, then explicitly start it. Do not seek before the
       // native player has accepted the new source because that can leave Android paused.
+      pauseYoutubeVideo();
       audioPlayer.pause();
       audioPlayer.replace({ uri });
       coverRotation.stopAnimation();
@@ -920,6 +928,7 @@ export default function HomeScreen() {
 
   function togglePlay() {
     if (!activeTrack) return;
+    pauseYoutubeVideo();
     if (status?.playing) {
       audioPlayer.pause();
     } else {
@@ -1040,12 +1049,12 @@ export default function HomeScreen() {
           <FlatList data={visibleTracks} keyExtractor={(item) => item.id} contentContainerStyle={styles.list} renderItem={({ item }) => (
             <Pressable onPress={() => playTrack(item)} style={({ pressed }) => [styles.trackRow, pressed && { opacity: 0.65 }]}>
               <View style={styles.trackThumb}>{item.coverUri ? <Image source={{ uri: item.coverUri }} style={styles.trackThumbImage} resizeMode="cover" /> : <MaterialIcons name={activeTrack?.id === item.id && status?.playing ? "equalizer" : "play-arrow"} size={19} color="#fff" />}</View>
-              <View style={styles.trackInfo}><Text numberOfLines={1} style={styles.trackTitle}>{item.title}</Text><ArtistLabel artist={item.artist} style={styles.trackArtist} /></View>
+              <View style={styles.trackInfo}><Text numberOfLines={1} style={styles.trackTitle}>{item.title}</Text><ArtistLabel artist={item.id === activeTrack?.id ? (youtubeArtist || item.artist) : item.artist} style={styles.trackArtist} /></View>
               <Pressable onPress={() => toggleFavorite(item.id)} hitSlop={12}><MaterialIcons name={favorites.includes(item.id) ? "favorite" : "favorite-border"} size={24} color={favorites.includes(item.id) ? "#fff" : "#777"} /></Pressable>
             </Pressable>
           )} />
         )}
-        {activeTrack && !isExpanded && <Pressable onPress={() => setIsExpanded(true)} style={styles.miniPlayer}><Animated.View style={[styles.miniCover, { transform: [{ rotate: spin }] }]}><Image source={activeCover} style={styles.miniCoverImage} resizeMode="cover" /></Animated.View><View style={styles.miniInfo}><Text numberOfLines={1} style={styles.trackTitle}>{activeTrack.title}</Text><ArtistLabel artist={activeTrack.artist} style={styles.trackArtist} /></View><Pressable onPress={togglePlay} hitSlop={12}><MaterialIcons name={status?.playing ? "pause" : "play-arrow"} size={26} color="#fff" /></Pressable></Pressable>}
+        {activeTrack && !isExpanded && <Pressable onPress={() => setIsExpanded(true)} style={styles.miniPlayer}><Animated.View style={[styles.miniCover, { transform: [{ rotate: spin }] }]}><Image source={activeCover} style={styles.miniCoverImage} resizeMode="cover" /></Animated.View><View style={styles.miniInfo}><Text numberOfLines={1} style={styles.trackTitle}>{activeTrack.title}</Text><ArtistLabel artist={youtubeArtist || activeTrack.artist} style={styles.trackArtist} /></View><Pressable onPress={togglePlay} hitSlop={12}><MaterialIcons name={status?.playing ? "pause" : "play-arrow"} size={26} color="#fff" /></Pressable></Pressable>}
 
       </View>
       <Modal visible={isExpanded} animationType="slide" onRequestClose={() => setIsExpanded(false)}>
@@ -1088,7 +1097,7 @@ export default function HomeScreen() {
                   <View style={styles.youtubeFrame}>
                     {Platform.OS === "web"
                       ? createElement("iframe", { src: youtubeCache[youtubeKey]!.embedUrl, title: youtubeCache[youtubeKey]!.title, style: { width: "100%", height: "100%", border: 0 }, allow: "autoplay; encrypted-media; picture-in-picture", allowFullScreen: true })
-                      : <WebView source={{ uri: youtubeCache[youtubeKey]!.embedUrl }} style={styles.youtubeWebView} allowsFullscreen mediaPlaybackRequiresUserAction javaScriptEnabled domStorageEnabled />}
+                      : <WebView ref={youtubeWebViewRef} source={{ uri: `${youtubeCache[youtubeKey]!.embedUrl}&enablejsapi=1` }} onTouchStart={() => audioPlayer.pause()} style={styles.youtubeWebView} allowsFullscreen mediaPlaybackRequiresUserAction={false} javaScriptEnabled domStorageEnabled />}
                   </View>
                   <Pressable onPress={() => Linking.openURL(youtubeCache[youtubeKey]!.watchUrl)} style={styles.youtubeLink}>
                     <Text style={styles.youtubeLinkText}>Abrir no YouTube</Text>
