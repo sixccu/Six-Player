@@ -255,3 +255,7 @@
 - [x] Criar workflow GitHub Actions para gerar APK Android de teste
 - [x] Enviar o workflow ao repositório GitHub e iniciar a execução
 - [x] Disponibilizar o artefato APK gerado para download e teste
+
+- [ ] Ajustar a GitHub Action para gerar APK standalone com bundle JavaScript incluído
+- [ ] Executar e validar o novo APK sem depender do Metro local
+- [ ] Entregar o APK corrigido para instalação no celular
