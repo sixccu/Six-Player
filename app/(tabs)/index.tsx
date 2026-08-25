@@ -805,8 +805,12 @@ export default function HomeScreen() {
         const beatRise = clamp01((beatRms - previousBeatEnergy.current) / Math.max(0.004, beatRange * 0.24));
         const energyRise = clamp01((energyRms - previousFrameEnergy.current) / Math.max(0.008, energyRange * 0.24));
         const beatAccent = clamp01((bassRise * 0.68) + (beatRise * 0.14) + (energyRise * 0.18));
-        const targetLevel = clamp01((bassStrength * 0.56) + (beatStrength * 0.16) + (energyStrength * 0.10) + (beatAccent * 0.30));
-        const smoothing = targetLevel > bassEnvelope.current ? 0.72 : 0.16;
+        // A reação deve responder ao ataque, não ao nível sustentado. Em mixagens
+        // constantes, a energia normalizada pode parecer alta mesmo sem uma batida;
+        // por isso ela fica apenas como suporte e o ataque domina o pulso.
+        const attackLevel = clamp01((beatAccent - 0.08) / 0.72);
+        const targetLevel = clamp01((bassStrength * 0.10) + (beatStrength * 0.04) + (energyStrength * 0.03) + (attackLevel * 0.88));
+        const smoothing = targetLevel > bassEnvelope.current ? 0.82 : 0.14;
         bassEnvelope.current += (targetLevel - bassEnvelope.current) * smoothing;
         visualizerLevel.setValue(bassEnvelope.current);
 
@@ -840,8 +844,8 @@ export default function HomeScreen() {
         // A fase acumula somente eventos reais de áudio. A energia do grave controla
         // a velocidade: em silêncio a bola fica estável; no kick ela percorre o ciclo
         // mais rapidamente, sem depender de timer ou valor aleatório.
-        const motionLevel = clamp01(Math.max(bassEnvelope.current, beatAccent));
-        visualizerMotionPhase.current += 0.12 + motionLevel * 0.95;
+        const motionLevel = clamp01(Math.max(attackLevel, bassEnvelope.current * 0.22));
+        visualizerMotionPhase.current += 0.04 + motionLevel * 1.65;
         visualizerPhase.setValue(Math.sin(visualizerMotionPhase.current) * motionLevel);
         previousBassEnergy.current = bassRms;
         previousBeatEnergy.current = beatRms;
@@ -944,15 +948,16 @@ export default function HomeScreen() {
       const bassRise = clamp01((bassRms - previousBass) / 0.035);
       const beatRise = clamp01((beatRms - previousBeat) / 0.045);
       const accent = clamp01(bassRise * 0.86 + beatRise * 0.14);
-      const target = clamp01(bassStrength * 0.62 + beatStrength * 0.12 + accent * 0.26);
-      bassEnvelope.current += (target - bassEnvelope.current) * (target > bassEnvelope.current ? 0.58 : 0.12);
+      const attackLevel = clamp01((accent - 0.10) / 0.58);
+      const target = clamp01(bassStrength * 0.10 + beatStrength * 0.04 + attackLevel * 0.86);
+      bassEnvelope.current += (target - bassEnvelope.current) * (target > bassEnvelope.current ? 0.82 : 0.14);
       visualizerLevel.setValue(bassEnvelope.current);
       const now = performance.now();
       if (accent > 0.14 && now - lastBeatAt > 90) {
         phaseSign.current *= -1;
         lastBeatAt = now;
       }
-      visualizerPhase.setValue(phaseSign.current * clamp01(Math.max(bassEnvelope.current, accent)));
+      visualizerPhase.setValue(phaseSign.current * clamp01(Math.max(attackLevel, bassEnvelope.current * 0.22)));
       previousBass = bassRms;
       previousBeat = beatRms;
       if (__DEV__ && now - lastVisualizerLogAt.current > 2000) {
