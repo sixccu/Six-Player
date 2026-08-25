@@ -304,11 +304,19 @@ export default function HomeScreen() {
     if (!status || !activeTrack || !status.duration) return;
     if (status.currentTime >= status.duration - 0.25 && !endHandled.current) {
       endHandled.current = true;
-      if (playMode === "repeat") playTrack(activeTrack);
-      else skip(1);
+      if (playMode === "repeat") {
+        playTrack(activeTrack);
+      } else {
+        const currentIndex = tracks.findIndex((track) => track.id === activeTrack.id);
+        const hasNextTrack = shuffleEnabled
+          ? tracks.length > 1
+          : currentIndex >= 0 && currentIndex < tracks.length - 1;
+        if (hasNextTrack) skip(1);
+        else audioPlayer.pause();
+      }
     }
     if (status.currentTime < status.duration - 1) endHandled.current = false;
-  }, [status?.currentTime, status?.duration, activeTrack, playMode]);
+  }, [status?.currentTime, status?.duration, activeTrack, playMode, tracks, shuffleEnabled, audioPlayer]);
 
   async function preloadCovers(items: Track[]) {
     const scanId = ++coverScanId.current;

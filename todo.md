@@ -151,3 +151,6 @@
 - [x] Substituir favorito por repetir no lado direito dos controles
 - [x] Remover o controle separado de reproduzir próxima automaticamente
 - [x] Fazer repetir alternar entre próxima faixa automática e repetir música (1)
+
+- [x] Parar a música ao chegar ao fim quando não houver próxima faixa disponível
+- [x] Manter o modo repetir reiniciando somente a faixa atual quando estiver ativo
