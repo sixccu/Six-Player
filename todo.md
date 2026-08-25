@@ -193,3 +193,6 @@
 
 - [x] Afastar as duas setas do repetir para não ficarem juntas
 - [x] Alinhar os arcos e pontas do repetir de forma simétrica
+
+- [x] Reproduzir o repetir com duas setas curvas largas e pontas grandes separadas na diagonal
+- [x] Preservar os estados 🔁/🔂, indicador 1 e cores condicionais

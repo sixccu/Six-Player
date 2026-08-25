@@ -250,14 +250,14 @@ function ShuffleModeIcon({ color }: { color: string }) {
 function RepeatModeIcon({ once, color }: { once: boolean; color: string }) {
   return (
     <View style={styles.repeatIcon} pointerEvents="none">
-      <Svg width={40} height={40} viewBox="0 0 40 40" fill="none">
+      <Svg width={42} height={42} viewBox="0 0 42 42" fill="none">
         <G>
-          <Path d="M6.5 18C8.6 10.6 14 5.5 20 5.5C27.4 5.5 32.3 10.2 33.5 16.8" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-          <Path d="M35 18L29.4 13.1L30.2 20.2Z" fill={color} stroke={color} strokeWidth={0.35} strokeLinejoin="round" />
+          <Path d="M5.8 14.5C11.3 6.7 21.5 3.5 29.3 8.4C33 10.8 35.5 14.4 36 18.7" stroke={color} strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round" />
+          <Path d="M36 19L28.8 12.2L29.5 21.5Z" fill={color} stroke={color} strokeWidth={0.5} strokeLinejoin="round" />
         </G>
-        <G rotation="180" origin="20, 20">
-          <Path d="M6.5 18C8.6 10.6 14 5.5 20 5.5C27.4 5.5 32.3 10.2 33.5 16.8" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-          <Path d="M35 18L29.4 13.1L30.2 20.2Z" fill={color} stroke={color} strokeWidth={0.35} strokeLinejoin="round" />
+        <G rotation="180" origin="21, 21">
+          <Path d="M5.8 14.5C11.3 6.7 21.5 3.5 29.3 8.4C33 10.8 35.5 14.4 36 18.7" stroke={color} strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round" />
+          <Path d="M36 19L28.8 12.2L29.5 21.5Z" fill={color} stroke={color} strokeWidth={0.5} strokeLinejoin="round" />
         </G>
       </Svg>
       {once && <Text style={[styles.repeatOneBadge, { color }]}>1</Text>}
