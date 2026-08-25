@@ -306,3 +306,7 @@
 - [x] Adicionar fallback compatível para visualizar o resultado no preview Web
 - [x] Melhorar a correspondência do vídeo com título, artista e capa da música
 - [x] Permitir assistir ao vídeo do YouTube dentro do app no Android e no preview Web
+
+- [x] Remover a integração e o player de vídeo do YouTube
+- [x] Integrar informações do artista via Spotify com cache local por artista
+- [x] Exibir imagem, nome, seguidores, gêneros e popularidade do artista nas informações da faixa

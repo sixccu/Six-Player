@@ -6,118 +6,80 @@ import { TRPCError } from "@trpc/server";
 import { ENV } from "./_core/env";
 import { z } from "zod";
 
+let spotifyToken: { value: string; expiresAt: number } | null = null;
+
+async function getSpotifyToken() {
+  if (spotifyToken && spotifyToken.expiresAt > Date.now() + 30_000) return spotifyToken.value;
+  if (!ENV.spotifyClientId || !ENV.spotifyClientSecret) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Spotify API is not configured" });
+  }
+  const credentials = Buffer.from(`${ENV.spotifyClientId}:${ENV.spotifyClientSecret}`).toString("base64");
+  const response = await fetch("https://accounts.spotify.com/api/token", {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${credentials}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: "grant_type=client_credentials",
+  });
+  if (!response.ok) {
+    throw new TRPCError({ code: "BAD_GATEWAY", message: `Spotify authentication failed with HTTP ${response.status}` });
+  }
+  const body = (await response.json()) as { access_token?: string; expires_in?: number };
+  if (!body.access_token) throw new TRPCError({ code: "BAD_GATEWAY", message: "Spotify returned no access token" });
+  spotifyToken = { value: body.access_token, expiresAt: Date.now() + (body.expires_in ?? 3600) * 1000 };
+  return body.access_token;
+}
+
+const normalize = (value: string) => value
+  .normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "")
+  .toLowerCase()
+  .replace(/[^a-z0-9]+/g, " ")
+  .trim();
+
 export const appRouter = router({
-  // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
   system: systemRouter,
-  youtube: router({
-    searchVideo: publicProcedure
-      .input(
-        z.object({
-          title: z.string().trim().min(1).max(200),
-          artist: z.string().trim().max(120).optional(),
-        }),
-      )
+  spotify: router({
+    getArtist: publicProcedure
+      .input(z.object({ artist: z.string().trim().min(1).max(160), title: z.string().trim().max(200).optional() }))
       .query(async ({ input }) => {
-        if (!ENV.youtubeDataApiKey) {
-          throw new TRPCError({
-            code: "PRECONDITION_FAILED",
-            message: "YouTube Data API is not configured",
-          });
-        }
-
-        const normalize = (value: string) => value
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, " ")
-          .trim();
-        const normalizedTitle = normalize(input.title);
-        const normalizedArtist = normalize(input.artist ?? "");
-        const titleTokens = normalizedTitle.split(/\s+/).filter((token) => token.length > 1);
-        const artistTokens = normalizedArtist.split(/\s+/).filter((token) => token.length > 1);
-        const query = [input.title, input.artist].filter(Boolean).join(" ");
-        const params = new URLSearchParams({
-          part: "snippet",
-          q: query,
-          type: "video",
-          maxResults: "10",
-          order: "relevance",
-          videoEmbeddable: "true",
-          videoSyndicated: "true",
-          regionCode: "BR",
-          key: ENV.youtubeDataApiKey,
+        const token = await getSpotifyToken();
+        const params = new URLSearchParams({ q: `artist:${input.artist}`, type: "artist", limit: "10" });
+        const response = await fetch(`https://api.spotify.com/v1/search?${params.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` },
         });
-        const response = await fetch(
-          `https://www.googleapis.com/youtube/v3/search?${params.toString()}`,
-        );
         if (!response.ok) {
-          throw new TRPCError({
-            code: "BAD_GATEWAY",
-            message: `YouTube search failed with HTTP ${response.status}`,
-          });
+          throw new TRPCError({ code: "BAD_GATEWAY", message: `Spotify artist search failed with HTTP ${response.status}` });
         }
-
         const body = (await response.json()) as {
-          items?: Array<{
-            id?: { videoId?: string };
-            snippet?: { title?: string; channelTitle?: string; thumbnails?: { medium?: { url?: string } } };
-          }>;
+          artists?: { items?: Array<{ id: string; name: string; href?: string; images?: Array<{ url: string; width?: number; height?: number }>; followers?: { total: number }; genres?: string[]; popularity?: number }> };
         };
-        const excludedTerms = ["reaction", "karaoke", "cover", "remix", "instrumental", "nightcore", "slowed", "sped up", "speed up", "8d audio"];
-        const preferredTerms = ["official", "lyrics", "lyric video", "official audio", "music video"];
-        const candidates = (body.items ?? [])
-          .filter((item) => Boolean(item.id?.videoId))
-          .map((item) => {
-            const candidateTitle = normalize(item.snippet?.title ?? "");
-            const candidateChannel = normalize(item.snippet?.channelTitle ?? "");
-            const titleMatches = titleTokens.filter((token) => candidateTitle.includes(token)).length;
-            const artistMatches = artistTokens.filter((token) => candidateTitle.includes(token) || candidateChannel.includes(token)).length;
-            const exactTitleBonus = normalizedTitle && candidateTitle.includes(normalizedTitle) ? 50 : 0;
-            const exactArtistBonus = normalizedArtist && (candidateTitle.includes(normalizedArtist) || candidateChannel.includes(normalizedArtist)) ? 42 : 0;
-            const titleCoverage = titleTokens.length ? (titleMatches / titleTokens.length) * 18 : 0;
-            const artistCoverage = artistTokens.length ? (artistMatches / artistTokens.length) * 14 : 0;
-            const preferredBonus = preferredTerms.some((term) => candidateTitle.includes(term)) ? 3 : 0;
-            const excludedPenalty = excludedTerms.reduce((total, term) => total + (candidateTitle.includes(term) ? 18 : 0), 0);
-            const hasEnoughTitle = titleTokens.length === 0 || titleMatches >= Math.max(1, Math.ceil(titleTokens.length * 0.75));
-            const hasArtistMatch = artistTokens.length === 0 || artistMatches > 0;
-            return {
-              item,
-              score: exactTitleBonus + exactArtistBonus + titleCoverage + artistCoverage + preferredBonus - excludedPenalty,
-              isMatch: hasEnoughTitle && hasArtistMatch,
-            };
-          })
-          .filter((candidate) => candidate.isMatch)
-          .sort((left, right) => right.score - left.score);
-        const result = candidates[0]?.item;
-        if (!result?.id?.videoId) return null;
-
+        const requested = normalize(input.artist);
+        const candidates = body.artists?.items ?? [];
+        const result = candidates
+          .map((artist) => ({ artist, score: normalize(artist.name) === requested ? 100 : normalize(artist.name).includes(requested) || requested.includes(normalize(artist.name)) ? 60 : 0 }))
+          .sort((a, b) => b.score - a.score)[0]?.artist;
+        if (!result) return null;
         return {
-          videoId: result.id.videoId,
-          title: result.snippet?.title ?? input.title,
-          channelTitle: result.snippet?.channelTitle ?? input.artist ?? "",
-          thumbnailUrl: result.snippet?.thumbnails?.medium?.url ?? null,
-          embedUrl: `https://www.youtube.com/embed/${result.id.videoId}?playsinline=1&rel=0&modestbranding=1&enablejsapi=1`,
+          id: result.id,
+          name: result.name,
+          imageUrl: result.images?.[0]?.url ?? null,
+          followers: result.followers?.total ?? 0,
+          genres: result.genres ?? [],
+          popularity: result.popularity ?? 0,
+          spotifyUrl: result.href ?? `https://open.spotify.com/artist/${result.id}`,
         };
       }),
   }),
-
   auth: router({
     me: publicProcedure.query((opts) => opts.ctx.user),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
-      return {
-        success: true,
-      } as const;
+      return { success: true } as const;
     }),
   }),
-
-  // TODO: add feature routers here, e.g.
-  // todo: router({
-  //   list: protectedProcedure.query(({ ctx }) =>
-  //     db.getUserTodos(ctx.user.id)
-  //   ),
-  // }),
 });
 
 export type AppRouter = typeof appRouter;
