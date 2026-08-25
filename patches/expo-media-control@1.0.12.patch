@@ -1,0 +1,71 @@
+--- a/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt
++++ b/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt
+@@ -114,13 +114,40 @@
+     }
+   }
+ 
++  override fun onTaskRemoved(rootIntent: Intent?) {
++    try {
++      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
++        stopForeground(STOP_FOREGROUND_REMOVE)
++      } else {
++        @Suppress("DEPRECATION")
++        stopForeground(true)
++      }
++      notificationManager.cancel(NOTIFICATION_ID)
++      if (::mediaSession.isInitialized) mediaSession.isActive = false
++      stopSelf()
++    } catch (e: Exception) {
++      println("Failed to clean media service after task removal: ${e.message}")
++    }
++    super.onTaskRemoved(rootIntent)
++  }
++
+   override fun onDestroy() {
++    try {
++      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
++        stopForeground(STOP_FOREGROUND_REMOVE)
++      } else {
++        @Suppress("DEPRECATION")
++        stopForeground(true)
++      }
++      (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
++        ?.cancel(NOTIFICATION_ID)
++    } catch (e: Exception) {
++      println("Failed to remove media notification: ${e.message}")
++    }
+     super.onDestroy()
+     serviceScope.cancel()
+     unregisterReceiver(mediaActionReceiver)
+     mediaSession.release()
+-    
+-    // Reset foreground state flag
+     isForegroundService = false
+     println("🤖 MediaPlaybackService destroyed")
+   }
+@@ -171,7 +198,7 @@
+       e.printStackTrace()
+     }
+     
+-    return START_STICKY
++    return START_NOT_STICKY
+   }
+ 
+   // =============================================
+@@ -274,8 +301,14 @@
+         updatePlaybackState()
+         sendEventToModule("stop", null)
+         
+-        // Stop foreground service and reset flag
+-        stopForeground(false)
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
++          stopForeground(STOP_FOREGROUND_REMOVE)
++        } else {
++          @Suppress("DEPRECATION")
++          stopForeground(true)
++        }
++        (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
++          ?.cancel(NOTIFICATION_ID)
+         isForegroundService = false
+         println("🤖 Service stopped from foreground")
+         

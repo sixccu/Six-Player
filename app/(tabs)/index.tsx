@@ -22,6 +22,7 @@ import {
   Text,
   TextInput,
   View,
+  NativeModules,
 } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
 import * as jpeg from "jpeg-js";
@@ -39,6 +40,7 @@ type Track = {
   uri?: string;
   duration?: number;
   coverUri?: string;
+  dominantColor?: string;
   assetId?: string;
 };
 
@@ -185,8 +187,30 @@ function decodeId3Text(bytes: Uint8Array) {
   return Array.from(payload).map((value) => String.fromCharCode(value)).join("").split("\0")[0].trim();
 }
 
-async function readEmbeddedAudioMetadata(uri?: string) {
+type EmbeddedAudioMetadata = {
+  title?: string;
+  artist?: string;
+  album?: string;
+  coverUri?: string;
+  dominantColor?: string;
+};
+
+async function readEmbeddedAudioMetadata(uri?: string): Promise<EmbeddedAudioMetadata | undefined> {
   if (!uri || Platform.OS === "web") return undefined;
+  let nativeMetadata: EmbeddedAudioMetadata | undefined;
+  if (Platform.OS === "android") {
+    try {
+      const nativeReader = NativeModules.OneAudioMetadata as {
+        getMetadata?: (sourceUri: string) => Promise<EmbeddedAudioMetadata>;
+      } | undefined;
+      if (nativeReader?.getMetadata) {
+        nativeMetadata = (await nativeReader.getMetadata(uri)) ?? undefined;
+        if (nativeMetadata?.artist || nativeMetadata?.title || nativeMetadata?.coverUri || nativeMetadata?.dominantColor) return nativeMetadata;
+      }
+    } catch {
+      // Expo Go e builds antigas podem não conter o módulo nativo.
+    }
+  }
   try {
     const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
     const bytes = base64ToBytes(base64);
@@ -219,16 +243,16 @@ async function readEmbeddedAudioMetadata(uri?: string) {
       offset = frameEnd;
       if (artist && title) break;
     }
-    if (artist || title) return { artist, title };
+    if (artist || title) return { ...nativeMetadata, artist: artist || nativeMetadata?.artist, title: title || nativeMetadata?.title };
     const legacyStart = findBytes(bytes, [0x54, 0x41, 0x47], Math.max(0, bytes.length - 256));
     if (legacyStart >= 0 && legacyStart + 128 <= bytes.length) {
       const readLegacyField = (start: number, length: number) => Array.from(bytes.slice(start, start + length)).map((value) => String.fromCharCode(value)).join("").replace(/\0/g, "").trim();
-      return { title: readLegacyField(legacyStart + 3, 30), artist: readLegacyField(legacyStart + 33, 30) };
+      return { ...nativeMetadata, title: readLegacyField(legacyStart + 3, 30) || nativeMetadata?.title, artist: readLegacyField(legacyStart + 33, 30) || nativeMetadata?.artist };
     }
   } catch {
-    return undefined;
+    return nativeMetadata;
   }
-  return undefined;
+  return nativeMetadata;
 }
 
 function parseTrackMetadata(filename: string, metadataArtist?: string, metadataTitle?: string) {
@@ -473,13 +497,13 @@ export default function HomeScreen() {
 
   useEffect(() => {
     let cancelled = false;
-    setAmbientColor(undefined);
-    if (!activeTrack?.coverUri) return () => { cancelled = true; };
+    setAmbientColor(activeTrack?.dominantColor);
+    if (!activeTrack?.coverUri || activeTrack.dominantColor) return () => { cancelled = true; };
     void extractCoverColor(activeTrack.coverUri).then((color) => {
       if (!cancelled) setAmbientColor(color);
     });
     return () => { cancelled = true; };
-  }, [activeTrack?.id, activeTrack?.coverUri]);
+  }, [activeTrack?.id, activeTrack?.coverUri, activeTrack?.dominantColor]);
   const progressWidth = useRef(1);
   const seekStartTime = useRef(0);
   const mediaControlRef = useRef<typeof import("expo-media-control") | null>(null);
@@ -660,7 +684,7 @@ export default function HomeScreen() {
               embedded?.artist || (asset as unknown as { artist?: string }).artist,
               embedded?.title,
             );
-            return { id: asset.id, title: metadata.title, artist: metadata.artist, uri: localUri, duration: asset.duration, assetId: asset.id, coverUri: coverCache[asset.id] };
+            return { id: asset.id, title: metadata.title, artist: metadata.artist, uri: localUri, duration: asset.duration, assetId: asset.id, coverUri: embedded?.coverUri ?? coverCache[asset.id], dominantColor: embedded?.dominantColor };
           }));
           const allTracks = [bundledTestTrack, ...localTracks];
           setTracks(allTracks);

@@ -41,6 +41,7 @@ const env = {
 const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
+  owner: "onexxem",
   version: "1.0.0",
   // Deixa o Android seguir a preferência de rotação automática do aparelho.
   orientation: "default",
@@ -92,13 +93,33 @@ const config: ExpoConfig = {
     favicon: "./assets/images/favicon.png",
   },
   plugins: [
+    "./plugins/with-one-audio-metadata",
     "expo-router",
+    [
+      "expo-screen-orientation",
+      {
+        initialOrientation: "DEFAULT",
+      },
+    ],
+    "expo-asset",
+    "expo-font",
+    "expo-web-browser",
+    [
+      "expo-navigation-bar",
+      {
+        backgroundColor: "#000000",
+        barStyle: "light",
+        visibility: "hidden",
+        behavior: "overlay-swipe",
+        position: "absolute",
+      },
+    ],
     [
       "expo-media-control",
       {
         enableBackgroundAudio: true,
         audioSessionCategory: "playback",
-        notificationIcon: "./assets/images/android_icon_monochrome.png",
+        notificationIcon: "./assets/images/android_icon_monochrome.xml",
       },
     ],
     [
@@ -110,7 +131,7 @@ const config: ExpoConfig = {
     [
       "expo-media-library",
       {
-        granularPermissions: ["audio"]
+        granularPermissions: ["audio", "video"]
       },
     ],
     [
@@ -142,6 +163,11 @@ const config: ExpoConfig = {
       },
     ],
   ],
+  extra: {
+    eas: {
+      projectId: "a9ab777a-a56c-4283-b391-5b7759d468c7",
+    },
+  },
   experiments: {
     typedRoutes: true,
     reactCompiler: true,

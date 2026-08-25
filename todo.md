@@ -269,3 +269,13 @@
 - [x] Iniciar músicas novas sem bloquear a interface com leitura pesada de metadados/capas
 - [x] Colocar metadados, artwork e cor das bolas em carregamento assíncrono com cache
 - [x] Validar troca rápida de faixas e resposta visual imediata sem enviar ao GitHub
+
+- [ ] Trocar a conexão do projeto para a outra conta GitHub do usuário
+- [ ] Confirmar o repositório de destino da nova conta sem publicar alterações
+
+- [x] Verificar repositórios GitHub acessíveis com nome one sem modificar ou publicar nada
+
+- [x] Inspecionar o código e as configurações de `nilendz-ship-it/one`
+- [x] Revisar as Actions e os artefatos do repositório de referência
+- [x] Aplicar localmente as configurações necessárias sem enviar ao GitHub
+- [x] Validar e preparar a versão atualizada para publicação

@@ -3,17 +3,18 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: ["main"]
 
 permissions:
   contents: read
 
 jobs:
   build-apk:
-    name: Build one APK
+    name: Build release APK
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # O prebuild + Gradle release já ultrapassaram 30 min em runners do GitHub.
+    # Limite de 60 min evita cancelamento externo durante checkReleaseAarMetadata.
+    timeout-minutes: 60
 
     steps:
       - name: Checkout
@@ -35,24 +36,48 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          # O projeto Android é gerado pelo prebuild abaixo; não há arquivos Gradle no checkout inicial.
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install dependencies
+      - name: Install JavaScript dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Validate TypeScript
+        run: pnpm check
+
+      - name: Verify expo-media-control native patch
+        run: |
+          SERVICE_FILE="node_modules/expo-media-control/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt"
+          if grep -q "STOP_FOREGROUND_REMOVE" "$SERVICE_FILE"; then
+            echo "expo-media-control patch already applied by pnpm"
+          else
+            patch --batch --forward --fuzz=0 -p1 -d node_modules/expo-media-control < patches/expo-media-control@1.0.12.patch
+          fi
+          grep -q "STOP_FOREGROUND_REMOVE" "$SERVICE_FILE"
+
       - name: Generate native Android project
-        run: pnpm exec expo prebuild --platform android --no-install
+        run: npx expo prebuild --platform android --no-install --non-interactive
+        env:
+          CI: true
 
-      - name: Build standalone release APK
+      - name: Build release APK
         working-directory: android
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --stacktrace --console=plain
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
 
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: one-android-standalone-${{ github.run_number }}
+          name: one-release-apk
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload mapping file when available
+        uses: actions/upload-artifact@v4
+        with:
+          name: one-release-mapping
+          path: android/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: ignore
           retention-days: 14
