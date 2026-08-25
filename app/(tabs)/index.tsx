@@ -287,6 +287,7 @@ export default function HomeScreen() {
   const [activeTab, setActiveTab] = useState<"library" | "favorites">("library");
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTrack, setActiveTrack] = useState<Track | null>(null);
+  const [playbackSequence, setPlaybackSequence] = useState(0);
   const [ambientColor, setAmbientColor] = useState<string | undefined>(undefined);
   const [isExpanded, setIsExpanded] = useState(false);
   const [playMode, setPlayMode] = useState<PlaybackMode>("off");
@@ -485,7 +486,7 @@ export default function HomeScreen() {
       loop.stop();
       coverRotation.stopAnimation();
     };
-  }, [activeTrack?.id, status?.playing, coverRotation]);
+  }, [activeTrack?.id, playbackSequence, status?.playing, coverRotation]);
 
   const visibleTracks = useMemo(() => {
     const source = activeTab === "favorites" ? tracks.filter((track) => favorites.includes(track.id)) : tracks;
@@ -521,6 +522,9 @@ export default function HomeScreen() {
       // native player has accepted the new source because that can leave Android paused.
       audioPlayer.pause();
       audioPlayer.replace({ uri });
+      coverRotation.stopAnimation();
+      coverRotation.setValue(0);
+      setPlaybackSequence((sequence) => sequence + 1);
       setActiveTrack(nextTrack);
       endHandled.current = false;
       setIsExpanded(true);

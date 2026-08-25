@@ -226,3 +226,5 @@
 - [x] Fixar a largura da pesquisa e impedir que textos longos expandam o campo ou desloquem o app
 
 - [x] Pausar quando outro player assumir o áudio ou quando fone/Bluetooth/dispositivo de saída for desconectado
+
+- [x] Manter a capa girando após tocar no botão de faixa anterior
