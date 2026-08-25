@@ -4,7 +4,7 @@ import * as ScreenOrientation from "expo-screen-orientation";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
 import { Asset } from "expo-asset";
-import { setAudioModeAsync, setIsAudioActiveAsync, useAudioPlayer, useAudioPlayerStatus, type AudioSample } from "expo-audio";
+import { requestRecordingPermissionsAsync, setAudioModeAsync, setIsAudioActiveAsync, useAudioPlayer, useAudioPlayerStatus, type AudioSample } from "expo-audio";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useVideoPlayer, VideoView, type VideoPlayer } from "expo-video";
 import {
@@ -532,6 +532,7 @@ export default function HomeScreen() {
   const [isLandscape, setIsLandscape] = useState(false);
   const playerTopInset = isLandscape ? Math.max(insets.top + 20, 36) : Math.max(insets.top + 28, 52);
   const [backgroundPlayback, setBackgroundPlayback] = useState(false);
+  const [audioSamplingPermissionGranted, setAudioSamplingPermissionGranted] = useState(Platform.OS === "web");
   const [localVideos, setLocalVideos] = useState<LocalVideo[]>([]);
   const [playMode, setPlayMode] = useState<PlaybackMode>("off");
   const [shuffleEnabled, setShuffleEnabled] = useState(false);
@@ -552,6 +553,8 @@ export default function HomeScreen() {
   const bassEnvelope = useRef(0);
   const previousBassEnergy = useRef(0);
   const previousBeatEnergy = useRef(0);
+  const lastBeatTimestamp = useRef(-Infinity);
+  const phaseSign = useRef(1);
   const endHandled = useRef(false);
   const coverScanId = useRef(0);
   const statusRef = useRef(status);
@@ -628,58 +631,64 @@ export default function HomeScreen() {
   }, [status]);
 
   useEffect(() => {
-    if (Platform.OS === "web" || !audioPlayer.isAudioSamplingSupported) return;
+    if (Platform.OS === "web" || !audioSamplingPermissionGranted || !audioPlayer.isAudioSamplingSupported) return;
     try {
-      audioPlayer.setAudioSamplingEnabled(true);
       const subscription = audioPlayer.addListener("audioSampleUpdate", (sample: AudioSample) => {
         if (!statusRef.current?.playing || sample.channels.length === 0) return;
         const { bassRms, beatRms } = analyzeAudioSpectrum(sample);
-        const bassStrength = clamp01((bassRms - 0.02) / 0.16);
-        const beatStrength = clamp01((beatRms - 0.018) / 0.14);
-        const bassRise = clamp01((bassRms - previousBassEnergy.current) / 0.045);
-        const beatRise = clamp01((beatRms - previousBeatEnergy.current) / 0.055);
-        const beatAccent = clamp01((bassRise * 0.72) + (beatRise * 0.28));
-        const targetLevel = clamp01((bassStrength * 0.68) + (beatStrength * 0.2) + (beatAccent * 0.12));
-        const smoothing = targetLevel > bassEnvelope.current ? 0.42 : 0.16;
+        const bassStrength = clamp01((bassRms - 0.012) / 0.11);
+        const beatStrength = clamp01((beatRms - 0.01) / 0.095);
+        const bassRise = clamp01((bassRms - previousBassEnergy.current) / 0.025);
+        const beatRise = clamp01((beatRms - previousBeatEnergy.current) / 0.03);
+        const beatAccent = clamp01((bassRise * 0.8) + (beatRise * 0.2));
+        const targetLevel = clamp01((bassStrength * 0.54) + (beatStrength * 0.18) + (beatAccent * 0.28));
+        const smoothing = targetLevel > bassEnvelope.current ? 0.62 : 0.2;
         bassEnvelope.current += (targetLevel - bassEnvelope.current) * smoothing;
         visualizerLevel.setValue(bassEnvelope.current);
+
+        // No Android, expo-audio envia `timestamp` em milissegundos (ref.currentPosition).
+        // Não converter novamente: isso faria o bloqueio anti-repetição durar cerca de 90 segundos.
+        const timestamp = Number.isFinite(sample.timestamp) ? sample.timestamp : Date.now();
+        const isBeatAttack = beatAccent > 0.18 && timestamp - lastBeatTimestamp.current > 90;
+        if (isBeatAttack) {
+          phaseSign.current *= -1;
+          lastBeatTimestamp.current = timestamp;
+        }
+        visualizerPhase.setValue(phaseSign.current * bassEnvelope.current);
         previousBassEnergy.current = bassRms;
         previousBeatEnergy.current = beatRms;
       });
+      audioPlayer.setAudioSamplingEnabled(true);
       return () => {
-        subscription.remove();
         audioPlayer.setAudioSamplingEnabled(false);
+        subscription.remove();
         visualizerLevel.stopAnimation();
+        visualizerPhase.stopAnimation();
         visualizerLevel.setValue(0);
+        visualizerPhase.setValue(0);
         bassEnvelope.current = 0;
         previousBassEnergy.current = 0;
         previousBeatEnergy.current = 0;
+        lastBeatTimestamp.current = -Infinity;
+        phaseSign.current = 1;
       };
     } catch {
       return undefined;
     }
-  }, [audioPlayer, visualizerLevel]);
+  }, [audioPlayer, audioSamplingPermissionGranted, visualizerLevel, visualizerPhase]);
 
   useEffect(() => {
     if (status?.playing) return;
     visualizerLevel.stopAnimation();
+    visualizerPhase.stopAnimation();
     visualizerLevel.setValue(0);
+    visualizerPhase.setValue(0);
     bassEnvelope.current = 0;
     previousBassEnergy.current = 0;
     previousBeatEnergy.current = 0;
+    lastBeatTimestamp.current = -Infinity;
+    phaseSign.current = 1;
   }, [status?.playing, visualizerLevel]);
-
-  useEffect(() => {
-    const phaseAnimation = Animated.loop(
-      Animated.sequence([
-        Animated.timing(visualizerPhase, { toValue: 1, duration: 360, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(visualizerPhase, { toValue: -1, duration: 720, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(visualizerPhase, { toValue: 0, duration: 360, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      ]),
-    );
-    phaseAnimation.start();
-    return () => phaseAnimation.stop();
-  }, [visualizerPhase]);
 
   useEffect(() => {
     AsyncStorage.getItem("one.localVideoCache.v1").then((stored) => {
@@ -786,6 +795,8 @@ export default function HomeScreen() {
         await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: backgroundPlayback, interruptionMode: "doNotMix", interruptionModeAndroid: "doNotMix" });
         await APP_LOGO_ASSET.downloadAsync();
         await setIsAudioActiveAsync(true);
+        const samplingPermission = await requestRecordingPermissionsAsync().catch(() => ({ granted: false }));
+        setAudioSamplingPermissionGranted(samplingPermission.granted);
         const permission = await MediaLibrary.requestPermissionsAsync(false, ["audio", "video"]);
         if (permission.granted) {
           const result = await MediaLibrary.getAssetsAsync({ first: 100, mediaType: ["audio"], sortBy: ["modificationTime"] });

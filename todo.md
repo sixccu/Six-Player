@@ -372,3 +372,8 @@
 - [x] Remover do painel de vídeo o botão visível “Tocar em segundo plano”
 - [x] Aumentar o espaçamento superior seguro do player para evitar câmeras e recortes centrais
 - [ ] Validar retrato e paisagem em telas com notch/câmera frontal
+
+- [x] Substituir a animação não determinística das bolas por análise real do áudio reproduzido
+- [x] Detectar graves/kick e volume com baixa latência e pulso proporcional
+- [x] Aplicar suavização e movimento reativo sem alterar o design visual
+- [ ] Validar a reação em Android com faixa de graves fortes
