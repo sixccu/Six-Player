@@ -162,3 +162,6 @@
 - [x] Iniciar o botão de repetir desligado para o primeiro clique ativar próxima faixa automática
 - [x] Fazer o segundo clique mudar para repetir a faixa atual (1)
 - [x] Permitir desligar os modos no terceiro clique sem afetar aleatório
+
+- [x] Aplicar a cor da capa aos botões de aleatório, próxima automática e repetir
+- [x] Remover a borda circular desses três botões mantendo a área de toque
