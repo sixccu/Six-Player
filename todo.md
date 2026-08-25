@@ -304,3 +304,5 @@
 - [x] Validar metadados e compilação após a compressão
 - [x] Corrigir a exibição do vídeo correspondente à faixa no player oficial do YouTube
 - [x] Adicionar fallback compatível para visualizar o resultado no preview Web
+- [x] Melhorar a correspondência do vídeo com título, artista e capa da música
+- [x] Permitir assistir ao vídeo do YouTube dentro do app no Android e no preview Web

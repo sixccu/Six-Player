@@ -25,14 +25,25 @@ export const appRouter = router({
           });
         }
 
+        const normalize = (value: string) => value
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, " ")
+          .trim();
+        const normalizedTitle = normalize(input.title);
+        const normalizedArtist = normalize(input.artist ?? "");
+        const titleTokens = normalizedTitle.split(/\s+/).filter((token) => token.length > 1);
+        const artistTokens = normalizedArtist.split(/\s+/).filter((token) => token.length > 1);
         const query = [input.title, input.artist].filter(Boolean).join(" ");
         const params = new URLSearchParams({
           part: "snippet",
           q: query,
           type: "video",
-          maxResults: "5",
+          maxResults: "10",
           order: "relevance",
           videoEmbeddable: "true",
+          videoSyndicated: "true",
           regionCode: "BR",
           key: ENV.youtubeDataApiKey,
         });
@@ -52,16 +63,8 @@ export const appRouter = router({
             snippet?: { title?: string; channelTitle?: string; thumbnails?: { medium?: { url?: string } } };
           }>;
         };
-        const normalize = (value: string) => value
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, " ")
-          .trim();
-        const normalizedTitle = normalize(input.title);
-        const normalizedArtist = normalize(input.artist ?? "");
-        const titleTokens = normalizedTitle.split(/\s+/).filter((token) => token.length > 1);
-        const artistTokens = normalizedArtist.split(/\s+/).filter((token) => token.length > 1);
+        const excludedTerms = ["reaction", "karaoke", "cover", "remix", "instrumental", "nightcore", "slowed", "sped up", "speed up", "8d audio"];
+        const preferredTerms = ["official", "lyrics", "lyric video", "official audio", "music video"];
         const candidates = (body.items ?? [])
           .filter((item) => Boolean(item.id?.videoId))
           .map((item) => {
@@ -69,10 +72,21 @@ export const appRouter = router({
             const candidateChannel = normalize(item.snippet?.channelTitle ?? "");
             const titleMatches = titleTokens.filter((token) => candidateTitle.includes(token)).length;
             const artistMatches = artistTokens.filter((token) => candidateTitle.includes(token) || candidateChannel.includes(token)).length;
-            const exactTitleBonus = normalizedTitle && candidateTitle.includes(normalizedTitle) ? 12 : 0;
-            const artistBonus = normalizedArtist && (candidateTitle.includes(normalizedArtist) || candidateChannel.includes(normalizedArtist)) ? 8 : 0;
-            return { item, score: exactTitleBonus + artistBonus + titleMatches * 2 + artistMatches * 3 };
+            const exactTitleBonus = normalizedTitle && candidateTitle.includes(normalizedTitle) ? 50 : 0;
+            const exactArtistBonus = normalizedArtist && (candidateTitle.includes(normalizedArtist) || candidateChannel.includes(normalizedArtist)) ? 42 : 0;
+            const titleCoverage = titleTokens.length ? (titleMatches / titleTokens.length) * 18 : 0;
+            const artistCoverage = artistTokens.length ? (artistMatches / artistTokens.length) * 14 : 0;
+            const preferredBonus = preferredTerms.some((term) => candidateTitle.includes(term)) ? 3 : 0;
+            const excludedPenalty = excludedTerms.reduce((total, term) => total + (candidateTitle.includes(term) ? 18 : 0), 0);
+            const hasEnoughTitle = titleTokens.length === 0 || titleMatches >= Math.max(1, Math.ceil(titleTokens.length * 0.75));
+            const hasArtistMatch = artistTokens.length === 0 || artistMatches > 0;
+            return {
+              item,
+              score: exactTitleBonus + exactArtistBonus + titleCoverage + artistCoverage + preferredBonus - excludedPenalty,
+              isMatch: hasEnoughTitle && hasArtistMatch,
+            };
           })
+          .filter((candidate) => candidate.isMatch)
           .sort((left, right) => right.score - left.score);
         const result = candidates[0]?.item;
         if (!result?.id?.videoId) return null;
@@ -82,7 +96,7 @@ export const appRouter = router({
           title: result.snippet?.title ?? input.title,
           channelTitle: result.snippet?.channelTitle ?? input.artist ?? "",
           thumbnailUrl: result.snippet?.thumbnails?.medium?.url ?? null,
-          embedUrl: `https://www.youtube.com/embed/${result.id.videoId}?playsinline=1&rel=0&modestbranding=1`,
+          embedUrl: `https://www.youtube.com/embed/${result.id.videoId}?playsinline=1&rel=0&modestbranding=1&enablejsapi=1`,
         };
       }),
   }),

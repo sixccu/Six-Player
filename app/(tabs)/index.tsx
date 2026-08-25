@@ -5,7 +5,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
 import { Asset } from "expo-asset";
 import { setAudioModeAsync, setIsAudioActiveAsync, useAudioPlayer, useAudioPlayerStatus, type AudioSample } from "expo-audio";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createElement, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -55,6 +55,32 @@ type YoutubeVideo = {
   thumbnailUrl: string | null;
   embedUrl: string;
 };
+
+function YouTubeEmbed({ video }: { video: YoutubeVideo }) {
+  const embedUrl = video.embedUrl.replace("https://www.youtube.com/embed/", "https://www.youtube-nocookie.com/embed/");
+  if (Platform.OS === "web") {
+    return createElement("iframe", {
+      title: `YouTube: ${video.title}`,
+      src: embedUrl,
+      allow: "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share",
+      allowFullScreen: true,
+      style: { width: "100%", height: "100%", border: "0", display: "block" },
+    });
+  }
+  return (
+    <WebView
+      source={{ uri: embedUrl }}
+      style={styles.youtubePlayer}
+      javaScriptEnabled
+      domStorageEnabled
+      allowsInlineMediaPlayback
+      allowsFullscreenVideo
+      mediaPlaybackRequiresUserAction={false}
+      thirdPartyCookiesEnabled
+      setSupportMultipleWindows={false}
+    />
+  );
+}
 
 function youtubeCacheKey(track: Track) {
   return `${track.title.trim().toLowerCase()}::${track.artist.trim().toLowerCase()}`;
@@ -1061,7 +1087,7 @@ export default function HomeScreen() {
                 <RepeatModeIcon once={playMode === "repeat"} color={repeatIconColor} />
               </Pressable>
             </View>
-            {showTrackInfo && <View style={styles.trackInfoPanel}><Text style={styles.infoEyebrow}>INFORMAÇÕES</Text><Text numberOfLines={1} style={styles.infoTitle}>{activeTrack.title}</Text><ArtistLabel artist={activeTrack.artist} style={styles.infoArtist} /><View style={styles.infoMetaRow}><Text style={styles.infoMetaLabel}>Duração</Text><Text style={styles.infoMetaValue}>{formatTime(progressDuration)}</Text></View>{youtubeSearch.isFetching && !Object.prototype.hasOwnProperty.call(youtubeCache, youtubeKey) && <ActivityIndicator color="#777" size="small" style={styles.youtubeLoader} />}          {youtubeCache[youtubeKey] ? Platform.OS === "web" ? <Pressable onPress={() => Linking.openURL(youtubeCache[youtubeKey]!.embedUrl)} style={styles.youtubeCard} accessibilityLabel={`Abrir vídeo do YouTube: ${youtubeCache[youtubeKey]!.title}`}><Image source={{ uri: youtubeCache[youtubeKey]!.thumbnailUrl ?? activeTrack.coverUri }} style={styles.youtubePlayer} resizeMode="cover" /><View style={styles.youtubeWebOverlay}><MaterialIcons name="play-circle-filled" size={48} color="#fff" /><Text numberOfLines={1} style={styles.youtubeWebTitle}>{youtubeCache[youtubeKey]!.title}</Text></View></Pressable> : <View style={styles.youtubeCard}><WebView source={{ uri: youtubeCache[youtubeKey]!.embedUrl }} style={styles.youtubePlayer} javaScriptEnabled domStorageEnabled allowsFullscreenVideo mediaPlaybackRequiresUserAction={false} /></View> : youtubeSearch.data === null || youtubeSearch.error ? <Text style={styles.youtubeUnavailable}>Vídeo do YouTube não encontrado para esta música.</Text> : null}</View>}
+            {showTrackInfo && <View style={styles.trackInfoPanel}><Text style={styles.infoEyebrow}>INFORMAÇÕES</Text><Text numberOfLines={1} style={styles.infoTitle}>{activeTrack.title}</Text><ArtistLabel artist={activeTrack.artist} style={styles.infoArtist} /><View style={styles.infoMetaRow}><Text style={styles.infoMetaLabel}>Duração</Text><Text style={styles.infoMetaValue}>{formatTime(progressDuration)}</Text></View>{youtubeSearch.isFetching && !Object.prototype.hasOwnProperty.call(youtubeCache, youtubeKey) && <ActivityIndicator color="#777" size="small" style={styles.youtubeLoader} />}          {youtubeCache[youtubeKey] ? <View style={styles.youtubeCard}><YouTubeEmbed video={youtubeCache[youtubeKey]!} /></View> : youtubeSearch.data === null || youtubeSearch.error ? <Text style={styles.youtubeUnavailable}>Vídeo do YouTube não encontrado para esta música.</Text> : null}</View>}
           </>}
         </View>
       </Modal>
