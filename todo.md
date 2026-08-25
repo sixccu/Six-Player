@@ -216,3 +216,5 @@
 - [x] Remover pesquisa do cabeçalho e adicionar chat pequeno, clicável e sem texto no lado direito
 
 - [x] Fazer o ícone de chat abrir um campo compacto de pesquisa digitável e filtrar músicas por título ou artista
+
+- [x] Corrigir o fundo e o layout da pesquisa quando o teclado do celular estiver aberto
