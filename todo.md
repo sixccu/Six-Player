@@ -212,3 +212,5 @@
 - [x] Ajustar a opacidade das bolas de brilho de 16% para 20%
 
 - [x] Fazer a capa circular girar continuamente enquanto a música estiver tocando e parar ao pausar
+
+- [x] Remover pesquisa do cabeçalho e adicionar chat pequeno, clicável e sem texto no lado direito
