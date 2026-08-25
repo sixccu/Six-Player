@@ -230,3 +230,5 @@
 - [x] Manter a capa girando após tocar no botão de faixa anterior
 
 - [x] Diagnosticar e corrigir novamente a capa que continua parando ao usar faixa anterior
+
+- [x] Permitir modo paisagem quando a rotação automática do celular estiver ativada
