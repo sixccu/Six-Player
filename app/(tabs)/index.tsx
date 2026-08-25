@@ -1145,9 +1145,13 @@ export default function HomeScreen() {
 
   async function playTrack(track: Track) {
     try {
-      // The scanner already resolves Android assets to a playable local URI.
-      // Avoid querying MediaLibrary again on every tap, which made new tracks feel slow.
-      const uri = track.uri;
+      // Assets can expose a content URI before MediaLibrary resolves the local file.
+      // Resolve it on demand so a freshly scanned track is playable on the first tap.
+      let uri = track.uri;
+      if (Platform.OS !== "web" && track.assetId) {
+        const info = await MediaLibrary.getAssetInfoAsync(track.assetId).catch(() => undefined);
+        uri = info?.localUri ?? uri;
+      }
       if (!uri) return;
       const nextTrack = { ...track, uri };
       const coverPromise = track.coverUri ? Promise.resolve(track.coverUri) : readEmbeddedCover(uri);
@@ -1158,6 +1162,12 @@ export default function HomeScreen() {
       videoManualPlayback.current = false;
       audioPlayer.pause();
       audioPlayer.replace({ uri });
+      // `replace` is synchronous, but Android may need a short prepare window
+      // before ExoPlayer can start the new source. Playing too early can leave it
+      // paused without throwing an error.
+      for (let attempt = 0; attempt < 30 && !audioPlayer.isLoaded; attempt += 1) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 50));
+      }
       coverRotation.stopAnimation();
       coverRotation.setValue(0);
       setActiveTrack(nextTrack);

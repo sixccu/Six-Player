@@ -426,3 +426,4 @@
 - [x] Executar Etapa 9: avaliar compatibilidade do Expo e dependências sem migrar automaticamente.
 - [x] Executar verificação final das etapas aplicadas, incluindo TypeScript, ESLint, testes, Expo config e diff check; build Android físico permanece para o fluxo Publish.
 - [x] Registrar a Etapa 4 de vídeo como ignorada por solicitação do usuário; não alterar sincronização nem reprodução de vídeo.
+- [x] Corrigir bloqueio que impede iniciar a reprodução de músicas após as otimizações recentes.
