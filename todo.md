@@ -414,3 +414,5 @@
 - [ ] Aplicar somente uma melhoria compatível ao visualizador, se houver evidência técnica
 - [ ] Validar o one após a investigação do APK
 - [x] Reforçar a reação das bolas com energia PCM auxiliar, FFT de graves e ataques adaptativos, sem alterar o design visual.
+- [ ] Corrigir bolas estáticas no Android após teste físico: confirmar entrega de audioSampleUpdate e resposta visual aos graves.
+- [x] Recriar o Visualizer somente quando há faixa carregada e reprodução ativa, evitando sessão de áudio inválida.

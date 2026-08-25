@@ -660,8 +660,8 @@ export default function HomeScreen() {
   }, [status]);
 
   useEffect(() => {
-    if (Platform.OS === "web" || !audioSamplingPermissionGranted) {
-      if (__DEV__ && Platform.OS !== "web") console.debug("[one visualizer] sampling não iniciado", { permission: audioSamplingPermissionGranted, supported: audioPlayer.isAudioSamplingSupported });
+    if (Platform.OS === "web" || !audioSamplingPermissionGranted || !activeTrack || !status?.isLoaded || !status?.playing) {
+      if (__DEV__ && Platform.OS !== "web") console.debug("[one visualizer] sampling aguardando player", { permission: audioSamplingPermissionGranted, supported: audioPlayer.isAudioSamplingSupported, hasTrack: Boolean(activeTrack), loaded: status?.isLoaded, playing: status?.playing });
       return;
     }
     try {
@@ -732,6 +732,8 @@ export default function HomeScreen() {
         previousBeatEnergy.current = beatRms;
         previousFrameEnergy.current = energyRms;
       });
+      // Recria o Visualizer depois do play para vinculá-lo ao audioSessionId atual.
+      audioPlayer.setAudioSamplingEnabled(false);
       audioPlayer.setAudioSamplingEnabled(true);
       return () => {
         audioPlayer.setAudioSamplingEnabled(false);
@@ -758,7 +760,7 @@ export default function HomeScreen() {
     } catch {
       return undefined;
     }
-  }, [activeTrack?.id, audioPlayer, audioSamplingPermissionGranted, status?.isLoaded, visualizerLevel, visualizerPhase]);
+  }, [activeTrack?.id, audioPlayer, audioSamplingPermissionGranted, status?.isLoaded, status?.playing, visualizerLevel, visualizerPhase]);
 
   useEffect(() => {
     if (Platform.OS !== "web" || !status?.playing || !status?.isLoaded || !activeTrack) return;
@@ -1121,6 +1123,9 @@ export default function HomeScreen() {
       endHandled.current = false;
       setIsExpanded(true);
       audioPlayer.play();
+      // Reforça a ativação depois do play: no Android o Visualizer só emite
+      // enquanto o ExoPlayer está realmente tocando e com RECORD_AUDIO concedido.
+      if (Platform.OS !== "web" && audioSamplingPermissionGranted) audioPlayer.setAudioSamplingEnabled(true);
 
       const coverUri = await coverPromise;
       if (coverUri) {
