@@ -334,3 +334,7 @@
 - [x] Pausar a faixa do app ao iniciar o vídeo e manter pausada ao fechar as informações
 
 - [x] Manter a capa girando enquanto status.playing estiver ativo e parar somente quando a música estiver pausada
+
+- [x] Manter hahapoison como artista da faixa e exibir IDLEGLANCE somente como artista/canal do vídeo na posição marcada
+
+- [x] Substituir visualmente hahapoison por IDLEGLANCE abaixo do título no player principal, usando o canal/artista do vídeo YouTube

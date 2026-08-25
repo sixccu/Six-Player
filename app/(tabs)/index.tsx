@@ -523,6 +523,7 @@ export default function HomeScreen() {
   const status = useAudioPlayerStatus(audioPlayer);
   const youtubeKey = activeTrack ? youtubeCacheKey(activeTrack) : "";
   const youtubeQuery = activeTrack ? `${activeTrack.artist} - ${activeTrack.title}` : "";
+  const youtubeArtist = activeTrack ? youtubeCache[youtubeKey]?.channelTitle : undefined;
   const youtubeVideo = trpc.youtube.searchTrack.useQuery(
     { query: youtubeQuery },
     {
@@ -1051,7 +1052,7 @@ export default function HomeScreen() {
         <View style={styles.playerScreen}><AmbientLights cover={activeTrack?.coverUri ? { uri: activeTrack.coverUri } : undefined} color={ambientColor} visualizerLevel={visualizerLevel} visualizerPhase={visualizerPhase} /><View style={styles.playerTopBar}><Pressable onPress={() => setIsExpanded(false)} style={styles.closeButton} hitSlop={15} accessibilityLabel="Fechar player"><MaterialIcons name="keyboard-arrow-down" size={30} color="#fff" /></Pressable><Pressable onPress={() => setShowTrackInfo((visible) => !visible)} style={[styles.infoButton, showTrackInfo && styles.infoButtonActive]} hitSlop={8} accessibilityLabel={showTrackInfo ? "Ocultar informações da música" : "Mostrar informações da música"}><MaterialIcons name="info-outline" size={23} color="#fff" /></Pressable></View>
           {activeTrack && <>
             <Animated.View style={[styles.cover, { transform: [{ rotate: spin }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
-            <View style={styles.playerMetaRow}><View style={styles.playerMeta}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text><ArtistLabel artist={activeTrack.artist} style={styles.playerArtist} /></View><Pressable onPress={() => Linking.openURL(INSTAGRAM_URL)} hitSlop={12} accessibilityLabel="Instagram @onexxe" style={styles.instagramButton}><MaterialCommunityIcons name="instagram" size={31} color="#fff" /></Pressable></View>
+            <View style={styles.playerMetaRow}><View style={styles.playerMeta}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text><ArtistLabel artist={youtubeArtist || activeTrack.artist} style={styles.playerArtist} /></View><Pressable onPress={() => Linking.openURL(INSTAGRAM_URL)} hitSlop={12} accessibilityLabel="Instagram @onexxe" style={styles.instagramButton}><MaterialCommunityIcons name="instagram" size={31} color="#fff" /></Pressable></View>
             <View style={styles.progressArea} {...seekResponder.panHandlers}><View onLayout={(event) => { progressWidth.current = Math.max(1, event.nativeEvent.layout.width); }} style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progressPercent}%` }]} /><View pointerEvents="none" style={[styles.progressThumb, { left: `${progressPercent}%` }]} /></View><View style={styles.timeRow}><Text style={styles.timeText}>{formatTime(displayedCurrentTime)}</Text><Text style={styles.timeText}>{formatTime(progressDuration)}</Text></View></View>
             <View style={styles.controls}>
               <Pressable
@@ -1084,7 +1085,6 @@ export default function HomeScreen() {
                 <ActivityIndicator color="#777" size="small" style={styles.youtubeLoader} />
               ) : youtubeCache[youtubeKey] ? (
                 <>
-                  <Text numberOfLines={1} style={styles.infoArtist}>{youtubeCache[youtubeKey]!.channelTitle}</Text>
                   <View style={styles.youtubeFrame}>
                     {Platform.OS === "web"
                       ? createElement("iframe", { src: youtubeCache[youtubeKey]!.embedUrl, title: youtubeCache[youtubeKey]!.title, style: { width: "100%", height: "100%", border: 0 }, allow: "autoplay; encrypted-media; picture-in-picture", allowFullScreen: true })
