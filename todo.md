@@ -437,3 +437,4 @@
 - [x] Consolidar notificações de mídia em uma única notificação do one, evitando notificações duplicadas ou de progresso aparecendo separadamente.
 - [x] Adicionar seek/progresso arrastável na notificação de mídia, sincronizado com a posição real da faixa.
 - [ ] Validar ações de reprodução, pausa, faixa anterior/próxima e seek no Android físico; preview web não reproduz fielmente a notificação nativa.
+- [x] Ajustar a margem lateral esquerda da lista de músicas no modo paisagem para evitar que ela fique encostada na borda e manter espaçamento seguro igual ao player.
