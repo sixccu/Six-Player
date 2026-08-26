@@ -441,3 +441,6 @@
 - [x] Subir o botão de fechar/voltar do player expandido no modo paisagem, mantendo distância segura do topo/notch.
 - [x] Revisar a notificação/indicador de reprodução do sistema para evitar exibição indesejada, sem remover os controles de mídia necessários quando a reprodução estiver ativa.
 - [ ] Validar o posicionamento e o comportamento das notificações em APK Android físico.
+- [x] Restaurar a lista de músicas abaixo dos controles do player no modo retrato, mantendo o rail lateral no modo paisagem.
+- [x] Desativar a reação de Bass/batidas das bolas e mantê-las estáveis no comportamento normal anterior.
+- [ ] Validar retrato, paisagem, reprodução e lista após a alteração.
