@@ -634,6 +634,11 @@ export default function HomeScreen() {
   const [batteryLevel, setBatteryLevel] = useState<number | null>(null);
   const audioPlayer = useAudioPlayer();
   const status = useAudioPlayerStatus(audioPlayer);
+
+  useEffect(() => {
+    StatusBar.setHidden(isExpanded, "none");
+    return () => StatusBar.setHidden(false, "none");
+  }, [isExpanded]);
   const spectrumWorkspace = useMemo(createSpectrumWorkspace, []);
   const activeTrackId = activeTrack?.id;
   const hasActiveTrack = Boolean(activeTrackId);
@@ -770,6 +775,7 @@ export default function HomeScreen() {
   const togglePlayRef = useRef<() => void>(() => undefined);
   const skipRef = useRef<(direction: 1 | -1) => void>(() => undefined);
   const toggleFavoriteRef = useRef<() => void>(() => undefined);
+  const toggleShuffleRef = useRef<() => void>(() => undefined);
   const seekFromMediaControlRef = useRef<(position: number) => void>(() => undefined);
 
   useEffect(() => {
@@ -1187,8 +1193,11 @@ export default function HomeScreen() {
         const mediaControl = await import("expo-media-control");
         if (cancelled) return;
         mediaControlRef.current = mediaControl;
+        const commandWithShuffle = mediaControl.Command as typeof mediaControl.Command & { SHUFFLE: "shuffle" };
+        commandWithShuffle.SHUFFLE = "shuffle";
+        const shuffleCommand = commandWithShuffle.SHUFFLE as unknown as (typeof mediaControl.Command)[keyof typeof mediaControl.Command];
         await mediaControl.MediaControl.enableMediaControls({
-          capabilities: [mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.NEXT_TRACK, mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.SEEK, mediaControl.Command.SET_RATING],
+          capabilities: [mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.NEXT_TRACK, shuffleCommand, mediaControl.Command.SET_RATING, mediaControl.Command.SEEK],
           compactCapabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.NEXT_TRACK],
           notification: { color: "#28143f", showWhenClosed: true },
         });
@@ -1202,6 +1211,7 @@ export default function HomeScreen() {
             if (Number.isFinite(position) && position >= 0) seekFromMediaControlRef.current(position);
           }
           if (event.command === mediaControl.Command.SET_RATING) toggleFavoriteRef.current();
+          if (event.command === shuffleCommand) toggleShuffleRef.current();
         });
       } catch {
         // O módulo só fica disponível após um build nativo; o Expo Go continua usando expo-audio.
@@ -1446,6 +1456,7 @@ export default function HomeScreen() {
   toggleFavoriteRef.current = () => {
     if (activeTrack) toggleFavorite(activeTrack.id);
   };
+  toggleShuffleRef.current = toggleShuffle;
 
   const spin = coverRotation.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
   const activeCover = activeTrack?.coverUri ? { uri: activeTrack.coverUri } : USER_LOGO;

@@ -1,0 +1,5 @@
+packages:
+  - "."
+
+patchedDependencies:
+  expo-media-control@1.0.12: patches/expo-media-control@1.0.12.patch

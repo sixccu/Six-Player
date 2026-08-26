@@ -1,71 +1,159 @@
---- a/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt
-+++ b/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt
-@@ -114,13 +114,40 @@
-     }
-   }
- 
-+  override fun onTaskRemoved(rootIntent: Intent?) {
-+    try {
-+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-+        stopForeground(STOP_FOREGROUND_REMOVE)
-+      } else {
-+        @Suppress("DEPRECATION")
-+        stopForeground(true)
-+      }
-+      notificationManager.cancel(NOTIFICATION_ID)
-+      if (::mediaSession.isInitialized) mediaSession.isActive = false
-+      stopSelf()
-+    } catch (e: Exception) {
-+      println("Failed to clean media service after task removal: ${e.message}")
-+    }
-+    super.onTaskRemoved(rootIntent)
-+  }
-+
-   override fun onDestroy() {
-+    try {
-+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-+        stopForeground(STOP_FOREGROUND_REMOVE)
-+      } else {
-+        @Suppress("DEPRECATION")
-+        stopForeground(true)
-+      }
-+      (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
-+        ?.cancel(NOTIFICATION_ID)
-+    } catch (e: Exception) {
-+      println("Failed to remove media notification: ${e.message}")
-+    }
-     super.onDestroy()
-     serviceScope.cancel()
-     unregisterReceiver(mediaActionReceiver)
-     mediaSession.release()
--    
--    // Reset foreground state flag
-     isForegroundService = false
-     println("🤖 MediaPlaybackService destroyed")
-   }
-@@ -171,7 +198,7 @@
-       e.printStackTrace()
-     }
-     
--    return START_STICKY
-+    return START_NOT_STICKY
-   }
- 
-   // =============================================
-@@ -274,8 +301,14 @@
-         updatePlaybackState()
-         sendEventToModule("stop", null)
-         
--        // Stop foreground service and reset flag
--        stopForeground(false)
-+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-+          stopForeground(STOP_FOREGROUND_REMOVE)
-+        } else {
-+          @Suppress("DEPRECATION")
-+          stopForeground(true)
-+        }
-+        (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
-+          ?.cancel(NOTIFICATION_ID)
-         isForegroundService = false
-         println("🤖 Service stopped from foreground")
-         
+[1mdiff --git a/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt b/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt[m
+[1mindex d234e793662bd0830bd90c8a8bd44f212b1e3ea1..73257d074210fdb219e4c6c369729d62e4244f33 100644[m
+[1m--- a/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt[m
+[1m+++ b/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt[m
+[36m@@ -55,6 +55,8 @@[m [mclass MediaPlaybackService : MediaBrowserServiceCompat() {[m
+     const val ACTION_PREVIOUS = "expo.modules.mediacontrol.PREVIOUS"[m
+     const val ACTION_SKIP_FORWARD = "expo.modules.mediacontrol.SKIP_FORWARD"[m
+     const val ACTION_SKIP_BACKWARD = "expo.modules.mediacontrol.SKIP_BACKWARD"[m
+[32m+[m[32m    const val ACTION_SET_RATING = "expo.modules.mediacontrol.SET_RATING"[m
+[32m+[m[32m    const val ACTION_SHUFFLE = "expo.modules.mediacontrol.SHUFFLE"[m
+   }[m
+ [m
+   // Service binder for local binding[m
+[36m@@ -97,6 +99,8 @@[m [mclass MediaPlaybackService : MediaBrowserServiceCompat() {[m
+         ACTION_PREVIOUS -> mediaSessionCallback.onSkipToPrevious()[m
+         ACTION_SKIP_FORWARD -> mediaSessionCallback.onFastForward()[m
+         ACTION_SKIP_BACKWARD -> mediaSessionCallback.onRewind()[m
+[32m+[m[32m        ACTION_SET_RATING -> mediaSessionCallback.onSetRating(RatingCompat.newHeartRating(true))[m
+[32m+[m[32m        ACTION_SHUFFLE -> sendEventToModule("shuffle", null)[m
+       }[m
+     }[m
+   }[m
+[36m@@ -114,13 +118,40 @@[m [mclass MediaPlaybackService : MediaBrowserServiceCompat() {[m
+     }[m
+   }[m
+ [m
+[32m+[m[32m  override fun onTaskRemoved(rootIntent: Intent?) {[m
+[32m+[m[32m    try {[m
+[32m+[m[32m      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {[m
+[32m+[m[32m        stopForeground(STOP_FOREGROUND_REMOVE)[m
+[32m+[m[32m      } else {[m
+[32m+[m[32m        @Suppress("DEPRECATION")[m
+[32m+[m[32m        stopForeground(true)[m
+[32m+[m[32m      }[m
+[32m+[m[32m      notificationManager.cancel(NOTIFICATION_ID)[m
+[32m+[m[32m      if (::mediaSession.isInitialized) mediaSession.isActive = false[m
+[32m+[m[32m      stopSelf()[m
+[32m+[m[32m    } catch (e: Exception) {[m
+[32m+[m[32m      println("Failed to clean media service after task removal: ${e.message}")[m
+[32m+[m[32m    }[m
+[32m+[m[32m    super.onTaskRemoved(rootIntent)[m
+[32m+[m[32m  }[m
+[32m+[m
+   override fun onDestroy() {[m
+[32m+[m[32m    try {[m
+[32m+[m[32m      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {[m
+[32m+[m[32m        stopForeground(STOP_FOREGROUND_REMOVE)[m
+[32m+[m[32m      } else {[m
+[32m+[m[32m        @Suppress("DEPRECATION")[m
+[32m+[m[32m        stopForeground(true)[m
+[32m+[m[32m      }[m
+[32m+[m[32m      (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)[m
+[32m+[m[32m        ?.cancel(NOTIFICATION_ID)[m
+[32m+[m[32m    } catch (e: Exception) {[m
+[32m+[m[32m      println("Failed to remove media notification: ${e.message}")[m
+[32m+[m[32m    }[m
+     super.onDestroy()[m
+     serviceScope.cancel()[m
+     unregisterReceiver(mediaActionReceiver)[m
+     mediaSession.release()[m
+[31m-    [m
+[31m-    // Reset foreground state flag[m
+     isForegroundService = false[m
+     println("🤖 MediaPlaybackService destroyed")[m
+   }[m
+[36m@@ -171,7 +202,7 @@[m [mclass MediaPlaybackService : MediaBrowserServiceCompat() {[m
+       e.printStackTrace()[m
+     }[m
+     [m
+[31m-    return START_STICKY[m
+[32m+[m[32m    return START_NOT_STICKY[m
+   }[m
+ [m
+   // =============================================[m
+[36m@@ -274,8 +305,14 @@[m [mclass MediaPlaybackService : MediaBrowserServiceCompat() {[m
+         updatePlaybackState()[m
+         sendEventToModule("stop", null)[m
+         [m
+[31m-        // Stop foreground service and reset flag[m
+[31m-        stopForeground(false)[m
+[32m+[m[32m        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {[m
+[32m+[m[32m          stopForeground(STOP_FOREGROUND_REMOVE)[m
+[32m+[m[32m        } else {[m
+[32m+[m[32m          @Suppress("DEPRECATION")[m
+[32m+[m[32m          stopForeground(true)[m
+[32m+[m[32m        }[m
+[32m+[m[32m        (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)[m
+[32m+[m[32m          ?.cancel(NOTIFICATION_ID)[m
+         isForegroundService = false[m
+         println("🤖 Service stopped from foreground")[m
+         [m
+[36m@@ -602,7 +639,7 @@[m [mclass MediaPlaybackService : MediaBrowserServiceCompat() {[m
+         val normalized = if (cap == "play" || cap == "pause") "playPause" else cap[m
+         if (normalized !in seen && normalized in setOf([m
+             "playPause", "previousTrack", "nextTrack",[m
+[31m-            "skipForward", "skipBackward", "stop"[m
+[32m+[m[32m            "shuffle", "setRating", "skipForward", "skipBackward", "stop"[m
+           )) {[m
+           seen.add(normalized)[m
+           result.add(normalized)[m
+[36m@@ -647,6 +684,22 @@[m [mclass MediaPlaybackService : MediaBrowserServiceCompat() {[m
+           )[m
+           addedCommands.add("nextTrack")[m
+         }[m
+[32m+[m[32m        "shuffle" -> {[m
+[32m+[m[32m          builder.addAction([m
+[32m+[m[32m            android.R.drawable.ic_menu_rotate,[m
+[32m+[m[32m            "Shuffle",[m
+[32m+[m[32m            createPendingIntent(ACTION_SHUFFLE)[m
+[32m+[m[32m          )[m
+[32m+[m[32m          addedCommands.add("shuffle")[m
+[32m+[m[32m        }[m
+[32m+[m[32m        "setRating" -> {[m
+[32m+[m[32m          builder.addAction([m
+[32m+[m[32m            android.R.drawable.btn_star_big_on,[m
+[32m+[m[32m            "Like",[m
+[32m+[m[32m            createPendingIntent(ACTION_SET_RATING)[m
+[32m+[m[32m          )[m
+[32m+[m[32m          addedCommands.add("setRating")[m
+[32m+[m[32m        }[m
+         "skipForward" -> {[m
+           builder.addAction([m
+             android.R.drawable.ic_media_ff,[m
+[1mdiff --git a/build/ExpoMediaControlModule.d.ts b/build/ExpoMediaControlModule.d.ts[m
+[1mindex 12505aab2a403c4bac6b376a1355be6814f75b0d..3d37ddaf53756caf03633ddd243c8ccacd731f42 100644[m
+[1m--- a/build/ExpoMediaControlModule.d.ts[m
+[1m+++ b/build/ExpoMediaControlModule.d.ts[m
+[36m@@ -49,6 +49,7 @@[m [mexport declare enum Command {[m
+     SKIP_BACKWARD = "skipBackward",[m
+     SEEK = "seek",[m
+     SET_RATING = "setRating",[m
+[32m+[m[32m    SHUFFLE = "shuffle",[m
+     VOLUME_UP = "volumeUp",[m
+     VOLUME_DOWN = "volumeDown"[m
+ }[m
+[1mdiff --git a/build/ExpoMediaControlModule.js b/build/ExpoMediaControlModule.js[m
+[1mindex a100d5c41c2cda7d353c2b1eeaab5d835865c602..bed820fd6a1ae3485ea4fa8e6d16ebc5551407f8 100644[m
+[1m--- a/build/ExpoMediaControlModule.js[m
+[1m+++ b/build/ExpoMediaControlModule.js[m
+[36m@@ -225,6 +225,7 @@[m [mexport var Command;[m
+     Command["SKIP_BACKWARD"] = "skipBackward";[m
+     Command["SEEK"] = "seek";[m
+     Command["SET_RATING"] = "setRating";[m
+[32m+[m[32m    Command["SHUFFLE"] = "shuffle";[m
+     Command["VOLUME_UP"] = "volumeUp";[m
+     Command["VOLUME_DOWN"] = "volumeDown";[m
+ })(Command || (Command = {}));[m
+[1mdiff --git a/src/ExpoMediaControlModule.ts b/src/ExpoMediaControlModule.ts[m
+[1mindex b67904422a040079619bbfb4a03f5548bcaca00f..4e9584a67d18a276118324bb027c1904813a2be1 100644[m
+[1m--- a/src/ExpoMediaControlModule.ts[m
+[1m+++ b/src/ExpoMediaControlModule.ts[m
+[36m@@ -296,6 +296,7 @@[m [mexport enum Command {[m
+   SKIP_BACKWARD = "skipBackward",[m
+   SEEK = "seek",[m
+   SET_RATING = "setRating",[m
+[32m+[m[32m  SHUFFLE = "shuffle",[m
+   VOLUME_UP = "volumeUp",[m
+   VOLUME_DOWN = "volumeDown",[m
+ }[m

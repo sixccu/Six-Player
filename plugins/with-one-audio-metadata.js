@@ -126,9 +126,56 @@ class OneAudioMetadataPackage : ReactPackage {
 }
 `;
 
+function patchMediaControlService(projectRoot) {
+  const servicePath = path.join(
+    projectRoot,
+    "node_modules/expo-media-control/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt",
+  );
+  if (!fs.existsSync(servicePath)) return;
+
+  let source = fs.readFileSync(servicePath, "utf8");
+  let changed = false;
+  const apply = (pattern, replacement, marker) => {
+    if (source.includes(marker)) return;
+    const next = source.replace(pattern, replacement);
+    if (next !== source) {
+      source = next;
+      changed = true;
+    }
+  };
+
+  apply(
+    /(\s+const val ACTION_PREVIOUS = "[^"]+"\n)/,
+    '$1    const val ACTION_SET_RATING = "expo.modules.mediacontrol.SET_RATING"\n    const val ACTION_SHUFFLE = "expo.modules.mediacontrol.SHUFFLE"\n',
+    "ACTION_SHUFFLE",
+  );
+  apply(
+    /(\s+ACTION_PREVIOUS -> mediaSessionCallback\.onSkipToPrevious\(\)\n)/,
+    '$1        ACTION_SET_RATING -> mediaSessionCallback.onSetRating(RatingCompat.newHeartRating(true))\n        ACTION_SHUFFLE -> sendEventToModule("shuffle", null)\n',
+    "ACTION_SET_RATING ->",
+  );
+  apply(
+    /("skipForward", "skipBackward", "stop")/,
+    '"shuffle", "setRating", "skipForward", "skipBackward", "stop"',
+    '"shuffle", "setRating", "skipForward", "skipBackward", "stop"',
+  );
+  apply(
+    /(\s+"nextTrack" -> \{[\s\S]*?addedCommands\.add\("nextTrack"\)\n\s+\})/,
+    '$1\n        "shuffle" -> {\n          builder.addAction(\n            android.R.drawable.ic_menu_rotate,\n            "Shuffle",\n            createPendingIntent(ACTION_SHUFFLE)\n          )\n          addedCommands.add("shuffle")\n        }\n        "setRating" -> {\n          builder.addAction(\n            android.R.drawable.btn_star_big_on,\n            "Like",\n            createPendingIntent(ACTION_SET_RATING)\n          )\n          addedCommands.add("setRating")\n        }',
+    '"Shuffle"',
+  );
+  apply(
+    /(\s+addAction\(ACTION_SKIP_BACKWARD\)\n)/,
+    '$1      addAction(ACTION_SET_RATING)\n      addAction(ACTION_SHUFFLE)\n',
+    'addAction(ACTION_SHUFFLE)',
+  );
+  if (changed) fs.writeFileSync(servicePath, source);
+}
+
 function withOneAudioMetadata(config) {
   return withDangerousMod(config, ["android", async (config) => {
     const projectRoot = config.modRequest.projectRoot;
+    patchMediaControlService(projectRoot);
     const packageDir = path.join(config.modRequest.platformProjectRoot, "app/src/main/java/com/app/onemusicplayer");
     fs.mkdirSync(packageDir, { recursive: true });
     fs.writeFileSync(path.join(packageDir, "OneAudioMetadataModule.kt"), moduleSource);
@@ -150,3 +197,4 @@ function withOneAudioMetadata(config) {
 }
 
 module.exports = withOneAudioMetadata;
+module.exports.patchMediaControlService = patchMediaControlService;

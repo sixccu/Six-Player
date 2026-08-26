@@ -1,0 +1,44 @@
+import { cpSync, mkdtempSync, readFileSync, rmSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import plugin from "../plugins/with-one-audio-metadata.js";
+
+type PluginWithHelper = typeof plugin & {
+  patchMediaControlService: (projectRoot: string) => void;
+};
+
+const mediaControlPlugin = plugin as PluginWithHelper;
+const sourceService = join(
+  process.cwd(),
+  "node_modules/expo-media-control/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt",
+);
+const tempRoots: string[] = [];
+
+afterEach(() => {
+  while (tempRoots.length > 0) rmSync(tempRoots.pop()!, { recursive: true, force: true });
+});
+
+describe("with-one-audio-metadata media control patch", () => {
+  it("adds shuffle and like notification actions idempotently", () => {
+    const root = mkdtempSync(join(tmpdir(), "one-media-control-"));
+    tempRoots.push(root);
+    const target = join(
+      root,
+      "node_modules/expo-media-control/android/src/main/java/expo/modules/mediacontrol",
+    );
+    mkdirSync(target, { recursive: true });
+    cpSync(sourceService, join(target, "MediaPlaybackService.kt"));
+
+    mediaControlPlugin.patchMediaControlService(root);
+    mediaControlPlugin.patchMediaControlService(root);
+
+    const patched = readFileSync(join(target, "MediaPlaybackService.kt"), "utf8");
+    expect(patched).toContain('const val ACTION_SHUFFLE = "expo.modules.mediacontrol.SHUFFLE"');
+    expect(patched).toContain("ACTION_SHUFFLE -> sendEventToModule(\"shuffle\", null)");
+    expect(patched).toContain('addAction(ACTION_SHUFFLE)');
+    expect(patched).toContain('"Shuffle"');
+    expect(patched).toContain('"Like"');
+    expect(patched.match(/ACTION_SHUFFLE/g)?.length).toBe(4);
+  });
+});

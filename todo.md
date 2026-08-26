@@ -444,3 +444,6 @@
 - [x] Restaurar a lista de músicas abaixo dos controles do player no modo retrato, mantendo o rail lateral no modo paisagem.
 - [x] Desativar a reação de Bass/batidas das bolas e mantê-las estáveis no comportamento normal anterior.
 - [ ] Validar retrato, paisagem, reprodução e lista após a alteração.
+- [x] Adicionar ações de modo aleatório e curtida na notificação de mídia, posicionadas após o controle de próxima faixa.
+- [x] Manter o player expandido em tela cheia e ocultar a barra superior do sistema enquanto estiver aberto.
+- [ ] Validar as ações da notificação e o modo de tela cheia em APK Android físico.
