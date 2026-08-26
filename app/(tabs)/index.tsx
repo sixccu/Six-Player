@@ -458,11 +458,48 @@ function RepeatModeIcon({ once, color }: { once: boolean; color: string }) {
 
 function DynamicWallpaper({ color }: { color?: string }) {
   const wallpaperColor = color ?? "#8a8a98";
+  const lightDrift = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const animation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(lightDrift, {
+          toValue: 1,
+          duration: 16000,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(lightDrift, {
+          toValue: 0,
+          duration: 18000,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+
+    animation.start();
+    return () => animation.stop();
+  }, [lightDrift]);
+
+  const lightTransform = {
+    transform: [
+      {
+        translateX: lightDrift.interpolate({ inputRange: [0, 1], outputRange: [-12, 16] }),
+      },
+      {
+        translateY: lightDrift.interpolate({ inputRange: [0, 1], outputRange: [8, -10] }),
+      },
+      {
+        scale: lightDrift.interpolate({ inputRange: [0, 1], outputRange: [1.02, 1.06] }),
+      },
+    ],
+  };
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <View style={styles.wallpaperBase} />
-      <Image source={WALLPAPER_LIGHTS_ASSET} style={styles.wallpaperLights} tintColor={wallpaperColor} resizeMode="cover" />
+      <Animated.Image source={WALLPAPER_LIGHTS_ASSET} style={[styles.wallpaperLights, lightTransform]} tintColor={wallpaperColor} resizeMode="cover" />
       <View style={styles.wallpaperShade} />
     </View>
   );

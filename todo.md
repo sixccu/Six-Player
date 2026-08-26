@@ -578,3 +578,5 @@
 - [x] Validar a troca de cor do wallpaper ao selecionar faixas diferentes
 - [x] Manter o fundo escuro do wallpaper e colorir somente a iluminação com a cor da capa
 - [x] Validar que as áreas escuras não sejam tingidas ao trocar de faixa
+- [x] Adicionar movimento lento e suave somente à iluminação colorida do wallpaper
+- [x] Validar que a animação não mova o fundo escuro nem cause tremulação visual
