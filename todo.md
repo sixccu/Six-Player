@@ -453,3 +453,12 @@
 - [ ] Ocultar globalmente a barra superior do sistema no one, incluindo hora, bateria, Wi‑Fi e ícones, em retrato e paisagem.
 - [ ] Preservar a notificação de mídia e os controles de reprodução enquanto a barra superior estiver oculta.
 - [ ] Validar a tela cheia real em APK Android físico.
+- [ ] Manter tela cheia sem reservar espaço lateral/superior para câmera ou notch, mantendo a capa visualmente afastada do topo.
+- [ ] Elevar os controles da tela inicial no modo retrato sem aproximar a capa da câmera.
+- [ ] Reorganizar os controles no modo paisagem para ficarem próximos ao fim da tela, alinhados e sem overflow.
+- [ ] Validar retrato e paisagem em preview e APK Android físico.
+
+- [x] Ajustar o player expandido para fundo true edge-to-edge, ignorando a área da câmera/notch
+- [x] Manter a capa afastada do topo com espaçamento manual e elevar os controles no retrato
+- [x] Organizar os controles do player próximos ao rodapé no modo paisagem sem overflow
+- [x] Validar layout retrato/paisagem, TypeScript, lint e preview; deixar a confirmação final do APK físico para teste posterior
