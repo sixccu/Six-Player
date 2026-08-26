@@ -555,3 +555,8 @@
 - [x] Cortar a música enviada para 30 segundos
 - [x] Adicionar temporariamente a faixa cortada ao app para teste
 - [x] Validar a duração e o carregamento da faixa no player
+
+- [x] Adicionar a opção Wallpaper dentro da engrenagem
+- [x] Exibir opções de wallpaper abaixo ao tocar em Wallpaper
+- [x] Ocultar e restaurar as demais opções ao abrir e fechar a seção
+- [x] Validar o comportamento de expansão e fechamento do painel
