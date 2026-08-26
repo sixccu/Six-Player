@@ -530,3 +530,12 @@
 - [x] Excluir a faixa imediatamente ao arrastar a linha para a direita
 - [x] Remover a ação visual extra de exclusão e preservar o toque normal da faixa
 - [x] Validar o gesto em retrato e paisagem sem afetar a reprodução
+
+- [x] Adicionar três pontos no final de cada faixa da Biblioteca
+- [x] Exibir a ação “Apagar” ao tocar nos três pontos
+- [x] Preservar o toque para reproduzir e o arraste para a direita
+- [x] Validar o menu e a exclusão em retrato e paisagem
+
+- [x] Remover a exclusão por arraste para a direita
+- [x] Manter a exclusão somente no botão Apagar dos três pontos
+- [x] Preservar o toque da faixa para reproduzir e validar o layout
