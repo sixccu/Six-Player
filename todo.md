@@ -472,3 +472,7 @@
 - [x] Reaparecer cada bola pelo mesmo lado de origem em loop contínuo e validar retrato/paisagem
 
 - [x] Mover a bola superior um pouco mais para cima sem alterar sua direção ou a bola inferior
+
+- [x] Deixar a bola superior mais próxima do topo
+- [x] Reduzir o tamanho das duas bolas de fundo
+- [x] Ajustar a entrada e saída pelas bordas para um efeito contínuo de portal e validar retrato/paisagem
