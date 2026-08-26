@@ -574,3 +574,5 @@
 - [x] Aplicar fundo escuro dinâmico com cor derivada da capa da faixa ativa
 - [x] Remover as bolas do fundo do app e usar o wallpaper fornecido como base
 - [x] Adaptar a tonalidade do wallpaper à cor da capa da faixa ativa
+- [x] Fazer o wallpaper usar a cor real da capa, substituindo a cor roxa original em vez de apenas aplicar tonalidade
+- [x] Validar a troca de cor do wallpaper ao selecionar faixas diferentes
