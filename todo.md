@@ -576,3 +576,5 @@
 - [x] Adaptar a tonalidade do wallpaper à cor da capa da faixa ativa
 - [x] Fazer o wallpaper usar a cor real da capa, substituindo a cor roxa original em vez de apenas aplicar tonalidade
 - [x] Validar a troca de cor do wallpaper ao selecionar faixas diferentes
+- [x] Manter o fundo escuro do wallpaper e colorir somente a iluminação com a cor da capa
+- [x] Validar que as áreas escuras não sejam tingidas ao trocar de faixa
