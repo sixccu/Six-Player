@@ -1102,8 +1102,7 @@ export default function HomeScreen() {
           </View>
         </View>
         <View style={styles.tabHeading}>
-          <Pressable onPress={() => setActiveTab("library")}><Text style={[styles.heading, activeTab === "library" && styles.headingActive]}>Biblioteca</Text></Pressable>
-          <Pressable onPress={() => setActiveTab("favorites")}><Text style={[styles.heading, activeTab === "favorites" && styles.headingActive]}>Favoritas</Text></Pressable>
+          <Pressable onPress={() => setActiveTab("library")}><Text style={[styles.heading, activeTab === "library" && styles.headingActive]}>Faixas</Text></Pressable>
         </View>
         <DeviceStatusBanner visible={deviceBannerVisible} batteryLevel={batteryLevel} onHidden={hideDeviceBanner} />
         {loading ? <ActivityIndicator color="#fff" style={styles.loader} /> : visibleTracks.length === 0 ? (

@@ -539,3 +539,7 @@
 - [x] Remover a exclusão por arraste para a direita
 - [x] Manter a exclusão somente no botão Apagar dos três pontos
 - [x] Preservar o toque da faixa para reproduzir e validar o layout
+
+- [x] Remover o botão de favorita da interface principal
+- [x] Renomear a seção Biblioteca para Faixas
+- [x] Validar lista, reprodução e menu de apagar após a alteração
