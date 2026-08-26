@@ -462,3 +462,7 @@
 - [x] Manter a capa afastada do topo com espaçamento manual e elevar os controles no retrato
 - [x] Organizar os controles do player próximos ao rodapé no modo paisagem sem overflow
 - [x] Validar layout retrato/paisagem, TypeScript, lint e preview; deixar a confirmação final do APK físico para teste posterior
+
+- [x] Fazer as bolas atravessarem a tela horizontalmente em loop infinito
+- [x] Fazer cada bola reaparecer pelo lado oposto ao sair da tela, preservando o visual atual
+- [x] Validar o loop em retrato e paisagem sem overflow nem impacto no player
