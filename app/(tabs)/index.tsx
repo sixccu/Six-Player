@@ -78,11 +78,11 @@ function findMatchingVideo(track: Pick<Track, "title" | "artist">, videos: Local
     .sort((a, b) => b.score - a.score || a.video.filename.length - b.video.filename.length)[0]?.video;
 }
 
-const TEST_AUDIO_ASSET = require("../../assets/audio/stereolove2-test-30s.mp3");
+const TEST_AUDIO_ASSET = require("../../assets/audio/ivoxygen-write-my-name-30s.mp3");
 const TEST_COVER_ASSET = require("../../assets/images/ilove-hatemyself-cover.jpg");
 const TEST_COVER_URI = Asset.fromModule(TEST_COVER_ASSET).uri;
-const TEST_TRACK_ID = "bundled-ilove-hate-myself";
-const TEST_TRACK_DURATION = 162.108;
+const TEST_TRACK_ID = "bundled-ivoxygen-write-my-name-30s";
+const TEST_TRACK_DURATION = 30.024;
 
 function formatTime(value = 0) {
   const minutes = Math.floor(value / 60);
@@ -729,9 +729,9 @@ export default function HomeScreen() {
         const testAudioUri = testAudioAsset.localUri ?? testAudioAsset.uri;
         const embeddedTestMetadata = await readEmbeddedAudioMetadata(testAudioUri);
         const testMetadata = parseTrackMetadata(
-          "hahapoison - I Love_Hate Myself [Lyrics x AMV].mp3",
-          "hahapoison",
-          "I Love_Hate Myself [Lyrics x AMV]",
+          "IVOXYGEN - Write My Name In Your Heart.mp3",
+          "IVOXYGEN",
+          "Write My Name In Your Heart",
         );
         const bundledTestTrack: Track = {
           id: TEST_TRACK_ID,

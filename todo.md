@@ -551,3 +551,7 @@
 - [x] Fechar o chat de pesquisa ao tocar em uma área vazia do aplicativo
 - [x] Restaurar o botão de lupa quando a pesquisa for fechada
 - [x] Preservar os toques na lista, no player e nos controles
+
+- [x] Cortar a música enviada para 30 segundos
+- [x] Adicionar temporariamente a faixa cortada ao app para teste
+- [x] Validar a duração e o carregamento da faixa no player
