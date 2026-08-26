@@ -526,3 +526,7 @@
 - [x] Restaurar as duas bolas de fundo conforme a versão do commit 97ebfe7
 - [x] Manter as bolas sem reação de Bass, sem rastros e sem duplicação
 - [x] Validar retrato e paisagem sem alterar o player
+
+- [x] Excluir a faixa imediatamente ao arrastar a linha para a direita
+- [x] Remover a ação visual extra de exclusão e preservar o toque normal da faixa
+- [x] Validar o gesto em retrato e paisagem sem afetar a reprodução

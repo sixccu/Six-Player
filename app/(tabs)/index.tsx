@@ -123,23 +123,21 @@ function DeviceStatusBanner({ visible, batteryLevel, onHidden }: { visible: bool
 }
 
 function SwipeToDeleteRow({ children, onPress, onDelete }: { children: ReactNode; onPress: () => void; onDelete: () => void }) {
-  const armed = useRef(false);
   const didDelete = useRef(false);
   const responder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
-    onMoveShouldSetPanResponder: (_, gesture) => armed.current && Math.abs(gesture.dx) > 8,
+    onMoveShouldSetPanResponder: (_, gesture) => gesture.dx > 8 && gesture.dx > Math.abs(gesture.dy),
     onPanResponderMove: () => {
       // O arraste é intencionalmente invisível; a linha não se desloca nem revela conteúdo.
     },
     onPanResponderRelease: (_, gesture) => {
-      if (gesture.dx > 90) {
+      if (gesture.dx > 70) {
         didDelete.current = true;
         onDelete();
       }
-      armed.current = false;
     },
     onPanResponderTerminate: () => {
-      armed.current = false;
+      didDelete.current = false;
     },
   }), [onDelete]);
 
@@ -148,10 +146,8 @@ function SwipeToDeleteRow({ children, onPress, onDelete }: { children: ReactNode
       <Animated.View {...responder.panHandlers}>
         <Pressable
           onPress={() => { if (!didDelete.current) onPress(); didDelete.current = false; }}
-          onLongPress={() => { armed.current = true; }}
-          delayLongPress={260}
           style={({ pressed }) => [styles.trackRow, pressed && { opacity: 0.65 }]}
-          accessibilityLabel="Segure e arraste para a direita para remover"
+          accessibilityLabel="Arraste para a direita para remover"
         >
           {children}
         </Pressable>
