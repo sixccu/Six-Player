@@ -476,3 +476,7 @@
 - [x] Deixar a bola superior mais próxima do topo
 - [x] Reduzir o tamanho das duas bolas de fundo
 - [x] Ajustar a entrada e saída pelas bordas para um efeito contínuo de portal e validar retrato/paisagem
+
+- [x] Igualar o tamanho aparente das bolas superior e inferior
+- [x] Adicionar uma segunda bola em cada trajetória com espaçamento contínuo no loop
+- [x] Validar que as quatro bolas atravessam a tela em sequência no efeito de portal
