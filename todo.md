@@ -480,3 +480,7 @@
 - [x] Igualar o tamanho aparente das bolas superior e inferior
 - [x] Adicionar uma segunda bola em cada trajetória com espaçamento contínuo no loop
 - [x] Validar que as quatro bolas atravessam a tela em sequência no efeito de portal
+
+- [x] Exibir somente uma bola por vez no visualizador
+- [x] Alternar para a próxima bola apenas depois que a anterior sair da tela
+- [x] Validar o ciclo único em retrato e paisagem sem alterar o player

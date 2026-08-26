@@ -575,32 +575,31 @@ const VISUALIZER_MAX_SCALE = 0.22;
 const VISUALIZER_MAX_ROTATION = 1.6;
 
 function AmbientLights({ cover, color, visualizerLevel, visualizerPhase }: { cover?: { uri: string } | number; color?: string; visualizerLevel: Animated.Value; visualizerPhase: Animated.Value }) {
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const loopProgress = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     loopProgress.setValue(0);
     const loopAnimation = Animated.loop(
-      Animated.timing(loopProgress, { toValue: 1, duration: 26000, easing: Easing.linear, useNativeDriver: true }),
+      Animated.timing(loopProgress, { toValue: 1, duration: 52000, easing: Easing.linear, useNativeDriver: true }),
     );
     loopAnimation.start();
     return () => loopAnimation.stop();
   }, [loopProgress]);
-  // As bolas começam parcialmente visíveis nas bordas, atravessam toda a tela
-  // e só reiniciam quando já estão completamente fora do lado oposto.
-  // As extremidades deixam metade de cada círculo visível, como se as bordas
-  // fossem portais: a bola sai de um lado e reaparece no mesmo ponto de entrada.
-  const trailingProgress = Animated.modulo(Animated.add(loopProgress, 0.65), 1);
-  const firstHorizontal = loopProgress.interpolate({ inputRange: [0, 1], outputRange: [-130, windowWidth - 130] });
-  const secondHorizontal = loopProgress.interpolate({ inputRange: [0, 1], outputRange: [windowWidth - 130, -130] });
-  const trailingFirstHorizontal = trailingProgress.interpolate({ inputRange: [0, 1], outputRange: [-130, windowWidth - 130] });
-  const trailingSecondHorizontal = trailingProgress.interpolate({ inputRange: [0, 1], outputRange: [windowWidth - 130, -130] });
-  // A bola superior começa mais alta, sobe levemente até a direita; a inferior
-  // atravessa para a esquerda descendo suavemente. Cada trajetória tem uma bola
-  // de acompanhamento em meio ciclo, para manter o fluxo contínuo.
-  const firstVertical = loopProgress.interpolate({ inputRange: [0, 1], outputRange: [18, -62] });
-  const secondVertical = loopProgress.interpolate({ inputRange: [0, 1], outputRange: [-32, 64] });
-  const trailingFirstVertical = trailingProgress.interpolate({ inputRange: [0, 1], outputRange: [18, -62] });
-  const trailingSecondVertical = trailingProgress.interpolate({ inputRange: [0, 1], outputRange: [-32, 64] });
+  // Uma única bola fica visível por vez. A superior atravessa da esquerda para
+  // a direita; ao desaparecer na borda direita, a inferior aparece ali e cruza
+  // até a esquerda. As bordas mostram metade da bola, como portais contínuos.
+  const ballHorizontal = loopProgress.interpolate({
+    inputRange: [0, 0.46, 0.54, 1],
+    outputRange: [-130, windowWidth - 130, windowWidth - 130, -130],
+  });
+  const ballVertical = loopProgress.interpolate({
+    inputRange: [0, 0.46, 0.54, 1],
+    outputRange: [0, -80, windowHeight - 252, windowHeight - 156],
+  });
+  const ballOpacity = loopProgress.interpolate({
+    inputRange: [0, 0.02, 0.46, 0.5, 0.54, 0.98, 1],
+    outputRange: [0, 1, 1, 0, 1, 1, 0],
+  });
   const motionX = visualizerPhase.interpolate({ inputRange: [-1, 0, 1], outputRange: [-1, 0, 1] });
   const motionY = visualizerPhase.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.65, 0, -0.65] });
   // `visualizerPhase` já carrega o envelope real da batida. Multiplicá-lo novamente
@@ -610,15 +609,11 @@ function AmbientLights({ cover, color, visualizerLevel, visualizerPhase }: { cov
   const agitationRotation = visualizerPhase.interpolate({ inputRange: [-1, 0, 1], outputRange: [`-${VISUALIZER_MAX_ROTATION}deg`, "0deg", `${VISUALIZER_MAX_ROTATION}deg`] });
   // Batidas fortes ampliam levemente as bolas; o envelope suavizado faz o retorno
   // gradual ao tamanho original, sem alterar o desenho ou o tamanho-base.
-  const firstScale = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + (VISUALIZER_MAX_SCALE * 0.82)] });
-  const secondScale = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + (VISUALIZER_MAX_SCALE * 0.58)] });
+  const ballScale = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + (VISUALIZER_MAX_SCALE * 0.82)] });
   const ambientColor = ambientColorFor(cover, color);
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: "hidden" }]}>
-      <Animated.View style={[styles.ambientOne, { backgroundColor: withAlpha(ambientColor, 0.2) }, { transform: [{ translateX: Animated.add(firstHorizontal, Animated.multiply(agitationX, VISUALIZER_MAX_TRANSLATION)) }, { translateY: Animated.add(firstVertical, Animated.multiply(agitationY, VISUALIZER_MAX_TRANSLATION)) }, { rotate: agitationRotation }, { scale: firstScale }] }]} />
-      <Animated.View style={[styles.ambientOne, { backgroundColor: withAlpha(ambientColor, 0.2) }, { transform: [{ translateX: Animated.add(trailingFirstHorizontal, Animated.multiply(agitationX, VISUALIZER_MAX_TRANSLATION)) }, { translateY: Animated.add(trailingFirstVertical, Animated.multiply(agitationY, VISUALIZER_MAX_TRANSLATION)) }, { rotate: agitationRotation }, { scale: firstScale }] }]} />
-      <Animated.View style={[styles.ambientTwo, { backgroundColor: withAlpha(ambientColor, 0.2) }, { transform: [{ translateX: Animated.add(secondHorizontal, Animated.multiply(agitationX, -VISUALIZER_MAX_TRANSLATION * 0.78)) }, { translateY: Animated.add(secondVertical, Animated.multiply(agitationY, -VISUALIZER_MAX_TRANSLATION * 0.78)) }, { rotate: agitationRotation }, { scale: secondScale }] }]} />
-      <Animated.View style={[styles.ambientTwo, { backgroundColor: withAlpha(ambientColor, 0.2) }, { transform: [{ translateX: Animated.add(trailingSecondHorizontal, Animated.multiply(agitationX, -VISUALIZER_MAX_TRANSLATION * 0.78)) }, { translateY: Animated.add(trailingSecondVertical, Animated.multiply(agitationY, -VISUALIZER_MAX_TRANSLATION * 0.78)) }, { rotate: agitationRotation }, { scale: secondScale }] }]} />
+      <Animated.View style={[styles.ambientOne, { backgroundColor: withAlpha(ambientColor, 0.2), opacity: ballOpacity }, { transform: [{ translateX: Animated.add(ballHorizontal, Animated.multiply(agitationX, VISUALIZER_MAX_TRANSLATION)) }, { translateY: Animated.add(ballVertical, Animated.multiply(agitationY, VISUALIZER_MAX_TRANSLATION)) }, { rotate: agitationRotation }, { scale: ballScale }] }]} />
     </View>
   );
 }
