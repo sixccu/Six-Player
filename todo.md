@@ -450,3 +450,6 @@
 - [x] Corrigir o arquivo de patch do expo-media-control que está inválido e causa `Only garbage was found in the patch input` no GitHub Actions.
 - [x] Validar a etapa de verificação do patch e permitir que o workflow avance para gerar o projeto Android e o APK.
 - [ ] Executar novo build do GitHub Actions após a correção e confirmar o resultado.
+- [ ] Ocultar globalmente a barra superior do sistema no one, incluindo hora, bateria, Wi‑Fi e ícones, em retrato e paisagem.
+- [ ] Preservar a notificação de mídia e os controles de reprodução enquanto a barra superior estiver oculta.
+- [ ] Validar a tela cheia real em APK Android físico.

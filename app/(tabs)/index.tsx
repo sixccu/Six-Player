@@ -18,7 +18,6 @@ import {
   Modal,
   Platform,
   Pressable,
-  StatusBar,
   Linking,
   StyleSheet,
   Text,
@@ -635,10 +634,6 @@ export default function HomeScreen() {
   const audioPlayer = useAudioPlayer();
   const status = useAudioPlayerStatus(audioPlayer);
 
-  useEffect(() => {
-    StatusBar.setHidden(isExpanded, "none");
-    return () => StatusBar.setHidden(false, "none");
-  }, [isExpanded]);
   const spectrumWorkspace = useMemo(createSpectrumWorkspace, []);
   const activeTrackId = activeTrack?.id;
   const hasActiveTrack = Boolean(activeTrackId);
@@ -1469,7 +1464,6 @@ export default function HomeScreen() {
 
   return (
     <ScreenContainer edges={["top", "bottom", "left", "right"]} containerClassName="bg-black">
-      <StatusBar hidden={isExpanded} barStyle="light-content" backgroundColor="#000000" animated />
       <View style={styles.screen} {...swipeResponder.panHandlers}>
         <AmbientLights cover={activeTrack?.coverUri ? { uri: activeTrack.coverUri } : undefined} color={ambientColor} visualizerLevel={visualizerLevel} visualizerPhase={visualizerPhase} />
         <View style={styles.header}>
