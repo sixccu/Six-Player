@@ -502,3 +502,11 @@
 - [x] Remover as bolas e os rastros luminosos do fundo
 - [x] Remover o loop e a animação do visualizador sem alterar o player
 - [x] Validar o fundo preto limpo em retrato e paisagem
+
+- [x] Restaurar duas bolas de brilho ambiente como no estado inicial do app
+- [x] Remover rastros, duplicação, portal e reação de graves somente do visualizador
+- [x] Validar as bolas restauradas em retrato e paisagem sem alterar o player
+
+- [x] Restaurar duas bolas grandes cinza parcialmente cortadas, uma no alto à esquerda e outra embaixo à direita
+- [x] Manter o visual sem rastros, sem duplicação adicional e sem reação de graves
+- [x] Validar a composição restaurada em retrato e paisagem sem afetar o player
