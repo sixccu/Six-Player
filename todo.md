@@ -560,3 +560,8 @@
 - [x] Exibir opções de wallpaper abaixo ao tocar em Wallpaper
 - [x] Ocultar e restaurar as demais opções ao abrir e fechar a seção
 - [x] Validar o comportamento de expansão e fechamento do painel
+
+- [x] Fazer a engrenagem abrir uma tela separada de Definições
+- [x] Mover a opção Wallpaper para a tela dedicada de Definições
+- [x] Manter a tela principal do player sem painel inline da engrenagem
+- [x] Validar navegação de ida e volta e o layout em retrato/paisagem

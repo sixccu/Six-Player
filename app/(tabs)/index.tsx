@@ -8,6 +8,7 @@ import { Asset } from "expo-asset";
 import { setAudioModeAsync, setIsAudioActiveAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useVideoPlayer, VideoView, type VideoPlayer } from "expo-video";
+import { useRouter } from "expo-router";
 import {
   ActivityIndicator,
   Animated,
@@ -497,14 +498,13 @@ function AmbientLights({ cover, color }: { cover?: { uri: string } | number; col
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { height: windowHeight } = useWindowDimensions();
   const [tracks, setTracks] = useState<Track[]>([]);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<"library" | "favorites">("library");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [wallpaperOpen, setWallpaperOpen] = useState(false);
   const [wallpaperMode, setWallpaperMode] = useState<"ambient" | "black">("ambient");
   const [activeTrack, setActiveTrack] = useState<Track | null>(null);
   const [ambientColor, setAmbientColor] = useState<string | undefined>(undefined);
@@ -656,9 +656,11 @@ export default function HomeScreen() {
       AsyncStorage.getItem("one.favorites"),
       AsyncStorage.getItem("one.playbackSettings"),
       AsyncStorage.getItem("one.backgroundPlayback"),
-    ]).then(([favoriteValue, settingsValue, backgroundValue]) => {
+      AsyncStorage.getItem("one.wallpaperMode"),
+    ]).then(([favoriteValue, settingsValue, backgroundValue, wallpaperValue]) => {
       if (favoriteValue) setFavorites(JSON.parse(favoriteValue));
       if (backgroundValue) setBackgroundPlayback(JSON.parse(backgroundValue) === true);
+      if (wallpaperValue === "black" || wallpaperValue === "ambient") setWallpaperMode(wallpaperValue);
       if (settingsValue) {
         const settings = JSON.parse(settingsValue) as { playMode?: PlaybackMode; shuffleEnabled?: boolean };
         const restoredShuffle = settings.shuffleEnabled === true;
@@ -676,6 +678,11 @@ export default function HomeScreen() {
     if (!settingsLoaded) return;
     AsyncStorage.setItem("one.playbackSettings", JSON.stringify({ playMode, shuffleEnabled })).catch(() => undefined);
   }, [playMode, shuffleEnabled, settingsLoaded]);
+
+  useEffect(() => {
+    if (!settingsLoaded) return;
+    AsyncStorage.setItem("one.wallpaperMode", wallpaperMode).catch(() => undefined);
+  }, [settingsLoaded, wallpaperMode]);
 
   const currentPlaybackTime = status?.currentTime ?? 0;
   const currentPlaybackDuration = status?.duration ?? 0;
@@ -1115,31 +1122,11 @@ export default function HomeScreen() {
                 <MaterialIcons name="search" size={21} color="#777" />
               </Pressable>
             )}
-            <Pressable onPress={() => { setSettingsOpen((open) => !open); setWallpaperOpen(false); }} style={({ pressed }) => [styles.settingsButton, pressed && { opacity: 0.65 }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Configurações">
+            <Pressable onPress={() => router.push("/settings")} style={({ pressed }) => [styles.settingsButton, pressed && { opacity: 0.65 }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Abrir configurações">
               <MaterialIcons name="settings" size={20} color="#777" />
             </Pressable>
           </View>
         </View>
-        {settingsOpen && <View style={styles.settingsPanel}>
-          <Pressable onPress={() => setWallpaperOpen((open) => !open)} style={styles.settingsRow} accessibilityRole="button" accessibilityLabel="Wallpaper">
-            <View style={styles.settingsRowLabel}><MaterialIcons name="wallpaper" size={19} color="#aaa" /><Text style={styles.settingsText}>Wallpaper</Text></View>
-            <MaterialIcons name={wallpaperOpen ? "keyboard-arrow-up" : "keyboard-arrow-down"} size={22} color="#777" />
-          </Pressable>
-          {wallpaperOpen ? (
-            <View style={styles.wallpaperOptions}>
-              <Pressable onPress={() => setWallpaperMode("ambient")} style={[styles.wallpaperOption, wallpaperMode === "ambient" && styles.wallpaperOptionActive]} accessibilityRole="button" accessibilityLabel="Wallpaper bolas cinza">
-                <View style={[styles.wallpaperPreview, styles.wallpaperPreviewAmbient]} /><Text style={styles.settingsText}>Bolas cinza</Text>{wallpaperMode === "ambient" && <MaterialIcons name="check" size={18} color="#fff" />}
-              </Pressable>
-              <Pressable onPress={() => setWallpaperMode("black")} style={[styles.wallpaperOption, wallpaperMode === "black" && styles.wallpaperOptionActive]} accessibilityRole="button" accessibilityLabel="Wallpaper preto puro">
-                <View style={[styles.wallpaperPreview, styles.wallpaperPreviewBlack]} /><Text style={styles.settingsText}>Preto puro</Text>{wallpaperMode === "black" && <MaterialIcons name="check" size={18} color="#fff" />}
-              </Pressable>
-            </View>
-          ) : (
-            <Pressable onPress={() => setSettingsOpen(false)} style={styles.settingsRow} accessibilityRole="button" accessibilityLabel="Fechar configurações">
-              <View style={styles.settingsRowLabel}><MaterialIcons name="tune" size={19} color="#aaa" /><Text style={styles.settingsText}>Outras opções</Text></View>
-            </Pressable>
-          )}
-        </View>}
         <View style={styles.tabHeading}>
           <Pressable onPress={() => setActiveTab("library")}><Text style={[styles.heading, activeTab === "library" && styles.headingActive]}>Faixas</Text></Pressable>
         </View>
