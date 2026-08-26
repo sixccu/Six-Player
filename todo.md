@@ -586,3 +586,5 @@
 - [x] Persistir o wallpaper escolhido e atualizar o fundo do player
 - [x] Deixar o fundo do wallpaper permanentemente um pouco mais escuro sem apagar a iluminação
 - [x] Validar o contraste do wallpaper escurecido em retrato e paisagem
+- [x] Escurecer mais um pouco o fundo do wallpaper sem prejudicar a iluminação
+- [x] Validar o novo contraste do wallpaper no app
