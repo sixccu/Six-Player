@@ -493,3 +493,8 @@
 - [x] Adicionar rastro luminoso atrás das duas bolas do visualizador
 - [x] Intensificar o rastro conforme graves e batidas reais, sem alterar o movimento principal
 - [x] Validar o rastro em retrato e paisagem sem impacto perceptível no desempenho
+
+- [x] Corrigir a inversão de intensidade entre batidas leves e fortes
+- [x] Garantir que a reação visual seja proporcional ao grave/batida real após suavização e calibração
+- [x] Garantir que as duas bolas atravessem lateralmente a tela em loop infinito contínuo
+- [x] Validar a correção em retrato e paisagem sem alterar o player

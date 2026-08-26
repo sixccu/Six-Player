@@ -527,20 +527,22 @@ function analyzeAudioSpectrum(sample: AudioSample, workspace: SpectrumWorkspace)
   const energyRms = clamp01(Math.sqrt(framePower / Math.max(1, fftSize)) * 2.4);
   let bassPower = 0;
   let beatPower = 0;
-  let totalPower = 0;
   for (let bin = 1; bin <= halfSpectrum - 1; bin += 1) {
     const magnitude = Math.hypot(real[bin], imaginary[bin]) / (fftSize / 2);
     const power = magnitude * magnitude;
-    totalPower += power;
     if (bin <= beatEndBin) {
       beatPower += power;
       if (bin <= bassEndBin) bassPower += power;
     }
   }
-  const safeTotalPower = Math.max(totalPower, 1e-9);
+  // Use o RMS absoluto das bandas, não a proporção entre grave e energia total.
+  // A proporção fazia uma faixa leve parecer mais forte quando havia pouca energia
+  // nas demais frequências. O valor absoluto mantém grave forte > grave fraco.
+  const bassBandRms = Math.sqrt(bassPower / Math.max(1, bassEndBin));
+  const beatBandRms = Math.sqrt(beatPower / Math.max(1, beatEndBin));
   return {
-    bassRms: clamp01(Math.sqrt(bassPower / safeTotalPower) * 2.4),
-    beatRms: clamp01(Math.sqrt(beatPower / safeTotalPower) * 1.7),
+    bassRms: clamp01(bassBandRms * 2.4),
+    beatRms: clamp01(beatBandRms * 1.7),
     energyRms,
   };
 }
@@ -581,7 +583,10 @@ function AmbientLights({ cover, color, visualizerLevel, visualizerPhase }: { cov
   useEffect(() => {
     loopProgress.setValue(0);
     const loopAnimation = Animated.loop(
-      Animated.timing(loopProgress, { toValue: 1, duration: 52000, easing: Easing.linear, useNativeDriver: true }),
+      Animated.sequence([
+        Animated.timing(loopProgress, { toValue: 1, duration: 26000, easing: Easing.linear, useNativeDriver: true }),
+        Animated.timing(loopProgress, { toValue: 0, duration: 26000, easing: Easing.linear, useNativeDriver: true }),
+      ]),
     );
     loopAnimation.start();
     return () => loopAnimation.stop();
@@ -864,15 +869,17 @@ export default function HomeScreen() {
         const bassStrength = clamp01((bassRms - bassNoiseFloor.current) / bassRange);
         const beatStrength = clamp01((beatRms - beatNoiseFloor.current) / beatRange);
         const energyStrength = clamp01((energyRms - energyNoiseFloor.current) / energyRange);
+        const bassLevel = clamp01(Math.pow(bassStrength, 1.18));
+        const beatLevel = clamp01(Math.pow(beatStrength, 1.12));
         const bassRise = clamp01((bassRms - previousBassEnergy.current) / Math.max(0.003, bassRange * 0.24));
         const beatRise = clamp01((beatRms - previousBeatEnergy.current) / Math.max(0.004, beatRange * 0.24));
         const energyRise = clamp01((energyRms - previousFrameEnergy.current) / Math.max(0.008, energyRange * 0.24));
         const beatAccent = clamp01((bassRise * 0.68) + (beatRise * 0.14) + (energyRise * 0.18));
-        // A reação deve responder ao ataque, não ao nível sustentado. Em mixagens
-        // constantes, a energia normalizada pode parecer alta mesmo sem uma batida;
-        // por isso ela fica apenas como suporte e o ataque domina o pulso.
+        // O ataque só pode dominar quando também houver energia grave suficiente.
+        // Assim, um pico pequeno após silêncio não supera um grave realmente forte.
         const attackLevel = clamp01((beatAccent - 0.08) / 0.72);
-        const targetLevel = clamp01((bassStrength * 0.10) + (beatStrength * 0.04) + (energyStrength * 0.03) + (attackLevel * 0.88));
+        const attackPulse = clamp01(attackLevel * (0.35 + bassLevel * 0.65));
+        const targetLevel = clamp01((bassLevel * 0.38) + (beatLevel * 0.12) + (energyStrength * 0.08) + (attackPulse * 0.42));
         const smoothing = targetLevel > bassEnvelope.current ? 0.82 : 0.14;
         bassEnvelope.current += (targetLevel - bassEnvelope.current) * smoothing;
         visualizerLevel.setValue(bassEnvelope.current);
@@ -907,7 +914,7 @@ export default function HomeScreen() {
         // A fase acumula somente eventos reais de áudio. A energia do grave controla
         // a velocidade: em silêncio a bola fica estável; no kick ela percorre o ciclo
         // mais rapidamente, sem depender de timer ou valor aleatório.
-        const motionLevel = clamp01(Math.max(attackLevel, bassEnvelope.current * 0.22));
+        const motionLevel = clamp01((attackPulse * 0.72) + (bassLevel * 0.28));
         visualizerMotionPhase.current += 0.04 + motionLevel * 1.65;
         visualizerPhase.setValue(Math.sin(visualizerMotionPhase.current) * motionLevel);
         previousBassEnergy.current = bassRms;
@@ -1008,11 +1015,14 @@ export default function HomeScreen() {
       localBeatPeak = Math.max(beatRms, localBeatPeak * 0.994);
       const bassStrength = clamp01((bassRms - localFloor * 1.18) / Math.max(0.035, localBassPeak - localFloor));
       const beatStrength = clamp01((beatRms - localBeatFloor * 1.18) / Math.max(0.045, localBeatPeak - localBeatFloor));
+      const bassLevel = clamp01(Math.pow(bassStrength, 1.18));
+      const beatLevel = clamp01(Math.pow(beatStrength, 1.12));
       const bassRise = clamp01((bassRms - previousBass) / 0.035);
       const beatRise = clamp01((beatRms - previousBeat) / 0.045);
       const accent = clamp01(bassRise * 0.86 + beatRise * 0.14);
       const attackLevel = clamp01((accent - 0.10) / 0.58);
-      const target = clamp01(bassStrength * 0.10 + beatStrength * 0.04 + attackLevel * 0.86);
+      const attackPulse = clamp01(attackLevel * (0.35 + bassLevel * 0.65));
+      const target = clamp01(bassLevel * 0.38 + beatLevel * 0.12 + attackPulse * 0.42);
       bassEnvelope.current += (target - bassEnvelope.current) * (target > bassEnvelope.current ? 0.82 : 0.14);
       visualizerLevel.setValue(bassEnvelope.current);
       const now = performance.now();
@@ -1020,7 +1030,7 @@ export default function HomeScreen() {
         phaseSign.current *= -1;
         lastBeatAt = now;
       }
-      visualizerPhase.setValue(phaseSign.current * clamp01(Math.max(attackLevel, bassEnvelope.current * 0.22)));
+      visualizerPhase.setValue(phaseSign.current * clamp01(attackPulse * 0.72 + bassLevel * 0.28));
       previousBass = bassRms;
       previousBeat = beatRms;
       if (__DEV__ && now - lastVisualizerLogAt.current > 2000) {
