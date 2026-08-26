@@ -572,3 +572,5 @@
 - [ ] Substituir as bolas brancas pelo wallpaper gradiente escuro da referência
 - [x] Simplificar a tela de Definições para exibir apenas o título da seção Geral
 - [x] Aplicar fundo escuro dinâmico com cor derivada da capa da faixa ativa
+- [x] Remover as bolas do fundo do app e usar o wallpaper fornecido como base
+- [x] Adaptar a tonalidade do wallpaper à cor da capa da faixa ativa
