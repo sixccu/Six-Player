@@ -514,3 +514,11 @@
 - [x] Remover novamente as duas bolas de fundo da Biblioteca
 - [x] Remover novamente o loop de drift ambiente sem alterar o player
 - [x] Validar o fundo preto limpo em retrato e paisagem
+
+- [ ] Corrigir título e artista “Unknown” na interface de mídia do sistema
+- [ ] Sincronizar os metadados reais da faixa com o MediaSession ao iniciar e trocar música
+- [ ] Validar a notificação Android sem alterar o player visual
+
+- [x] Adicionar botão de modo aleatório à notificação Android
+- [x] Adicionar botão de favorito à notificação Android
+- [x] Conectar os dois botões ao estado real do player e validar a ordem dos controles

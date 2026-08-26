@@ -165,9 +165,19 @@ function patchMediaControlService(projectRoot) {
     '"Shuffle"',
   );
   apply(
-    /(\s+addAction\(ACTION_SKIP_BACKWARD\)\n)/,
+    /(\s+addAction\(ACTION_SKIP_BACKWARD\n)/,
     '$1      addAction(ACTION_SET_RATING)\n      addAction(ACTION_SHUFFLE)\n',
     'addAction(ACTION_SHUFFLE)',
+  );
+  apply(
+    /(metadata\["album"\]\?\.let \{ builder\.putString\(MediaMetadataCompat\.METADATA_KEY_ALBUM, it\.toString\(\) \}\n)/,
+    '$1    metadata["title"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, it.toString()) }\n    metadata["artist"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, it.toString()) }\n',
+    'METADATA_KEY_DISPLAY_TITLE',
+  );
+  apply(
+    /(\.setContentTitle\(mediaMetadata\?\.getString\(MediaMetadataCompat\.METADATA_KEY_TITLE\) \?: "Unknown"\)\n\s+\.setContentText\(mediaMetadata\?\.getString\(MediaMetadataCompat\.METADATA_KEY_ARTIST\) \?: "Unknown Artist"\))/,
+    '.setContentTitle(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE) ?: mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_TITLE) ?: "Unknown")\n      .setContentText(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE) ?: mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_ARTIST) ?: "Unknown Artist")',
+    'METADATA_KEY_DISPLAY_SUBTITLE',
   );
   if (changed) fs.writeFileSync(servicePath, source);
 }
