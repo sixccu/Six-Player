@@ -607,9 +607,27 @@ function AmbientLights({ cover, color, visualizerLevel, visualizerPhase }: { cov
   const audioScaleXReversed = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + VISUALIZER_MAX_SCALE] });
   const audioScaleYReversed = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + VISUALIZER_MAX_STRETCH] });
   const ambientColor = ambientColorFor(cover, color);
+  const trailDistance = 72;
+  const trailFarDistance = 138;
+  const trailNearOpacity = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [0.3, 0.88] });
+  const trailFarOpacity = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [0.14, 0.52] });
   const topTransform = [
     { translateX: Animated.add(topHorizontal, Animated.multiply(motionX, VISUALIZER_MAX_TRANSLATION)) },
     { translateY: Animated.multiply(motionY, VISUALIZER_MAX_TRANSLATION) },
+    { rotate: topRotation },
+    { scaleX: audioScaleX },
+    { scaleY: audioScaleY },
+  ];
+  const topTrailNearTransform = [
+    { translateX: Animated.add(Animated.add(topHorizontal, -trailDistance), Animated.multiply(motionX, VISUALIZER_MAX_TRANSLATION * 0.72)) },
+    { translateY: Animated.multiply(motionY, VISUALIZER_MAX_TRANSLATION * 0.72) },
+    { rotate: topRotation },
+    { scaleX: audioScaleX },
+    { scaleY: audioScaleY },
+  ];
+  const topTrailFarTransform = [
+    { translateX: Animated.add(Animated.add(topHorizontal, -trailFarDistance), Animated.multiply(motionX, VISUALIZER_MAX_TRANSLATION * 0.48)) },
+    { translateY: Animated.multiply(motionY, VISUALIZER_MAX_TRANSLATION * 0.48) },
     { rotate: topRotation },
     { scaleX: audioScaleX },
     { scaleY: audioScaleY },
@@ -621,8 +639,26 @@ function AmbientLights({ cover, color, visualizerLevel, visualizerPhase }: { cov
     { scaleX: audioScaleXReversed },
     { scaleY: audioScaleYReversed },
   ];
+  const bottomTrailNearTransform = [
+    { translateX: Animated.add(Animated.add(bottomHorizontal, trailDistance), Animated.multiply(motionX, -VISUALIZER_MAX_TRANSLATION * 0.72)) },
+    { translateY: Animated.multiply(motionY, -VISUALIZER_MAX_TRANSLATION * 0.72) },
+    { rotate: bottomRotation },
+    { scaleX: audioScaleXReversed },
+    { scaleY: audioScaleYReversed },
+  ];
+  const bottomTrailFarTransform = [
+    { translateX: Animated.add(Animated.add(bottomHorizontal, trailFarDistance), Animated.multiply(motionX, -VISUALIZER_MAX_TRANSLATION * 0.48)) },
+    { translateY: Animated.multiply(motionY, -VISUALIZER_MAX_TRANSLATION * 0.48) },
+    { rotate: bottomRotation },
+    { scaleX: audioScaleXReversed },
+    { scaleY: audioScaleYReversed },
+  ];
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: "hidden" }]}>
+      <Animated.View style={[styles.ambientOne, { top: -24, backgroundColor: withAlpha(ambientColor, 0.1), opacity: trailFarOpacity }, { transform: topTrailFarTransform }]} />
+      <Animated.View style={[styles.ambientOne, { top: -24, backgroundColor: withAlpha(ambientColor, 0.14), opacity: trailNearOpacity }, { transform: topTrailNearTransform }]} />
+      <Animated.View style={[styles.ambientTwo, { backgroundColor: withAlpha(ambientColor, 0.1), opacity: trailFarOpacity }, { transform: bottomTrailFarTransform }]} />
+      <Animated.View style={[styles.ambientTwo, { backgroundColor: withAlpha(ambientColor, 0.14), opacity: trailNearOpacity }, { transform: bottomTrailNearTransform }]} />
       <Animated.View style={[styles.ambientOne, { top: -24, backgroundColor: withAlpha(ambientColor, 0.2) }, { transform: topTransform }]} />
       <Animated.View style={[styles.ambientTwo, { backgroundColor: withAlpha(ambientColor, 0.2) }, { transform: bottomTransform }]} />
     </View>

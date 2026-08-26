@@ -489,3 +489,7 @@
 - [x] Fazer as duas bolas moverem-se horizontalmente em sentidos opostos e reagirem às batidas reais
 - [x] Aplicar distorção, deslocamento e agitação proporcionais à intensidade dos graves
 - [x] Validar a reação visual em retrato e paisagem sem alterar o player
+
+- [x] Adicionar rastro luminoso atrás das duas bolas do visualizador
+- [x] Intensificar o rastro conforme graves e batidas reais, sem alterar o movimento principal
+- [x] Validar o rastro em retrato e paisagem sem impacto perceptível no desempenho
