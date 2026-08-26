@@ -569,13 +569,14 @@ function RepeatModeIcon({ once, color }: { once: boolean; color: string }) {
   );
 }
 
-const AUDIO_REACTIVE_VISUALIZER_ENABLED = false;
-const VISUALIZER_MAX_TRANSLATION = 30;
+const AUDIO_REACTIVE_VISUALIZER_ENABLED = true;
+const VISUALIZER_MAX_TRANSLATION = 34;
 const VISUALIZER_MAX_SCALE = 0.22;
-const VISUALIZER_MAX_ROTATION = 1.6;
+const VISUALIZER_MAX_STRETCH = 0.16;
+const VISUALIZER_MAX_ROTATION = 2.4;
 
 function AmbientLights({ cover, color, visualizerLevel, visualizerPhase }: { cover?: { uri: string } | number; color?: string; visualizerLevel: Animated.Value; visualizerPhase: Animated.Value }) {
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth } = useWindowDimensions();
   const loopProgress = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     loopProgress.setValue(0);
@@ -585,35 +586,45 @@ function AmbientLights({ cover, color, visualizerLevel, visualizerPhase }: { cov
     loopAnimation.start();
     return () => loopAnimation.stop();
   }, [loopProgress]);
-  // Uma única bola fica visível por vez. A superior atravessa da esquerda para
-  // a direita; ao desaparecer na borda direita, a inferior aparece ali e cruza
-  // até a esquerda. As bordas mostram metade da bola, como portais contínuos.
-  const ballHorizontal = loopProgress.interpolate({
-    inputRange: [0, 0.46, 0.54, 1],
-    outputRange: [-130, windowWidth - 130, windowWidth - 130, -130],
+
+  // Duas bolas permanecem no visualizador: a superior vai para a direita e a
+  // inferior para a esquerda. O deslocamento termina com metade da bola fora
+  // da tela, fazendo a troca pelas bordas parecer um portal contínuo.
+  const topHorizontal = loopProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-130, windowWidth - 130],
   });
-  const ballVertical = loopProgress.interpolate({
-    inputRange: [0, 0.46, 0.54, 1],
-    outputRange: [0, -80, windowHeight - 252, windowHeight - 156],
-  });
-  const ballOpacity = loopProgress.interpolate({
-    inputRange: [0, 0.02, 0.46, 0.5, 0.54, 0.98, 1],
-    outputRange: [0, 1, 1, 0, 1, 1, 0],
+  const bottomHorizontal = loopProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [windowWidth - 130, -130],
   });
   const motionX = visualizerPhase.interpolate({ inputRange: [-1, 0, 1], outputRange: [-1, 0, 1] });
   const motionY = visualizerPhase.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.65, 0, -0.65] });
-  // `visualizerPhase` já carrega o envelope real da batida. Multiplicá-lo novamente
-  // por `visualizerLevel` deixava o deslocamento quadrático e quase invisível.
-  const agitationX = motionX;
-  const agitationY = motionY;
-  const agitationRotation = visualizerPhase.interpolate({ inputRange: [-1, 0, 1], outputRange: [`-${VISUALIZER_MAX_ROTATION}deg`, "0deg", `${VISUALIZER_MAX_ROTATION}deg`] });
-  // Batidas fortes ampliam levemente as bolas; o envelope suavizado faz o retorno
-  // gradual ao tamanho original, sem alterar o desenho ou o tamanho-base.
-  const ballScale = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + (VISUALIZER_MAX_SCALE * 0.82)] });
+  const topRotation = visualizerPhase.interpolate({ inputRange: [-1, 0, 1], outputRange: [`-${VISUALIZER_MAX_ROTATION}deg`, "0deg", `${VISUALIZER_MAX_ROTATION}deg`] });
+  const bottomRotation = visualizerPhase.interpolate({ inputRange: [-1, 0, 1], outputRange: [`${VISUALIZER_MAX_ROTATION}deg`, "0deg", `-${VISUALIZER_MAX_ROTATION}deg`] });
+  const audioScaleX = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + VISUALIZER_MAX_STRETCH] });
+  const audioScaleY = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + VISUALIZER_MAX_SCALE] });
+  const audioScaleXReversed = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + VISUALIZER_MAX_SCALE] });
+  const audioScaleYReversed = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + VISUALIZER_MAX_STRETCH] });
   const ambientColor = ambientColorFor(cover, color);
+  const topTransform = [
+    { translateX: Animated.add(topHorizontal, Animated.multiply(motionX, VISUALIZER_MAX_TRANSLATION)) },
+    { translateY: Animated.multiply(motionY, VISUALIZER_MAX_TRANSLATION) },
+    { rotate: topRotation },
+    { scaleX: audioScaleX },
+    { scaleY: audioScaleY },
+  ];
+  const bottomTransform = [
+    { translateX: Animated.add(bottomHorizontal, Animated.multiply(motionX, -VISUALIZER_MAX_TRANSLATION)) },
+    { translateY: Animated.multiply(motionY, -VISUALIZER_MAX_TRANSLATION) },
+    { rotate: bottomRotation },
+    { scaleX: audioScaleXReversed },
+    { scaleY: audioScaleYReversed },
+  ];
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: "hidden" }]}>
-      <Animated.View style={[styles.ambientOne, { backgroundColor: withAlpha(ambientColor, 0.2), opacity: ballOpacity }, { transform: [{ translateX: Animated.add(ballHorizontal, Animated.multiply(agitationX, VISUALIZER_MAX_TRANSLATION)) }, { translateY: Animated.add(ballVertical, Animated.multiply(agitationY, VISUALIZER_MAX_TRANSLATION)) }, { rotate: agitationRotation }, { scale: ballScale }] }]} />
+      <Animated.View style={[styles.ambientOne, { top: -24, backgroundColor: withAlpha(ambientColor, 0.2) }, { transform: topTransform }]} />
+      <Animated.View style={[styles.ambientTwo, { backgroundColor: withAlpha(ambientColor, 0.2) }, { transform: bottomTransform }]} />
     </View>
   );
 }

@@ -484,3 +484,8 @@
 - [x] Exibir somente uma bola por vez no visualizador
 - [x] Alternar para a próxima bola apenas depois que a anterior sair da tela
 - [x] Validar o ciclo único em retrato e paisagem sem alterar o player
+
+- [x] Remover o ciclo de uma única bola e restaurar duas bolas, uma superior e uma inferior
+- [x] Fazer as duas bolas moverem-se horizontalmente em sentidos opostos e reagirem às batidas reais
+- [x] Aplicar distorção, deslocamento e agitação proporcionais à intensidade dos graves
+- [x] Validar a reação visual em retrato e paisagem sem alterar o player
