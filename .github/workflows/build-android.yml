@@ -48,14 +48,7 @@ jobs:
         run: pnpm check
 
       - name: Verify expo-media-control native patch
-        run: |
-          SERVICE_FILE="node_modules/expo-media-control/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt"
-          if grep -q "STOP_FOREGROUND_REMOVE" "$SERVICE_FILE"; then
-            echo "expo-media-control patch already applied by pnpm"
-          else
-            patch --batch --forward --fuzz=0 -p1 -d node_modules/expo-media-control < patches/expo-media-control@1.0.12.patch
-          fi
-          grep -q "STOP_FOREGROUND_REMOVE" "$SERVICE_FILE"
+        run: node scripts/ensure-media-control-patch.cjs
 
       - name: Generate native Android project
         run: npx expo prebuild --platform android --no-install --non-interactive

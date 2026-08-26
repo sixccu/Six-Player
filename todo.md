@@ -447,3 +447,6 @@
 - [x] Adicionar ações de modo aleatório e curtida na notificação de mídia, posicionadas após o controle de próxima faixa.
 - [x] Manter o player expandido em tela cheia e ocultar a barra superior do sistema enquanto estiver aberto.
 - [ ] Validar as ações da notificação e o modo de tela cheia em APK Android físico.
+- [x] Corrigir o arquivo de patch do expo-media-control que está inválido e causa `Only garbage was found in the patch input` no GitHub Actions.
+- [x] Validar a etapa de verificação do patch e permitir que o workflow avance para gerar o projeto Android e o APK.
+- [ ] Executar novo build do GitHub Actions após a correção e confirmar o resultado.
