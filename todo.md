@@ -547,3 +547,7 @@
 - [x] Fazer o botão 🔍 abrir o chat/campo de pesquisa
 - [x] Adicionar o botão ⚙️ à direita do botão de pesquisa
 - [x] Validar abertura do chat e alinhamento do cabeçalho
+
+- [x] Fechar o chat de pesquisa ao tocar em uma área vazia do aplicativo
+- [x] Restaurar o botão de lupa quando a pesquisa for fechada
+- [x] Preservar os toques na lista, no player e nos controles

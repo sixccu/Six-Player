@@ -1101,6 +1101,7 @@ export default function HomeScreen() {
                   autoFocus
                   value={searchQuery}
                   onChangeText={setSearchQuery}
+                  onBlur={() => setSearchOpen(false)}
                   style={styles.searchInput}
                   accessibilityLabel="Pesquisar músicas"
                   returnKeyType="search"
