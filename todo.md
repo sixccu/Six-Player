@@ -543,3 +543,7 @@
 - [x] Remover o botão de favorita da interface principal
 - [x] Renomear a seção Biblioteca para Faixas
 - [x] Validar lista, reprodução e menu de apagar após a alteração
+
+- [x] Fazer o botão 🔍 abrir o chat/campo de pesquisa
+- [x] Adicionar o botão ⚙️ à direita do botão de pesquisa
+- [x] Validar abertura do chat e alinhamento do cabeçalho
