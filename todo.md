@@ -510,3 +510,7 @@
 - [x] Restaurar duas bolas grandes cinza parcialmente cortadas, uma no alto à esquerda e outra embaixo à direita
 - [x] Manter o visual sem rastros, sem duplicação adicional e sem reação de graves
 - [x] Validar a composição restaurada em retrato e paisagem sem afetar o player
+
+- [x] Remover novamente as duas bolas de fundo da Biblioteca
+- [x] Remover novamente o loop de drift ambiente sem alterar o player
+- [x] Validar o fundo preto limpo em retrato e paisagem
