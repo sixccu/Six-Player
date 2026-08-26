@@ -522,3 +522,7 @@
 - [x] Adicionar botão de modo aleatório à notificação Android
 - [x] Adicionar botão de favorito à notificação Android
 - [x] Conectar os dois botões ao estado real do player e validar a ordem dos controles
+
+- [x] Restaurar as duas bolas de fundo conforme a versão do commit 97ebfe7
+- [x] Manter as bolas sem reação de Bass, sem rastros e sem duplicação
+- [x] Validar retrato e paisagem sem alterar o player
