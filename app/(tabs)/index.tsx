@@ -589,6 +589,10 @@ function AmbientLights({ cover, color, visualizerLevel, visualizerPhase }: { cov
   // e só reiniciam quando já estão completamente fora do lado oposto.
   const firstHorizontal = loopProgress.interpolate({ inputRange: [0, 1], outputRange: [-380, windowWidth + 20] });
   const secondHorizontal = loopProgress.interpolate({ inputRange: [0, 1], outputRange: [windowWidth - 80, -410] });
+  // A bola superior sobe levemente durante o percurso para a direita; a inferior
+  // desce levemente durante o percurso para a esquerda, conforme a referência.
+  const firstVertical = loopProgress.interpolate({ inputRange: [0, 1], outputRange: [48, -72] });
+  const secondVertical = loopProgress.interpolate({ inputRange: [0, 1], outputRange: [-42, 78] });
   const motionX = visualizerPhase.interpolate({ inputRange: [-1, 0, 1], outputRange: [-1, 0, 1] });
   const motionY = visualizerPhase.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.65, 0, -0.65] });
   // `visualizerPhase` já carrega o envelope real da batida. Multiplicá-lo novamente
@@ -603,8 +607,8 @@ function AmbientLights({ cover, color, visualizerLevel, visualizerPhase }: { cov
   const ambientColor = ambientColorFor(cover, color);
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: "hidden" }]}>
-      <Animated.View style={[styles.ambientOne, { backgroundColor: withAlpha(ambientColor, 0.2) }, { transform: [{ translateX: Animated.add(firstHorizontal, Animated.multiply(agitationX, VISUALIZER_MAX_TRANSLATION)) }, { translateY: Animated.multiply(agitationY, VISUALIZER_MAX_TRANSLATION) }, { rotate: agitationRotation }, { scale: firstScale }] }]} />
-      <Animated.View style={[styles.ambientTwo, { backgroundColor: withAlpha(ambientColor, 0.2) }, { transform: [{ translateX: Animated.add(secondHorizontal, Animated.multiply(agitationX, -VISUALIZER_MAX_TRANSLATION * 0.78)) }, { translateY: Animated.multiply(agitationY, -VISUALIZER_MAX_TRANSLATION * 0.78) }, { rotate: agitationRotation }, { scale: secondScale }] }]} />
+      <Animated.View style={[styles.ambientOne, { backgroundColor: withAlpha(ambientColor, 0.2) }, { transform: [{ translateX: Animated.add(firstHorizontal, Animated.multiply(agitationX, VISUALIZER_MAX_TRANSLATION)) }, { translateY: Animated.add(firstVertical, Animated.multiply(agitationY, VISUALIZER_MAX_TRANSLATION)) }, { rotate: agitationRotation }, { scale: firstScale }] }]} />
+      <Animated.View style={[styles.ambientTwo, { backgroundColor: withAlpha(ambientColor, 0.2) }, { transform: [{ translateX: Animated.add(secondHorizontal, Animated.multiply(agitationX, -VISUALIZER_MAX_TRANSLATION * 0.78)) }, { translateY: Animated.add(secondVertical, Animated.multiply(agitationY, -VISUALIZER_MAX_TRANSLATION * 0.78)) }, { rotate: agitationRotation }, { scale: secondScale }] }]} />
     </View>
   );
 }

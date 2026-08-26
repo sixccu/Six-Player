@@ -466,3 +466,9 @@
 - [x] Fazer as bolas atravessarem a tela horizontalmente em loop infinito
 - [x] Fazer cada bola reaparecer pelo lado oposto ao sair da tela, preservando o visual atual
 - [x] Validar o loop em retrato e paisagem sem overflow nem impacto no player
+
+- [x] Fazer a bola superior atravessar da esquerda para a direita subindo levemente
+- [x] Fazer a bola inferior atravessar da direita para a esquerda descendo levemente
+- [x] Reaparecer cada bola pelo mesmo lado de origem em loop contínuo e validar retrato/paisagem
+
+- [x] Mover a bola superior um pouco mais para cima sem alterar sua direção ou a bola inferior
