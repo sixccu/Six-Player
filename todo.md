@@ -566,10 +566,10 @@
 - [x] Manter a tela principal do player sem painel inline da engrenagem
 - [x] Validar navegação de ida e volta e o layout em retrato/paisagem
 
-- [ ] Deixar a tela de Definições somente com o título Geral
-- [ ] Remover as opções de configuração atualmente exibidas
-- [ ] Fazer o fundo usar cores derivadas da capa da música selecionada
-- [ ] Substituir as bolas brancas pelo wallpaper gradiente escuro da referência
+- [x] Deixar a tela de Definições somente com o título Geral
+- [x] Remover as opções de configuração atualmente exibidas
+- [x] Fazer o fundo usar cores derivadas da capa da música selecionada
+- [x] Substituir as bolas brancas pelo wallpaper gradiente escuro da referência
 - [x] Simplificar a tela de Definições para exibir apenas o título da seção Geral
 - [x] Aplicar fundo escuro dinâmico com cor derivada da capa da faixa ativa
 - [x] Remover as bolas do fundo do app e usar o wallpaper fornecido como base
@@ -580,3 +580,9 @@
 - [x] Validar que as áreas escuras não sejam tingidas ao trocar de faixa
 - [x] Adicionar movimento lento e suave somente à iluminação colorida do wallpaper
 - [x] Validar que a animação não mova o fundo escuro nem cause tremulação visual
+- [x] Criar catálogo público de wallpapers servido pelo backend
+- [x] Adicionar o primeiro wallpaper azul fornecido ao catálogo e ao fundo do app
+- [x] Exibir a opção Wallpaper na engrenagem com seleção e nome original sobre a prévia
+- [x] Persistir o wallpaper escolhido e atualizar o fundo do player
+- [x] Deixar o fundo do wallpaper permanentemente um pouco mais escuro sem apagar a iluminação
+- [x] Validar o contraste do wallpaper escurecido em retrato e paisagem

@@ -12,6 +12,15 @@ export const appRouter = router({
       return { success: true } as const;
     }),
   }),
+  wallpapers: router({
+    list: publicProcedure.query(() => [
+      {
+        id: "crystal-prism-blue",
+        name: "Cristais Prismáticos Azuis",
+        imageUrl: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663893537607/SGMMdhLDylAOsWXn.png",
+      },
+    ]),
+  }),
 });
 
 export type AppRouter = typeof appRouter;
