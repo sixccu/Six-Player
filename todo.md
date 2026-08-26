@@ -565,3 +565,10 @@
 - [x] Mover a opção Wallpaper para a tela dedicada de Definições
 - [x] Manter a tela principal do player sem painel inline da engrenagem
 - [x] Validar navegação de ida e volta e o layout em retrato/paisagem
+
+- [ ] Deixar a tela de Definições somente com o título Geral
+- [ ] Remover as opções de configuração atualmente exibidas
+- [ ] Fazer o fundo usar cores derivadas da capa da música selecionada
+- [ ] Substituir as bolas brancas pelo wallpaper gradiente escuro da referência
+- [x] Simplificar a tela de Definições para exibir apenas o título da seção Geral
+- [x] Aplicar fundo escuro dinâmico com cor derivada da capa da faixa ativa
