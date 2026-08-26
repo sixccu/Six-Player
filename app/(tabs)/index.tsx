@@ -5,7 +5,7 @@ import * as ScreenOrientation from "expo-screen-orientation";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
 import { Asset } from "expo-asset";
-import { requestRecordingPermissionsAsync, setAudioModeAsync, setIsAudioActiveAsync, useAudioPlayer, useAudioPlayerStatus, type AudioSample } from "expo-audio";
+import { setAudioModeAsync, setIsAudioActiveAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useVideoPlayer, VideoView, type VideoPlayer } from "expo-video";
 import {
@@ -384,11 +384,6 @@ function Logo({ size = 42 }: { size?: number }) {
   return <Image source={USER_LOGO} style={{ width: size, height: size, borderRadius: size / 2 }} />;
 }
 
-function ambientColorFor(source?: { uri: string } | number, sampledColor?: string) {
-  if (!source || !sampledColor) return "#FFFFFF";
-  return sampledColor;
-}
-
 async function extractCoverColor(uri?: string) {
   if (!uri) return undefined;
   try {
@@ -434,117 +429,10 @@ async function extractCoverColor(uri?: string) {
   }
 }
 
-function withAlpha(hex: string, alpha: number) {
-  const normalized = hex.replace("#", "");
-  const red = Number.parseInt(normalized.slice(0, 2), 16);
-  const green = Number.parseInt(normalized.slice(2, 4), 16);
-  const blue = Number.parseInt(normalized.slice(4, 6), 16);
-  return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
-}
-
 function lightenHex(hex: string, amount: number) {
   const normalized = hex.replace("#", "");
   const channels = [0, 2, 4].map((offset) => Number.parseInt(normalized.slice(offset, offset + 2), 16));
   return `#${channels.map((channel) => Math.min(255, Math.round(channel + (255 - channel) * amount)).toString(16).padStart(2, "0")).join("")}`;
-}
-
-const VISUALIZER_FFT_SIZE = 512;
-const FFT_WINDOW = Float64Array.from({ length: VISUALIZER_FFT_SIZE }, (_, index) => 0.5 * (1 - Math.cos((2 * Math.PI * index) / (VISUALIZER_FFT_SIZE - 1))));
-
-type SpectrumWorkspace = {
-  real: Float64Array;
-  imaginary: Float64Array;
-};
-
-function createSpectrumWorkspace(): SpectrumWorkspace {
-  return { real: new Float64Array(VISUALIZER_FFT_SIZE), imaginary: new Float64Array(VISUALIZER_FFT_SIZE) };
-}
-
-function clamp01(value: number) {
-  return Math.max(0, Math.min(1, value));
-}
-
-function analyzeAudioSpectrum(sample: AudioSample, workspace: SpectrumWorkspace) {
-  const firstChannel = sample.channels[0]?.frames ?? [];
-  const frameCount = Math.min(VISUALIZER_FFT_SIZE, firstChannel.length);
-  if (frameCount < 64 || sample.channels.length === 0) return { bassRms: 0, beatRms: 0, energyRms: 0 };
-
-  const fftSize = 2 ** Math.floor(Math.log2(frameCount));
-  const real = workspace.real;
-  const imaginary = workspace.imaginary;
-  real.fill(0, 0, fftSize);
-  imaginary.fill(0, 0, fftSize);
-  const channelCount = sample.channels.length;
-  let framePower = 0;
-  for (let index = 0; index < fftSize; index += 1) {
-    let mixedSample = 0;
-    for (const channel of sample.channels) mixedSample += channel.frames[index] ?? 0;
-    const window = fftSize === VISUALIZER_FFT_SIZE ? FFT_WINDOW[index] : 0.5 * (1 - Math.cos((2 * Math.PI * index) / Math.max(1, fftSize - 1)));
-    real[index] = (mixedSample / channelCount) * window;
-    framePower += real[index] * real[index];
-  }
-
-  for (let index = 1, reversed = 0; index < fftSize; index += 1) {
-    let bit = fftSize >> 1;
-    while (reversed & bit) {
-      reversed ^= bit;
-      bit >>= 1;
-    }
-    reversed ^= bit;
-    if (index < reversed) {
-      const realValue = real[index];
-      real[index] = real[reversed];
-      real[reversed] = realValue;
-      const imaginaryValue = imaginary[index];
-      imaginary[index] = imaginary[reversed];
-      imaginary[reversed] = imaginaryValue;
-    }
-  }
-
-  for (let blockSize = 2; blockSize <= fftSize; blockSize *= 2) {
-    const halfBlock = blockSize / 2;
-    const phaseStep = (-2 * Math.PI) / blockSize;
-    for (let blockStart = 0; blockStart < fftSize; blockStart += blockSize) {
-      for (let offset = 0; offset < halfBlock; offset += 1) {
-        const phase = phaseStep * offset;
-        const cosine = Math.cos(phase);
-        const sine = Math.sin(phase);
-        const evenIndex = blockStart + offset;
-        const oddIndex = evenIndex + halfBlock;
-        const transformedReal = (real[oddIndex] * cosine) - (imaginary[oddIndex] * sine);
-        const transformedImaginary = (real[oddIndex] * sine) + (imaginary[oddIndex] * cosine);
-        real[oddIndex] = real[evenIndex] - transformedReal;
-        imaginary[oddIndex] = imaginary[evenIndex] - transformedImaginary;
-        real[evenIndex] += transformedReal;
-        imaginary[evenIndex] += transformedImaginary;
-      }
-    }
-  }
-
-  const halfSpectrum = Math.floor(fftSize / 2);
-  const bassEndBin = Math.min(8, halfSpectrum - 1);
-  const beatEndBin = Math.min(24, halfSpectrum - 1);
-  const energyRms = clamp01(Math.sqrt(framePower / Math.max(1, fftSize)) * 2.4);
-  let bassPower = 0;
-  let beatPower = 0;
-  for (let bin = 1; bin <= halfSpectrum - 1; bin += 1) {
-    const magnitude = Math.hypot(real[bin], imaginary[bin]) / (fftSize / 2);
-    const power = magnitude * magnitude;
-    if (bin <= beatEndBin) {
-      beatPower += power;
-      if (bin <= bassEndBin) bassPower += power;
-    }
-  }
-  // Use o RMS absoluto das bandas, não a proporção entre grave e energia total.
-  // A proporção fazia uma faixa leve parecer mais forte quando havia pouca energia
-  // nas demais frequências. O valor absoluto mantém grave forte > grave fraco.
-  const bassBandRms = Math.sqrt(bassPower / Math.max(1, bassEndBin));
-  const beatBandRms = Math.sqrt(beatPower / Math.max(1, beatEndBin));
-  return {
-    bassRms: clamp01(bassBandRms * 2.4),
-    beatRms: clamp01(beatBandRms * 1.7),
-    energyRms,
-  };
 }
 
 function ShuffleModeIcon({ color }: { color: string }) {
@@ -571,105 +459,6 @@ function RepeatModeIcon({ once, color }: { once: boolean; color: string }) {
   );
 }
 
-const AUDIO_REACTIVE_VISUALIZER_ENABLED = true;
-const VISUALIZER_MAX_TRANSLATION = 34;
-const VISUALIZER_MAX_SCALE = 0.22;
-const VISUALIZER_MAX_STRETCH = 0.16;
-const VISUALIZER_MAX_ROTATION = 2.4;
-
-function AmbientLights({ cover, color, visualizerLevel, visualizerPhase }: { cover?: { uri: string } | number; color?: string; visualizerLevel: Animated.Value; visualizerPhase: Animated.Value }) {
-  const { width: windowWidth } = useWindowDimensions();
-  const loopProgress = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    loopProgress.setValue(0);
-    const loopAnimation = Animated.loop(
-      Animated.sequence([
-        Animated.timing(loopProgress, { toValue: 1, duration: 26000, easing: Easing.linear, useNativeDriver: true }),
-        Animated.timing(loopProgress, { toValue: 0, duration: 26000, easing: Easing.linear, useNativeDriver: true }),
-      ]),
-    );
-    loopAnimation.start();
-    return () => loopAnimation.stop();
-  }, [loopProgress]);
-
-  // Duas bolas permanecem no visualizador: a superior vai para a direita e a
-  // inferior para a esquerda. O deslocamento termina com metade da bola fora
-  // da tela, fazendo a troca pelas bordas parecer um portal contínuo.
-  const topHorizontal = loopProgress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [-130, windowWidth - 130],
-  });
-  const bottomHorizontal = loopProgress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [windowWidth - 130, -130],
-  });
-  const motionX = visualizerPhase.interpolate({ inputRange: [-1, 0, 1], outputRange: [-1, 0, 1] });
-  const motionY = visualizerPhase.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.65, 0, -0.65] });
-  const topRotation = visualizerPhase.interpolate({ inputRange: [-1, 0, 1], outputRange: [`-${VISUALIZER_MAX_ROTATION}deg`, "0deg", `${VISUALIZER_MAX_ROTATION}deg`] });
-  const bottomRotation = visualizerPhase.interpolate({ inputRange: [-1, 0, 1], outputRange: [`${VISUALIZER_MAX_ROTATION}deg`, "0deg", `-${VISUALIZER_MAX_ROTATION}deg`] });
-  const audioScaleX = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + VISUALIZER_MAX_STRETCH] });
-  const audioScaleY = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + VISUALIZER_MAX_SCALE] });
-  const audioScaleXReversed = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + VISUALIZER_MAX_SCALE] });
-  const audioScaleYReversed = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + VISUALIZER_MAX_STRETCH] });
-  const ambientColor = ambientColorFor(cover, color);
-  const trailDistance = 72;
-  const trailFarDistance = 138;
-  const trailNearOpacity = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [0.3, 0.88] });
-  const trailFarOpacity = visualizerLevel.interpolate({ inputRange: [0, 1], outputRange: [0.14, 0.52] });
-  const topTransform = [
-    { translateX: Animated.add(topHorizontal, Animated.multiply(motionX, VISUALIZER_MAX_TRANSLATION)) },
-    { translateY: Animated.multiply(motionY, VISUALIZER_MAX_TRANSLATION) },
-    { rotate: topRotation },
-    { scaleX: audioScaleX },
-    { scaleY: audioScaleY },
-  ];
-  const topTrailNearTransform = [
-    { translateX: Animated.add(Animated.add(topHorizontal, -trailDistance), Animated.multiply(motionX, VISUALIZER_MAX_TRANSLATION * 0.72)) },
-    { translateY: Animated.multiply(motionY, VISUALIZER_MAX_TRANSLATION * 0.72) },
-    { rotate: topRotation },
-    { scaleX: audioScaleX },
-    { scaleY: audioScaleY },
-  ];
-  const topTrailFarTransform = [
-    { translateX: Animated.add(Animated.add(topHorizontal, -trailFarDistance), Animated.multiply(motionX, VISUALIZER_MAX_TRANSLATION * 0.48)) },
-    { translateY: Animated.multiply(motionY, VISUALIZER_MAX_TRANSLATION * 0.48) },
-    { rotate: topRotation },
-    { scaleX: audioScaleX },
-    { scaleY: audioScaleY },
-  ];
-  const bottomTransform = [
-    { translateX: Animated.add(bottomHorizontal, Animated.multiply(motionX, -VISUALIZER_MAX_TRANSLATION)) },
-    { translateY: Animated.multiply(motionY, -VISUALIZER_MAX_TRANSLATION) },
-    { rotate: bottomRotation },
-    { scaleX: audioScaleXReversed },
-    { scaleY: audioScaleYReversed },
-  ];
-  const bottomTrailNearTransform = [
-    { translateX: Animated.add(Animated.add(bottomHorizontal, trailDistance), Animated.multiply(motionX, -VISUALIZER_MAX_TRANSLATION * 0.72)) },
-    { translateY: Animated.multiply(motionY, -VISUALIZER_MAX_TRANSLATION * 0.72) },
-    { rotate: bottomRotation },
-    { scaleX: audioScaleXReversed },
-    { scaleY: audioScaleYReversed },
-  ];
-  const bottomTrailFarTransform = [
-    { translateX: Animated.add(Animated.add(bottomHorizontal, trailFarDistance), Animated.multiply(motionX, -VISUALIZER_MAX_TRANSLATION * 0.48)) },
-    { translateY: Animated.multiply(motionY, -VISUALIZER_MAX_TRANSLATION * 0.48) },
-    { rotate: bottomRotation },
-    { scaleX: audioScaleXReversed },
-    { scaleY: audioScaleYReversed },
-  ];
-  return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: "hidden" }]}>
-      <Animated.View style={[styles.ambientOne, { top: -24, backgroundColor: withAlpha(ambientColor, 0.1), opacity: trailFarOpacity }, { transform: topTrailFarTransform }]} />
-      <Animated.View style={[styles.ambientOne, { top: -24, backgroundColor: withAlpha(ambientColor, 0.14), opacity: trailNearOpacity }, { transform: topTrailNearTransform }]} />
-      <Animated.View style={[styles.ambientTwo, { backgroundColor: withAlpha(ambientColor, 0.1), opacity: trailFarOpacity }, { transform: bottomTrailFarTransform }]} />
-      <Animated.View style={[styles.ambientTwo, { backgroundColor: withAlpha(ambientColor, 0.14), opacity: trailNearOpacity }, { transform: bottomTrailNearTransform }]} />
-      <Animated.View style={[styles.ambientOne, { top: -24, backgroundColor: withAlpha(ambientColor, 0.2) }, { transform: topTransform }]} />
-      <Animated.View style={[styles.ambientTwo, { backgroundColor: withAlpha(ambientColor, 0.2) }, { transform: bottomTransform }]} />
-    </View>
-  );
-}
-
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
@@ -686,7 +475,6 @@ export default function HomeScreen() {
   const playerTopInset = isLandscape ? 10 : 56;
   const landscapeCoverSize = Math.max(136, Math.min(210, Math.floor((windowHeight - 170) * 0.7)));
   const [backgroundPlayback, setBackgroundPlayback] = useState(false);
-  const [audioSamplingPermissionGranted, setAudioSamplingPermissionGranted] = useState(Platform.OS === "web");
   const [localVideos, setLocalVideos] = useState<LocalVideo[]>([]);
   const [playMode, setPlayMode] = useState<PlaybackMode>("off");
   const [shuffleEnabled, setShuffleEnabled] = useState(false);
@@ -699,9 +487,6 @@ export default function HomeScreen() {
   const audioPlayer = useAudioPlayer();
   const status = useAudioPlayerStatus(audioPlayer);
 
-  const spectrumWorkspace = useMemo(createSpectrumWorkspace, []);
-  const activeTrackId = activeTrack?.id;
-  const hasActiveTrack = Boolean(activeTrackId);
   const localVideo = activeTrack ? findMatchingVideo(activeTrack, localVideos) : undefined;
   const localVideoPlayer = useVideoPlayer(localVideo?.uri ?? null, (player) => {
     player.muted = true;
@@ -709,29 +494,6 @@ export default function HomeScreen() {
     player.timeUpdateEventInterval = 0.1;
   });
   const coverRotation = useRef(new Animated.Value(0)).current;
-  const visualizerLevel = useRef(new Animated.Value(0)).current;
-  const visualizerPhase = useRef(new Animated.Value(0)).current;
-  const bassEnvelope = useRef(0);
-  const previousBassEnergy = useRef(0);
-  const previousBeatEnergy = useRef(0);
-  const previousFrameEnergy = useRef(0);
-  // Os valores iniciais precisam ficar abaixo de uma waveform PCM normalizada;
-  // pisos altos faziam faixas com mixagem silenciosa nunca ultrapassarem o threshold.
-  const bassNoiseFloor = useRef(0.008);
-  const bassPeak = useRef(0.12);
-  const beatNoiseFloor = useRef(0.012);
-  const beatPeak = useRef(0.16);
-  const energyNoiseFloor = useRef(0.02);
-  const energyPeak = useRef(0.3);
-  const visualizerSampleCount = useRef(0);
-  const lastVisualizerLogAt = useRef(0);
-  const webAudioContext = useRef<AudioContext | null>(null);
-  const webAnalyser = useRef<AnalyserNode | null>(null);
-  const webSourceNode = useRef<MediaElementAudioSourceNode | null>(null);
-  const webAnimationFrame = useRef<number | null>(null);
-  const lastBeatTimestamp = useRef(-Infinity);
-  const phaseSign = useRef(1);
-  const visualizerMotionPhase = useRef(0);
   const endHandled = useRef(false);
   const coverScanId = useRef(0);
   const statusRef = useRef(status);
@@ -843,247 +605,6 @@ export default function HomeScreen() {
   }, [status]);
 
   useEffect(() => {
-    if (!AUDIO_REACTIVE_VISUALIZER_ENABLED || Platform.OS === "web" || !audioSamplingPermissionGranted || !activeTrack || !status?.isLoaded || !status?.playing) {
-      if (__DEV__ && Platform.OS !== "web") console.debug("[one visualizer] sampling aguardando player", { permission: audioSamplingPermissionGranted, supported: audioPlayer.isAudioSamplingSupported, hasTrack: Boolean(activeTrack), loaded: status?.isLoaded, playing: status?.playing });
-      return;
-    }
-    try {
-      const subscription = audioPlayer.addListener("audioSampleUpdate", (sample: AudioSample) => {
-        if (sample.channels.length === 0) return;
-        const { bassRms, beatRms, energyRms } = analyzeAudioSpectrum(sample, spectrumWorkspace);
-        visualizerSampleCount.current += 1;
-
-        // A amplitude varia bastante entre codecs, faixas e volume. O piso acompanha o ruído
-        // lentamente, enquanto o pico decai devagar; assim a faixa se calibra sem usar timer.
-        bassNoiseFloor.current += (Math.min(bassRms, bassNoiseFloor.current * 1.5) - bassNoiseFloor.current) * 0.025;
-        bassPeak.current = Math.max(bassRms, bassPeak.current * 0.995);
-        beatNoiseFloor.current += (Math.min(beatRms, beatNoiseFloor.current * 1.5) - beatNoiseFloor.current) * 0.025;
-        beatPeak.current = Math.max(beatRms, beatPeak.current * 0.995);
-        energyNoiseFloor.current += (Math.min(energyRms, energyNoiseFloor.current * 1.5) - energyNoiseFloor.current) * 0.025;
-        energyPeak.current = Math.max(energyRms, energyPeak.current * 0.995);
-        const bassRange = Math.max(0.003, bassPeak.current - bassNoiseFloor.current);
-        const beatRange = Math.max(0.004, beatPeak.current - beatNoiseFloor.current);
-        const energyRange = Math.max(0.01, energyPeak.current - energyNoiseFloor.current);
-        // O valor já é a energia relativa da banda; subtrair somente o piso
-        // preserva graves reais que ficariam abaixo de um multiplicador rígido.
-        const bassStrength = clamp01((bassRms - bassNoiseFloor.current) / bassRange);
-        const beatStrength = clamp01((beatRms - beatNoiseFloor.current) / beatRange);
-        const energyStrength = clamp01((energyRms - energyNoiseFloor.current) / energyRange);
-        const bassLevel = clamp01(Math.pow(bassStrength, 1.18));
-        const beatLevel = clamp01(Math.pow(beatStrength, 1.12));
-        const bassRise = clamp01((bassRms - previousBassEnergy.current) / Math.max(0.003, bassRange * 0.24));
-        const beatRise = clamp01((beatRms - previousBeatEnergy.current) / Math.max(0.004, beatRange * 0.24));
-        const energyRise = clamp01((energyRms - previousFrameEnergy.current) / Math.max(0.008, energyRange * 0.24));
-        const beatAccent = clamp01((bassRise * 0.68) + (beatRise * 0.14) + (energyRise * 0.18));
-        // O ataque só pode dominar quando também houver energia grave suficiente.
-        // Assim, um pico pequeno após silêncio não supera um grave realmente forte.
-        const attackLevel = clamp01((beatAccent - 0.08) / 0.72);
-        const attackPulse = clamp01(attackLevel * (0.35 + bassLevel * 0.65));
-        const targetLevel = clamp01((bassLevel * 0.38) + (beatLevel * 0.12) + (energyStrength * 0.08) + (attackPulse * 0.42));
-        const smoothing = targetLevel > bassEnvelope.current ? 0.82 : 0.14;
-        bassEnvelope.current += (targetLevel - bassEnvelope.current) * smoothing;
-        visualizerLevel.setValue(bassEnvelope.current);
-
-        if (__DEV__ && Date.now() - lastVisualizerLogAt.current > 2000) {
-          lastVisualizerLogAt.current = Date.now();
-          console.debug("[one visualizer] audioSampleUpdate", {
-            samples: visualizerSampleCount.current,
-            frames: sample.channels[0]?.frames.length ?? 0,
-            timestamp: sample.timestamp,
-            bassRms: Number(bassRms.toFixed(5)),
-            beatRms: Number(beatRms.toFixed(5)),
-            energyRms: Number(energyRms.toFixed(5)),
-            bassStrength: Number(bassStrength.toFixed(3)),
-            beatStrength: Number(beatStrength.toFixed(3)),
-            level: Number(bassEnvelope.current.toFixed(3)),
-          });
-        }
-
-        // No Android, expo-audio envia `timestamp` em milissegundos (ref.currentPosition).
-        // Não converter novamente: isso faria o bloqueio anti-repetição durar cerca de 90 segundos.
-        const rawTimestamp = Number.isFinite(sample.timestamp) ? sample.timestamp : 0;
-        // O módulo Android emite currentPosition em ms; outras plataformas/documentações usam s.
-        const timestamp = rawTimestamp > 1000 ? rawTimestamp : rawTimestamp * 1000;
-        const timestampForDebounce = timestamp || Date.now();
-        const isBeatAttack = beatAccent > 0.08 && timestampForDebounce - lastBeatTimestamp.current > 90;
-        if (isBeatAttack) {
-          phaseSign.current *= -1;
-          visualizerMotionPhase.current += phaseSign.current * (0.8 + beatAccent * 1.8);
-          lastBeatTimestamp.current = timestampForDebounce;
-        }
-        // A fase acumula somente eventos reais de áudio. A energia do grave controla
-        // a velocidade: em silêncio a bola fica estável; no kick ela percorre o ciclo
-        // mais rapidamente, sem depender de timer ou valor aleatório.
-        const motionLevel = clamp01((attackPulse * 0.72) + (bassLevel * 0.28));
-        visualizerMotionPhase.current += 0.04 + motionLevel * 1.65;
-        visualizerPhase.setValue(Math.sin(visualizerMotionPhase.current) * motionLevel);
-        previousBassEnergy.current = bassRms;
-        previousBeatEnergy.current = beatRms;
-        previousFrameEnergy.current = energyRms;
-      });
-      // Recria o Visualizer depois do play para vinculá-lo ao audioSessionId atual.
-      audioPlayer.setAudioSamplingEnabled(false);
-      audioPlayer.setAudioSamplingEnabled(true);
-      return () => {
-        audioPlayer.setAudioSamplingEnabled(false);
-        subscription.remove();
-        visualizerLevel.stopAnimation();
-        visualizerPhase.stopAnimation();
-        visualizerLevel.setValue(0);
-        visualizerPhase.setValue(0);
-        bassEnvelope.current = 0;
-        previousBassEnergy.current = 0;
-        previousBeatEnergy.current = 0;
-        bassNoiseFloor.current = 0.008;
-        bassPeak.current = 0.12;
-        beatNoiseFloor.current = 0.012;
-        beatPeak.current = 0.16;
-        energyNoiseFloor.current = 0.02;
-        energyPeak.current = 0.3;
-        visualizerSampleCount.current = 0;
-        lastVisualizerLogAt.current = 0;
-        lastBeatTimestamp.current = -Infinity;
-        phaseSign.current = 1;
-        visualizerMotionPhase.current = 0;
-      };
-    } catch {
-      return undefined;
-    }
-  }, [activeTrack, activeTrackId, audioPlayer, audioSamplingPermissionGranted, hasActiveTrack, spectrumWorkspace, status?.isLoaded, status?.playing, visualizerLevel, visualizerPhase]);
-
-  useEffect(() => {
-    if (!AUDIO_REACTIVE_VISUALIZER_ENABLED || Platform.OS !== "web" || !status?.playing || !status?.isLoaded || !hasActiveTrack) return;
-
-    const media = (audioPlayer as unknown as { media?: HTMLAudioElement }).media;
-    const AudioContextConstructor = window.AudioContext ?? (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!media || !AudioContextConstructor) {
-      if (__DEV__) console.debug("[one visualizer] Web Audio indisponível", { hasMedia: Boolean(media), hasAudioContext: Boolean(AudioContextConstructor) });
-      return;
-    }
-
-    let cancelled = false;
-    let context: AudioContext;
-    let analyser: AnalyserNode;
-    let source: MediaElementAudioSourceNode;
-    try {
-      context = new AudioContextConstructor();
-      analyser = context.createAnalyser();
-      analyser.fftSize = VISUALIZER_FFT_SIZE;
-      analyser.smoothingTimeConstant = 0.68;
-      source = context.createMediaElementSource(media);
-      source.connect(analyser);
-      analyser.connect(context.destination);
-    } catch (error) {
-      if (__DEV__) console.debug("[one visualizer] falha ao criar AnalyserNode Web", error);
-      return;
-    }
-    webAudioContext.current = context;
-    webAnalyser.current = analyser;
-    webSourceNode.current = source;
-    const frequencyData = new Uint8Array(analyser.frequencyBinCount);
-    let previousBass = 0;
-    let previousBeat = 0;
-    let localBassPeak = 0.22;
-    let localBeatPeak = 0.28;
-    let localFloor = 0.012;
-    let localBeatFloor = 0.018;
-    let lastBeatAt = -Infinity;
-
-    void context.resume();
-    const update = () => {
-      if (cancelled || media.paused) {
-        webAnimationFrame.current = null;
-        return;
-      }
-      analyser.getByteFrequencyData(frequencyData);
-      const binHz = context.sampleRate / analyser.fftSize;
-      const bassEnd = Math.max(2, Math.min(frequencyData.length - 1, Math.floor(250 / binHz)));
-      const beatEnd = Math.max(bassEnd + 1, Math.min(frequencyData.length, Math.floor(2600 / binHz)));
-      let bassPower = 0;
-      let beatPower = 0;
-      for (let bin = 1; bin < beatEnd; bin += 1) {
-        const normalized = frequencyData[bin] / 255;
-        const power = normalized * normalized;
-        beatPower += power;
-        if (bin <= bassEnd) bassPower += power;
-      }
-      const bassRms = Math.sqrt(bassPower / Math.max(1, bassEnd));
-      const beatRms = Math.sqrt(beatPower / Math.max(1, beatEnd - 1));
-      localFloor += (Math.min(bassRms, localFloor * 1.6) - localFloor) * 0.018;
-      localBeatFloor += (Math.min(beatRms, localBeatFloor * 1.6) - localBeatFloor) * 0.018;
-      localBassPeak = Math.max(bassRms, localBassPeak * 0.994);
-      localBeatPeak = Math.max(beatRms, localBeatPeak * 0.994);
-      const bassStrength = clamp01((bassRms - localFloor * 1.18) / Math.max(0.035, localBassPeak - localFloor));
-      const beatStrength = clamp01((beatRms - localBeatFloor * 1.18) / Math.max(0.045, localBeatPeak - localBeatFloor));
-      const bassLevel = clamp01(Math.pow(bassStrength, 1.18));
-      const beatLevel = clamp01(Math.pow(beatStrength, 1.12));
-      const bassRise = clamp01((bassRms - previousBass) / 0.035);
-      const beatRise = clamp01((beatRms - previousBeat) / 0.045);
-      const accent = clamp01(bassRise * 0.86 + beatRise * 0.14);
-      const attackLevel = clamp01((accent - 0.10) / 0.58);
-      const attackPulse = clamp01(attackLevel * (0.35 + bassLevel * 0.65));
-      const target = clamp01(bassLevel * 0.38 + beatLevel * 0.12 + attackPulse * 0.42);
-      bassEnvelope.current += (target - bassEnvelope.current) * (target > bassEnvelope.current ? 0.82 : 0.14);
-      visualizerLevel.setValue(bassEnvelope.current);
-      const now = performance.now();
-      if (accent > 0.14 && now - lastBeatAt > 90) {
-        phaseSign.current *= -1;
-        lastBeatAt = now;
-      }
-      visualizerPhase.setValue(phaseSign.current * clamp01(attackPulse * 0.72 + bassLevel * 0.28));
-      previousBass = bassRms;
-      previousBeat = beatRms;
-      if (__DEV__ && now - lastVisualizerLogAt.current > 2000) {
-        lastVisualizerLogAt.current = now;
-        console.debug("[one visualizer] web audio analyser", { bassRms: Number(bassRms.toFixed(4)), beatRms: Number(beatRms.toFixed(4)), bassStrength: Number(bassStrength.toFixed(3)), beatStrength: Number(beatStrength.toFixed(3)), level: Number(bassEnvelope.current.toFixed(3)) });
-      }
-      webAnimationFrame.current = requestAnimationFrame(update);
-    };
-    const startAnalysis = () => {
-      void context.resume();
-      if (webAnimationFrame.current === null) webAnimationFrame.current = requestAnimationFrame(update);
-    };
-    const stopAnalysis = () => {
-      if (webAnimationFrame.current !== null) cancelAnimationFrame(webAnimationFrame.current);
-      webAnimationFrame.current = null;
-      bassEnvelope.current = 0;
-      visualizerLevel.setValue(0);
-      visualizerPhase.setValue(0);
-    };
-    media.addEventListener("play", startAnalysis);
-    media.addEventListener("pause", stopAnalysis);
-    if (!media.paused) startAnalysis();
-
-    return () => {
-      cancelled = true;
-      media.removeEventListener("play", startAnalysis);
-      media.removeEventListener("pause", stopAnalysis);
-      if (webAnimationFrame.current !== null) cancelAnimationFrame(webAnimationFrame.current);
-      webAnimationFrame.current = null;
-      source.disconnect();
-      analyser.disconnect();
-      webSourceNode.current = null;
-      webAnalyser.current = null;
-      webAudioContext.current = null;
-      void context.close();
-    };
-  }, [activeTrack, activeTrackId, audioPlayer, hasActiveTrack, spectrumWorkspace, status?.isLoaded, status?.playing, visualizerLevel, visualizerPhase]);
-
-  useEffect(() => {
-    if (status?.playing) return;
-    visualizerLevel.stopAnimation();
-    visualizerPhase.stopAnimation();
-    visualizerLevel.setValue(0);
-    visualizerPhase.setValue(0);
-    bassEnvelope.current = 0;
-    previousBassEnergy.current = 0;
-    previousBeatEnergy.current = 0;
-    previousFrameEnergy.current = 0;
-    lastBeatTimestamp.current = -Infinity;
-    phaseSign.current = 1;
-  }, [status?.playing, visualizerLevel, visualizerPhase]);
-
-  useEffect(() => {
     AsyncStorage.getItem("one.localVideoCache.v1").then((stored) => {
       if (!stored) return;
       try { setLocalVideos(JSON.parse(stored) as LocalVideo[]); } catch { /* cache inválido é ignorado */ }
@@ -1191,8 +712,6 @@ export default function HomeScreen() {
         await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: backgroundPlaybackRef.current, interruptionMode: "doNotMix", interruptionModeAndroid: "doNotMix" });
         await APP_LOGO_ASSET.downloadAsync();
         await setIsAudioActiveAsync(true);
-        const samplingPermission = await requestRecordingPermissionsAsync().catch(() => ({ granted: false }));
-        setAudioSamplingPermissionGranted(samplingPermission.granted);
         const permission = await MediaLibrary.requestPermissionsAsync(false, ["audio", "video"]);
         if (permission.granted) {
           const result = await MediaLibrary.getAssetsAsync({ first: 100, mediaType: ["audio"], sortBy: ["modificationTime"] });
@@ -1369,9 +888,6 @@ export default function HomeScreen() {
       endHandled.current = false;
       setIsExpanded(true);
       audioPlayer.play();
-      // Reforça a ativação depois do play: no Android o Visualizer só emite
-      // enquanto o ExoPlayer está realmente tocando e com RECORD_AUDIO concedido.
-      if (Platform.OS !== "web" && audioSamplingPermissionGranted) audioPlayer.setAudioSamplingEnabled(true);
 
       const coverUri = await coverPromise;
       if (coverUri) {
@@ -1535,7 +1051,6 @@ export default function HomeScreen() {
   return (
     <ScreenContainer edges={["top", "bottom", "left", "right"]} containerClassName="bg-black">
       <View style={styles.screen} {...swipeResponder.panHandlers}>
-        <AmbientLights cover={activeTrack?.coverUri ? { uri: activeTrack.coverUri } : undefined} color={ambientColor} visualizerLevel={visualizerLevel} visualizerPhase={visualizerPhase} />
         <View style={styles.header}>
           <View style={styles.brand}><Logo size={38} /><Text style={styles.brandName}>one</Text></View>
           <View style={styles.searchBox}>
@@ -1568,7 +1083,7 @@ export default function HomeScreen() {
 
       </View>
       <Modal visible={isExpanded} animationType="slide" onRequestClose={() => setIsExpanded(false)}>
-        <View style={[styles.playerScreen, isLandscape && styles.playerScreenLandscape, { paddingTop: 0, paddingLeft: isLandscape ? Math.max(72, insets.left + 22) : undefined, paddingRight: isLandscape ? Math.max(72, insets.right + 22) : undefined }]}><AmbientLights cover={activeTrack?.coverUri ? { uri: activeTrack.coverUri } : undefined} color={ambientColor} visualizerLevel={visualizerLevel} visualizerPhase={visualizerPhase} /><View style={[styles.playerColumn, isLandscape && styles.playerColumnLandscape]}><View style={[styles.playerTopBar, isLandscape && styles.playerTopBarLandscape]}><Pressable onPress={() => setIsExpanded(false)} style={[styles.closeButton, isLandscape && styles.closeButtonLandscape]} hitSlop={15} accessibilityLabel="Fechar player"><MaterialIcons name="keyboard-arrow-down" size={30} color="#fff" /></Pressable></View>
+        <View style={[styles.playerScreen, isLandscape && styles.playerScreenLandscape, { paddingTop: 0, paddingLeft: isLandscape ? Math.max(72, insets.left + 22) : undefined, paddingRight: isLandscape ? Math.max(72, insets.right + 22) : undefined }]}><View style={[styles.playerColumn, isLandscape && styles.playerColumnLandscape]}><View style={[styles.playerTopBar, isLandscape && styles.playerTopBarLandscape]}><Pressable onPress={() => setIsExpanded(false)} style={[styles.closeButton, isLandscape && styles.closeButtonLandscape]} hitSlop={15} accessibilityLabel="Fechar player"><MaterialIcons name="keyboard-arrow-down" size={30} color="#fff" /></Pressable></View>
           {activeTrack && <>
             <Animated.View style={[styles.cover, isLandscape && styles.coverLandscape, { marginTop: playerTopInset }, isLandscape && { width: landscapeCoverSize, height: landscapeCoverSize, borderRadius: landscapeCoverSize / 2 }, { transform: [{ rotate: spin }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
             <View style={[styles.playerMetaRow, isLandscape && styles.playerMetaRowLandscape]}><View style={styles.playerMeta}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text><ArtistLabel artist={activeTrack.artist} style={styles.playerArtist} /></View><Pressable onPress={() => Linking.openURL(INSTAGRAM_URL)} hitSlop={12} accessibilityLabel="Instagram @onexxe" style={styles.instagramButton}><MaterialCommunityIcons name="instagram" size={31} color="#fff" /></Pressable></View>

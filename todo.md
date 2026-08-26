@@ -498,3 +498,7 @@
 - [x] Garantir que a reação visual seja proporcional ao grave/batida real após suavização e calibração
 - [x] Garantir que as duas bolas atravessem lateralmente a tela em loop infinito contínuo
 - [x] Validar a correção em retrato e paisagem sem alterar o player
+
+- [x] Remover as bolas e os rastros luminosos do fundo
+- [x] Remover o loop e a animação do visualizador sem alterar o player
+- [x] Validar o fundo preto limpo em retrato e paisagem
