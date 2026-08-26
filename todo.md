@@ -438,3 +438,6 @@
 - [x] Adicionar seek/progresso arrastável na notificação de mídia, sincronizado com a posição real da faixa.
 - [ ] Validar ações de reprodução, pausa, faixa anterior/próxima e seek no Android físico; preview web não reproduz fielmente a notificação nativa.
 - [x] Ajustar a margem lateral esquerda da lista de músicas no modo paisagem para evitar que ela fique encostada na borda e manter espaçamento seguro igual ao player.
+- [x] Subir o botão de fechar/voltar do player expandido no modo paisagem, mantendo distância segura do topo/notch.
+- [x] Revisar a notificação/indicador de reprodução do sistema para evitar exibição indesejada, sem remover os controles de mídia necessários quando a reprodução estiver ativa.
+- [ ] Validar o posicionamento e o comportamento das notificações em APK Android físico.
