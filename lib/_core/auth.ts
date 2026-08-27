@@ -11,119 +11,88 @@ export type User = {
   lastSignedIn: Date;
 };
 
-export async function getSessionToken(): Promise<string | null> {
+function parseUserInfo(value: string): User | null {
   try {
-    // Web platform uses cookie-based auth, no manual token management needed
-    if (Platform.OS === "web") {
-      console.log("[Auth] Web platform uses cookie-based auth, skipping token retrieval");
-      return null;
-    }
+    const parsed: unknown = JSON.parse(value);
+    if (!parsed || typeof parsed !== "object") return null;
+    const candidate = parsed as Partial<User>;
+    if (typeof candidate.id !== "number" || typeof candidate.openId !== "string") return null;
+    const lastSignedIn = new Date(candidate.lastSignedIn as string | Date);
+    if (Number.isNaN(lastSignedIn.getTime())) return null;
+    return {
+      id: candidate.id,
+      openId: candidate.openId,
+      name: typeof candidate.name === "string" ? candidate.name : null,
+      email: typeof candidate.email === "string" ? candidate.email : null,
+      loginMethod: typeof candidate.loginMethod === "string" ? candidate.loginMethod : null,
+      lastSignedIn,
+    };
+  } catch {
+    return null;
+  }
+}
 
-    // Use SecureStore for native
-    console.log("[Auth] Getting session token...");
-    const token = await SecureStore.getItemAsync(SESSION_TOKEN_KEY);
-    console.log(
-      "[Auth] Session token retrieved from SecureStore:",
-      token ? `present (${token.substring(0, 20)}...)` : "missing",
-    );
-    return token;
+export async function getSessionToken(): Promise<string | null> {
+  if (Platform.OS === "web") return null;
+  try {
+    return await SecureStore.getItemAsync(SESSION_TOKEN_KEY);
   } catch (error) {
-    console.error("[Auth] Failed to get session token:", error);
+    console.error("[Auth] Failed to get session token", error instanceof Error ? error.message : "unknown error");
     return null;
   }
 }
 
 export async function setSessionToken(token: string): Promise<void> {
-  try {
-    // Web platform uses cookie-based auth, no manual token management needed
-    if (Platform.OS === "web") {
-      console.log("[Auth] Web platform uses cookie-based auth, skipping token storage");
-      return;
-    }
-
-    // Use SecureStore for native
-    console.log("[Auth] Setting session token...", token.substring(0, 20) + "...");
-    await SecureStore.setItemAsync(SESSION_TOKEN_KEY, token);
-    console.log("[Auth] Session token stored in SecureStore successfully");
-  } catch (error) {
-    console.error("[Auth] Failed to set session token:", error);
-    throw error;
-  }
+  if (Platform.OS === "web") return;
+  if (!token.trim()) throw new Error("Cannot store an empty session token");
+  await SecureStore.setItemAsync(SESSION_TOKEN_KEY, token);
 }
 
 export async function removeSessionToken(): Promise<void> {
+  if (Platform.OS === "web") return;
   try {
-    // Web platform uses cookie-based auth, logout is handled by server clearing cookie
-    if (Platform.OS === "web") {
-      console.log("[Auth] Web platform uses cookie-based auth, skipping token removal");
-      return;
-    }
-
-    // Use SecureStore for native
-    console.log("[Auth] Removing session token...");
     await SecureStore.deleteItemAsync(SESSION_TOKEN_KEY);
-    console.log("[Auth] Session token removed from SecureStore successfully");
   } catch (error) {
-    console.error("[Auth] Failed to remove session token:", error);
+    console.error("[Auth] Failed to remove session token", error instanceof Error ? error.message : "unknown error");
   }
 }
 
 export async function getUserInfo(): Promise<User | null> {
   try {
-    console.log("[Auth] Getting user info...");
-
-    let info: string | null = null;
-    if (Platform.OS === "web") {
-      // Use localStorage for web
-      info = window.localStorage.getItem(USER_INFO_KEY);
-    } else {
-      // Use SecureStore for native
-      info = await SecureStore.getItemAsync(USER_INFO_KEY);
-    }
-
-    if (!info) {
-      console.log("[Auth] No user info found");
-      return null;
-    }
-    const user = JSON.parse(info);
-    console.log("[Auth] User info retrieved:", user);
+    const info = Platform.OS === "web"
+      ? window.localStorage.getItem(USER_INFO_KEY)
+      : await SecureStore.getItemAsync(USER_INFO_KEY);
+    if (!info) return null;
+    const user = parseUserInfo(info);
+    if (!user) await clearUserInfo();
     return user;
   } catch (error) {
-    console.error("[Auth] Failed to get user info:", error);
+    console.error("[Auth] Failed to get user info", error instanceof Error ? error.message : "unknown error");
     return null;
   }
 }
 
 export async function setUserInfo(user: User): Promise<void> {
   try {
-    console.log("[Auth] Setting user info...", user);
-
+    const serialized = JSON.stringify({ ...user, lastSignedIn: user.lastSignedIn.toISOString() });
     if (Platform.OS === "web") {
-      // Use localStorage for web
-      window.localStorage.setItem(USER_INFO_KEY, JSON.stringify(user));
-      console.log("[Auth] User info stored in localStorage successfully");
-      return;
+      window.localStorage.setItem(USER_INFO_KEY, serialized);
+    } else {
+      await SecureStore.setItemAsync(USER_INFO_KEY, serialized);
     }
-
-    // Use SecureStore for native
-    await SecureStore.setItemAsync(USER_INFO_KEY, JSON.stringify(user));
-    console.log("[Auth] User info stored in SecureStore successfully");
   } catch (error) {
-    console.error("[Auth] Failed to set user info:", error);
+    console.error("[Auth] Failed to set user info", error instanceof Error ? error.message : "unknown error");
   }
 }
 
 export async function clearUserInfo(): Promise<void> {
   try {
     if (Platform.OS === "web") {
-      // Use localStorage for web
       window.localStorage.removeItem(USER_INFO_KEY);
-      return;
+    } else {
+      await SecureStore.deleteItemAsync(USER_INFO_KEY);
     }
-
-    // Use SecureStore for native
-    await SecureStore.deleteItemAsync(USER_INFO_KEY);
   } catch (error) {
-    console.error("[Auth] Failed to clear user info:", error);
+    console.error("[Auth] Failed to clear user info", error instanceof Error ? error.message : "unknown error");
   }
 }

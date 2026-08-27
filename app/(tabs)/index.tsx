@@ -5,7 +5,7 @@ import * as ScreenOrientation from "expo-screen-orientation";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
 import { Asset } from "expo-asset";
-import { setAudioModeAsync, setIsAudioActiveAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
+import { requestRecordingPermissionsAsync, setAudioModeAsync, setIsAudioActiveAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useVideoPlayer, VideoView, type VideoPlayer } from "expo-video";
 import {
@@ -537,6 +537,7 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [seekPreviewTime, setSeekPreviewTime] = useState<number | null>(null);
   const [seekActive, setSeekActive] = useState(false);
+  const [audioSamplingEnabled, setAudioSamplingEnabled] = useState(false);
   const [hiddenTrackIds, setHiddenTrackIds] = useState<string[]>([]);
   const [deviceBannerVisible, setDeviceBannerVisible] = useState(false);
   const [batteryLevel, setBatteryLevel] = useState<number | null>(null);
@@ -569,6 +570,7 @@ export default function HomeScreen() {
   const coverRotation = useRef(new Animated.Value(0)).current;
   const endHandled = useRef(false);
   const coverScanId = useRef(0);
+  const playOperationId = useRef(0);
   const statusRef = useRef(status);
   const activeTrackRef = useRef(activeTrack);
   const playbackSpeedRef = useRef(playbackSpeed);
@@ -579,6 +581,7 @@ export default function HomeScreen() {
   const playbackResumeRef = useRef<PlaybackResume | null>(null);
   const lastResumeSaveAtRef = useRef(0);
   const restoredPlaybackRef = useRef(false);
+  const audioSamplingPermissionRef = useRef<boolean | null>(null);
   const localVideoPlayerRef = useRef<VideoPlayer | null>(null);
   const videoManualPlayback = useRef(false);
   localVideoPlayerRef.current = localVideoPlayer;
@@ -980,6 +983,7 @@ export default function HomeScreen() {
   }
 
   function removeTrackFromLibrary(track: Track) {
+    if (activeTrack?.id === track.id) playOperationId.current += 1;
     setActionTrack(null);
     setHiddenTrackIds((items) => items.includes(track.id) ? items : [...items, track.id]);
     setFavorites((items) => items.filter((id) => id !== track.id));
@@ -1006,7 +1010,24 @@ export default function HomeScreen() {
     applyPitchPreservingPlaybackRate(audioPlayer, rate);
   }
 
+  const ensureAudioSamplingPermission = useCallback(async () => {
+    if (Platform.OS === "web") return false;
+    if (audioSamplingPermissionRef.current !== null) return audioSamplingPermissionRef.current;
+    try {
+      const permission = await requestRecordingPermissionsAsync();
+      const granted = Boolean(permission.granted);
+      audioSamplingPermissionRef.current = granted;
+      setAudioSamplingEnabled(granted);
+      return granted;
+    } catch {
+      audioSamplingPermissionRef.current = false;
+      return false;
+    }
+  }, []);
+
   async function playTrack(track: Track, options: PlayTrackOptions = {}) {
+    const operationId = ++playOperationId.current;
+    const isCurrentOperation = () => operationId === playOperationId.current;
     try {
       const savedResume = playbackResumeRef.current?.trackId === track.id ? playbackResumeRef.current : null;
       const targetSpeed = normalizePlaybackSpeed(savedResume?.speed ?? playbackSpeedRef.current);
@@ -1015,11 +1036,15 @@ export default function HomeScreen() {
       let uri = track.uri;
       if (Platform.OS !== "web" && track.assetId) {
         const info = await MediaLibrary.getAssetInfoAsync(track.assetId).catch(() => undefined);
+        if (!isCurrentOperation()) return;
         uri = info?.localUri ?? uri;
       }
       if (!uri) return;
       const nextTrack = { ...track, uri };
       const coverPromise = track.coverUri ? Promise.resolve(track.coverUri) : readEmbeddedCover(uri);
+      const samplingGranted = await ensureAudioSamplingPermission();
+      if (samplingGranted) audioPlayer.setAudioSamplingEnabled(true);
+      if (!isCurrentOperation()) return;
 
       // Replace the source first, then explicitly start it. Do not seek before the
       // native player has accepted the new source because that can leave Android paused.
@@ -1032,7 +1057,9 @@ export default function HomeScreen() {
       // paused without throwing an error.
       for (let attempt = 0; attempt < 30 && !audioPlayer.isLoaded; attempt += 1) {
         await new Promise<void>((resolve) => setTimeout(resolve, 50));
+        if (!isCurrentOperation()) return;
       }
+      if (!isCurrentOperation()) return;
       coverRotation.stopAnimation();
       coverRotation.setValue(0);
       setActiveTrack(nextTrack);
@@ -1043,16 +1070,20 @@ export default function HomeScreen() {
         const duration = audioPlayer.duration || nextTrack.duration || 0;
         const resumePosition = duration > 1 ? Math.min(savedResume.position, Math.max(0, duration - 0.05)) : savedResume.position;
         await audioPlayer.seekTo(resumePosition).catch(() => undefined);
+        if (!isCurrentOperation()) return;
       }
+      if (!isCurrentOperation()) return;
       if (options.openPlayer !== false) setIsExpanded(true);
       if (options.autoPlay !== false) audioPlayer.play();
 
       const coverUri = await coverPromise;
+      if (!isCurrentOperation()) return;
       if (coverUri) {
         setActiveTrack((current) => current?.id === track.id ? { ...current, coverUri } : current);
         setTracks((current) => current.map((item) => item.id === track.id ? { ...item, coverUri } : item));
       }
     } catch {
+      if (!isCurrentOperation()) return;
       if (track.uri) {
         setActiveTrack(track);
         if (options.openPlayer !== false) setIsExpanded(true);
@@ -1218,7 +1249,7 @@ export default function HomeScreen() {
   return (
     <ScreenContainer edges={["bottom", "left", "right"]} containerClassName="bg-black">
         <View style={styles.screen} {...swipeResponder.panHandlers}>
-          <AmbientLights color={wallpaperTheme.accent} />
+          <AmbientLights color={wallpaperTheme.accent} audioPlayer={audioPlayer} audioSamplingEnabled={audioSamplingEnabled} />
           <View style={styles.header}>
           <View style={styles.brand}><Logo size={38} /><Text style={styles.brandName}>one</Text></View>
           <View style={styles.headerActions}>

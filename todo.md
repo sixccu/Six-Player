@@ -823,3 +823,22 @@
 - [x] Preservar o pitch original ao alterar a velocidade de reprodução
 - [x] Validar velocidades de 0.5x a 2x, troca de faixa e retomada persistida
 - [x] Salvar checkpoint da correção de pitch
+
+- [ ] Auditar estrutura, dependências, configurações e histórico recente
+- [ ] Auditar aplicação, navegação, interface e gerenciamento de estado
+- [ ] Auditar áudio, visualizador, notificações, segundo plano e Android
+- [ ] Auditar APIs, modo offline, login, armazenamento, permissões e segurança
+- [ ] Executar validações estáticas, testes, build e revisar riscos futuros
+- [ ] Entregar relatório técnico completo sem alterações de código
+
+- [ ] Analisar o conteúdo anexado e classificar seus achados
+- [ ] Comparar o conteúdo anexado com o estado atual do projeto
+- [ ] Consolidar divergências e próximos passos sem corrigir código
+
+- [x] Sanitizar logs de autenticação e API sem tokens, cookies, headers ou corpos de resposta completos
+- [x] Tornar o parsing de usuário persistido resiliente e remover dados corrompidos
+- [x] Validar a sessão nativa no servidor antes de aceitar usuário em cache
+- [x] Limpar token e cache local quando a sessão nativa estiver ausente ou inválida
+- [x] Implementar tokens de geração para evitar corridas em playTrack e prepare
+- [x] Reestruturar pipeline do visualizador para reação real ao áudio
+- [ ] Validar configuração MediaSession, permissões Android e pipeline AAB
