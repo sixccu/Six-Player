@@ -792,3 +792,6 @@
 - [x] Remover a opção/tela de Wallpaper e limpar utilitários, teste e rota remotos
 - [x] Validar TypeScript, lint, testes, build e prévia visual da restauração
 - [x] Salvar checkpoint da restauração do fundo ambiente e do tema por capa
+
+- [x] Aumentar as duas bolas ambientes para igualar a escala visual anterior
+- [x] Validar o novo tamanho e posicionamento em retrato e paisagem

@@ -70,8 +70,8 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#000", overflow: "hidden" },
   ambientContainer: { ...StyleSheet.absoluteFillObject, overflow: "hidden", backgroundColor: "#000" },
-  ambientBallTop: { position: "absolute", top: -118, left: -116, width: 260, height: 260, borderRadius: 130, backgroundColor: "rgba(115,115,115,0.2)" },
-  ambientBallBottom: { position: "absolute", right: -124, bottom: -126, width: 270, height: 270, borderRadius: 135, backgroundColor: "rgba(115,115,115,0.2)" },
+  ambientBallTop: { position: "absolute", top: 4, left: -76, width: 260, height: 260, borderRadius: 130, backgroundColor: "rgba(115,115,115,0.2)" },
+  ambientBallBottom: { position: "absolute", right: -140, bottom: -44, width: 260, height: 260, borderRadius: 130, backgroundColor: "rgba(115,115,115,0.2)" },
   content: { flex: 1, paddingHorizontal: 22, paddingTop: 24, zIndex: 1 },
   topBar: { flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 34 },
   backButton: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },
