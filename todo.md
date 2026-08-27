@@ -622,3 +622,6 @@
 - [x] Ajustar o círculo giratório da capa no mini-player
 - [x] Deixar somente o botão de pausa/reprodução na cápsula inferior
 - [x] Validar a rotação e o botão único em retrato e paisagem
+- [x] Deslocar levemente a capa giratória para a direita dentro da cápsula
+- [x] Deslocar o botão de pausa para a direita sem alterar a altura e a largura
+- [x] Validar o alinhamento em retrato e paisagem
