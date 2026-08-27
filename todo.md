@@ -850,3 +850,12 @@
 - [x] Restaurar bolas sem reação ao áudio, apenas com movimento ambiente lento
 - [x] Exibir as bolas também no player expandido
 - [x] Adicionar ação de aleatório e ação de remoção nas notificações de mídia
+
+- [x] Criar abertura personalizada com ícone musical central em fundo preto
+- [x] Adicionar zoom curto e suave ao ícone durante a abertura
+- [x] Adicionar efeito sonoro discreto de inicialização, sem iniciar música automaticamente
+- [x] Validar que a abertura nativa e a abertura personalizada não fiquem duplicadas ou longas demais
+
+- [x] Remover completamente o efeito sonoro da abertura e o arquivo de áudio associado
+- [x] Exibir somente o ícone musical do logo, sem fundo, com mini zoom
+- [x] Revalidar a abertura e salvar um checkpoint sem mídia grande
