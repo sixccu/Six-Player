@@ -721,3 +721,7 @@
 - [x] Reorganizar a bandeja com Excluir e velocidade atual na mesma linha
 - [x] Colocar a cápsula ampla do slider abaixo dos botões
 - [x] Validar o layout conforme a referência vertical enviada
+
+- [x] Remover o indicador circular do slider de velocidade
+- [x] Aplicar aproximadamente 30% de opacidade ao preenchimento branco
+- [x] Validar o arraste e a leitura visual do valor sem o pontinho
