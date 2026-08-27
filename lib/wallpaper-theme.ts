@@ -6,7 +6,7 @@ export type WallpaperTheme = {
   accentText: string;
 };
 
-const DEFAULT_WALLPAPER_ACCENT = "#0f7188";
+const DEFAULT_WALLPAPER_ACCENT = "#303030";
 
 function normalizeHex(value: string | undefined) {
   const raw = value?.replace("#", "").trim() ?? "";

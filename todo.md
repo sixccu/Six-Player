@@ -814,3 +814,8 @@
 - [x] Evitar o flash branco usando a cor da capa desde a seleção da faixa
 - [x] Validar tema inicial e troca de faixa sem regressão
 - [x] Salvar checkpoint da correção do tema inicial
+
+- [x] Iniciar todos os controles temáticos em cinza escuro consistente
+- [x] Transicionar suavemente do cinza escuro para a cor dominante da capa
+- [x] Validar ausência de branco no estado inicial e troca de faixa
+- [x] Salvar checkpoint da transição de tema

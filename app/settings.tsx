@@ -10,7 +10,7 @@ export default function SettingsScreen() {
   return (
     <View style={styles.screen}>
       <StatusBar hidden />
-      <AmbientLights color="#ffffff" />
+      <AmbientLights color="#303030" />
       <View style={styles.content}>
         <View style={styles.topBar}>
           <Pressable onPress={() => router.back()} hitSlop={14} style={({ pressed }) => [styles.backButton, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Voltar">

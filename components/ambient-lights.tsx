@@ -6,10 +6,10 @@ function withAlpha(hex: string, alpha: number) {
   const red = Number.parseInt(normalized.slice(0, 2), 16);
   const green = Number.parseInt(normalized.slice(2, 4), 16);
   const blue = Number.parseInt(normalized.slice(4, 6), 16);
-  return `rgba(${Number.isFinite(red) ? red : 255}, ${Number.isFinite(green) ? green : 255}, ${Number.isFinite(blue) ? blue : 255}, ${alpha})`;
+  return `rgba(${Number.isFinite(red) ? red : 48}, ${Number.isFinite(green) ? green : 48}, ${Number.isFinite(blue) ? blue : 48}, ${alpha})`;
 }
 
-export function AmbientLights({ color = "#ffffff" }: { color?: string }) {
+export function AmbientLights({ color = "#303030" }: { color?: string }) {
   const drift = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
