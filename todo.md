@@ -588,3 +588,6 @@
 - [x] Validar o contraste do wallpaper escurecido em retrato e paisagem
 - [x] Escurecer mais um pouco o fundo do wallpaper sem prejudicar a iluminação
 - [x] Validar o novo contraste do wallpaper no app
+- [x] Substituir o mini-player inferior por uma barra preta arredondada com capa circular e controles anterior, pausa/reprodução e próxima
+- [x] Fixar a nova barra compacta junto ao rodapé sem cobrir a navegação
+- [x] Validar os controles da barra inferior em retrato e paisagem
