@@ -705,3 +705,7 @@
 - [x] Refinar a barra de velocidade com visual semelhante ao controle de brilho do celular
 - [x] Manter preenchimento progressivo, indicador circular e bordas arredondadas
 - [x] Validar o novo acabamento visual sem alterar o intervalo de 0,5x a 2x
+
+- [x] Ajustar o slider para usar trilho na cor do wallpaper e preenchimento branco progressivo
+- [x] Manter o círculo branco acompanhando o valor e exibir 0,5x, valor atual e 2x
+- [x] Validar o visual do slider conforme a referência enviada

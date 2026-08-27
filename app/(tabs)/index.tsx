@@ -153,8 +153,8 @@ function SpeedSlider({ value, onChange, accent, accentText, accentBorder }: { va
         accessibilityLabel="Velocidade de reprodução"
         accessibilityValue={{ min: 0.5, max: 2, now: normalizePlaybackSpeed(value) }}
       >
-        <View style={[styles.speedSliderFill, { width: width * progress, backgroundColor: accent }]} />
-        <View style={[styles.speedSliderThumb, { left: Math.max(0, width * progress - 11), backgroundColor: accentText, shadowColor: accent }]} />
+        <View style={[styles.speedSliderFill, { width: width * progress, backgroundColor: "#fff" }]} />
+        <View style={[styles.speedSliderThumb, { left: Math.max(0, width * progress - 11), backgroundColor: "#fff", borderColor: accent, shadowColor: accent }]} />
       </View>
     </View>
   );
