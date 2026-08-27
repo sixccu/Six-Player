@@ -155,6 +155,11 @@ function patchMediaControlService(projectRoot) {
     "ACTION_SET_RATING ->",
   );
   apply(
+    /(android\.R\.drawable\.ic_media_pause,\n\s+"Stop",\n\s+createPendingIntent\(ACTION_STOP\))/, 
+    'android.R.drawable.ic_menu_close_clear_cancel,\n            "Fechar",\n            createPendingIntent(ACTION_STOP)',
+    'android.R.drawable.ic_menu_close_clear_cancel',
+  );
+  apply(
     /("skipForward", "skipBackward", "stop")/,
     '"shuffle", "setRating", "skipForward", "skipBackward", "stop"',
     '"shuffle", "setRating", "skipForward", "skipBackward", "stop"',

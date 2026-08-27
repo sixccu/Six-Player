@@ -846,3 +846,7 @@
 - [x] Reorganizar a tela do player em modo paisagem com composição horizontal semelhante a desktop
 - [x] Distribuir player, controles e fila de faixas sem sobreposição ou corte em paisagem
 - [x] Validar que o modo retrato permaneça visualmente inalterado
+
+- [x] Restaurar bolas sem reação ao áudio, apenas com movimento ambiente lento
+- [x] Exibir as bolas também no player expandido
+- [x] Adicionar ação de aleatório e ação de remoção nas notificações de mídia

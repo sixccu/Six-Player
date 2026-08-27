@@ -39,6 +39,8 @@ describe("with-one-audio-metadata media control patch", () => {
     expect(patched).toContain('addAction(ACTION_SHUFFLE)');
     expect(patched).toContain('"Shuffle"');
     expect(patched).toContain('"Like"');
+    expect(patched).toContain('android.R.drawable.ic_menu_close_clear_cancel');
+    expect(patched).toContain('"Fechar"');
     expect(patched).toContain("METADATA_KEY_DISPLAY_TITLE");
     expect(patched).toContain("METADATA_KEY_DISPLAY_SUBTITLE");
     expect(patched.match(/ACTION_SHUFFLE/g)?.length).toBe(4);

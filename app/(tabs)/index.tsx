@@ -5,7 +5,7 @@ import * as ScreenOrientation from "expo-screen-orientation";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
 import { Asset } from "expo-asset";
-import { requestRecordingPermissionsAsync, setAudioModeAsync, setIsAudioActiveAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
+import { setAudioModeAsync, setIsAudioActiveAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useVideoPlayer, VideoView, type VideoPlayer } from "expo-video";
 import {
@@ -537,7 +537,6 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [seekPreviewTime, setSeekPreviewTime] = useState<number | null>(null);
   const [seekActive, setSeekActive] = useState(false);
-  const [audioSamplingEnabled, setAudioSamplingEnabled] = useState(false);
   const [hiddenTrackIds, setHiddenTrackIds] = useState<string[]>([]);
   const [deviceBannerVisible, setDeviceBannerVisible] = useState(false);
   const [batteryLevel, setBatteryLevel] = useState<number | null>(null);
@@ -581,7 +580,6 @@ export default function HomeScreen() {
   const playbackResumeRef = useRef<PlaybackResume | null>(null);
   const lastResumeSaveAtRef = useRef(0);
   const restoredPlaybackRef = useRef(false);
-  const audioSamplingPermissionRef = useRef<boolean | null>(null);
   const localVideoPlayerRef = useRef<VideoPlayer | null>(null);
   const videoManualPlayback = useRef(false);
   localVideoPlayerRef.current = localVideoPlayer;
@@ -917,7 +915,7 @@ export default function HomeScreen() {
         commandWithShuffle.SHUFFLE = "shuffle";
         const shuffleCommand = commandWithShuffle.SHUFFLE as unknown as (typeof mediaControl.Command)[keyof typeof mediaControl.Command];
         await mediaControl.MediaControl.enableMediaControls({
-          capabilities: [mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.NEXT_TRACK, shuffleCommand, mediaControl.Command.SET_RATING, mediaControl.Command.SEEK],
+          capabilities: [mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.STOP, mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.NEXT_TRACK, shuffleCommand, mediaControl.Command.SET_RATING, mediaControl.Command.SEEK],
           compactCapabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.NEXT_TRACK],
           notification: { color: "#28143f", showWhenClosed: true },
         });
@@ -926,6 +924,10 @@ export default function HomeScreen() {
           if (event.command === mediaControl.Command.NEXT_TRACK) skipRef.current(1);
           if (event.command === mediaControl.Command.PREVIOUS_TRACK) skipRef.current(-1);
           if (event.command === mediaControl.Command.PLAY || event.command === mediaControl.Command.PAUSE) togglePlayRef.current();
+          if (event.command === mediaControl.Command.STOP) {
+            audioPlayer.pause();
+            void mediaControl.MediaControl.disableMediaControls().catch(() => undefined);
+          }
           if (event.command === mediaControl.Command.SEEK) {
             const position = Number(event.data?.position);
             if (Number.isFinite(position) && position >= 0) seekFromMediaControlRef.current(position);
@@ -944,7 +946,7 @@ export default function HomeScreen() {
       removeMediaListenerRef.current = null;
       void mediaControlRef.current?.MediaControl.disableMediaControls().catch(() => undefined);
     };
-  }, []);
+  }, [audioPlayer]);
 
   useEffect(() => {
     coverRotation.stopAnimation();
@@ -1010,21 +1012,6 @@ export default function HomeScreen() {
     applyPitchPreservingPlaybackRate(audioPlayer, rate);
   }
 
-  const ensureAudioSamplingPermission = useCallback(async () => {
-    if (Platform.OS === "web") return false;
-    if (audioSamplingPermissionRef.current !== null) return audioSamplingPermissionRef.current;
-    try {
-      const permission = await requestRecordingPermissionsAsync();
-      const granted = Boolean(permission.granted);
-      audioSamplingPermissionRef.current = granted;
-      setAudioSamplingEnabled(granted);
-      return granted;
-    } catch {
-      audioSamplingPermissionRef.current = false;
-      return false;
-    }
-  }, []);
-
   async function playTrack(track: Track, options: PlayTrackOptions = {}) {
     const operationId = ++playOperationId.current;
     const isCurrentOperation = () => operationId === playOperationId.current;
@@ -1042,8 +1029,6 @@ export default function HomeScreen() {
       if (!uri) return;
       const nextTrack = { ...track, uri };
       const coverPromise = track.coverUri ? Promise.resolve(track.coverUri) : readEmbeddedCover(uri);
-      const samplingGranted = await ensureAudioSamplingPermission();
-      if (samplingGranted) audioPlayer.setAudioSamplingEnabled(true);
       if (!isCurrentOperation()) return;
 
       // Replace the source first, then explicitly start it. Do not seek before the
@@ -1249,7 +1234,7 @@ export default function HomeScreen() {
   return (
     <ScreenContainer edges={["bottom", "left", "right"]} containerClassName="bg-black">
         <View style={styles.screen} {...swipeResponder.panHandlers}>
-          <AmbientLights color={wallpaperTheme.accent} audioPlayer={audioPlayer} audioSamplingEnabled={audioSamplingEnabled} />
+          <AmbientLights color={wallpaperTheme.accent} />
           <View style={styles.header}>
           <View style={styles.brand}><Logo size={38} /><Text style={styles.brandName}>one</Text></View>
           <View style={styles.headerActions}>
@@ -1328,7 +1313,7 @@ export default function HomeScreen() {
         )}
       </View>
       <Modal visible={isExpanded} animationType="slide" onRequestClose={() => setIsExpanded(false)}>
-        <View style={[styles.playerScreen, isLandscape && styles.playerScreenLandscape, { paddingTop: 0, paddingLeft: isLandscape ? Math.max(18, insets.left + 12) : undefined, paddingRight: isLandscape ? Math.max(18, insets.right + 12) : undefined }]}><View style={[styles.playerColumn, isLandscape && styles.playerColumnLandscape]}><View style={[styles.playerTopBar, isLandscape && styles.playerTopBarLandscape]}><Pressable onPress={() => setIsExpanded(false)} style={[styles.closeButton, isLandscape && styles.closeButtonLandscape]} hitSlop={15} accessibilityLabel="Fechar player"><MaterialIcons name="keyboard-arrow-down" size={30} color="#fff" /></Pressable></View>
+        <View style={[styles.playerScreen, isLandscape && styles.playerScreenLandscape, { paddingTop: 0, paddingLeft: isLandscape ? Math.max(18, insets.left + 12) : undefined, paddingRight: isLandscape ? Math.max(18, insets.right + 12) : undefined }]}><AmbientLights color={wallpaperTheme.accent} /><View style={[styles.playerColumn, isLandscape && styles.playerColumnLandscape]}><View style={[styles.playerTopBar, isLandscape && styles.playerTopBarLandscape]}><Pressable onPress={() => setIsExpanded(false)} style={[styles.closeButton, isLandscape && styles.closeButtonLandscape]} hitSlop={15} accessibilityLabel="Fechar player"><MaterialIcons name="keyboard-arrow-down" size={30} color="#fff" /></Pressable></View>
           {activeTrack && <>
             <Animated.View style={[styles.cover, isLandscape && styles.coverLandscape, { marginTop: playerTopInset }, isLandscape && { width: landscapeCoverSize, height: landscapeCoverSize, borderRadius: landscapeCoverSize / 2 }, { transform: [{ rotate: spin }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
             <View style={[styles.playerMetaRow, isLandscape && styles.playerMetaRowLandscape]}><View style={styles.playerMeta}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text><ArtistLabel artist={activeTrack.artist} bitrateMbps={activeTrack.bitrateMbps} style={styles.playerArtist} /></View><Pressable onPress={() => Linking.openURL(INSTAGRAM_URL)} hitSlop={12} accessibilityLabel="Instagram @onexxe" style={styles.instagramButton}><MaterialCommunityIcons name="instagram" size={31} color="#fff" /></Pressable></View>
