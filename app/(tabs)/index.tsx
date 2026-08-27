@@ -1401,7 +1401,6 @@ export default function HomeScreen() {
                 accessibilityLabel="Alterar velocidade de reprodução"
                 accessibilityState={{ expanded: speedOptionsOpen }}
               >
-                <MaterialIcons name="speed" size={24} color={wallpaperTheme.accentText} />
                 <Text style={[styles.actionSheetDeleteText, { color: wallpaperTheme.accentText }]}>{formatPlaybackSpeed(playbackSpeed)}</Text>
               </Pressable>
             </View>

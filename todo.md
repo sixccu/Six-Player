@@ -709,3 +709,7 @@
 - [x] Ajustar o slider para usar trilho na cor do wallpaper e preenchimento branco progressivo
 - [x] Manter o círculo branco acompanhando o valor e exibir 0,5x, valor atual e 2x
 - [x] Validar o visual do slider conforme a referência enviada
+
+- [x] Reproduzir o formato do slider mostrado no vídeo de referência
+- [x] Remover qualquer ícone de sol e exibir somente os valores de velocidade
+- [x] Validar o slider temático, o preenchimento branco e o arraste após o ajuste
