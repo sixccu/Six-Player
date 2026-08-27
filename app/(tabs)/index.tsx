@@ -109,11 +109,11 @@ function formatTime(value = 0) {
 }
 
 function ArtistLabel({ artist, bitrateMbps, style }: { artist: string; bitrateMbps?: number; style: object }) {
-  const formattedBitrate = formatBitrateMbps(bitrateMbps);
+  const formattedBitrate = formatBitrateK(bitrateMbps);
   return (
     <View style={styles.artistLabel}>
       <Text numberOfLines={1} style={[style, styles.artistText]}>{artist}</Text>
-      {formattedBitrate ? <Text style={[styles.artistBitrate, { color: "#777" }]}>{formattedBitrate}</Text> : null}
+      {formattedBitrate ? <Text style={[styles.artistBitrate, { color: "rgba(255,255,255,0.3)" }]}>{formattedBitrate}</Text> : null}
     </View>
   );
 }
@@ -371,11 +371,13 @@ type EmbeddedAudioMetadata = {
 function bitrateToMbps(value?: string | number) {
   const bitsPerSecond = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(bitsPerSecond) || bitsPerSecond <= 0) return undefined;
-  return Math.round((bitsPerSecond / 1_000_000) * 100) / 100;
+  return Math.round((bitsPerSecond / 1_000_000) * 1000) / 1000;
 }
 
-function formatBitrateMbps(value?: number) {
-  return value && value > 0 ? value.toFixed(2) : undefined;
+function formatBitrateK(value?: number) {
+  if (!value || value <= 0) return undefined;
+  const kilobitsPerSecond = Math.round(value * 1000);
+  return `${kilobitsPerSecond}K`;
 }
 
 async function readEmbeddedAudioMetadata(uri?: string): Promise<EmbeddedAudioMetadata | undefined> {

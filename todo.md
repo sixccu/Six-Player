@@ -739,3 +739,7 @@
 - [x] Exibir a taxa de bits da música somente em numeração Mbps
 - [x] Alinhar a numeração Mbps à direita do artista nas faixas
 - [x] Validar fallback quando a taxa não estiver disponível nos metadados
+
+- [x] Formatar a taxa de bits como `320K` em vez de Mbps
+- [x] Manter o bitrate alinhado à direita do artista
+- [x] Aplicar 30% de opacidade ao texto do bitrate
