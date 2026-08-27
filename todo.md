@@ -671,3 +671,10 @@
 - [x] Fazer o mini-player descer ao abrir a bandeja dos três pontinhos
 - [x] Fazer o mini-player retornar à posição normal ao fechar a bandeja
 - [x] Validar a animação em retrato e paisagem
+- [x] Esconder totalmente o mini-player enquanto a bandeja dos três pontinhos estiver aberta
+- [x] Reduzir a opacidade visual do wallpaper para 30%
+- [x] Deslocar o wallpaper levemente para a direita sem sair do enquadramento
+- [x] Validar bandeja, wallpaper e orientações em retrato e paisagem
+- [x] Fazer o wallpaper preencher toda a tela em qualquer orientação
+- [x] Garantir margem de cobertura durante o zoom e o deslocamento animado
+- [x] Validar ausência de bordas e áreas vazias em retrato e paisagem
