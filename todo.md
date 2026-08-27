@@ -602,3 +602,7 @@
 - [x] Reduzir a opacidade do mini-player inferior para 30%
 - [x] Puxar levemente a área inferior da barra até o limite da tela sem criar espaço
 - [x] Validar contraste e posição da barra após o ajuste
+- [x] Corrigir o wallpaper para não transbordar pelas bordas da área do app
+- [x] Ajustar o recorte para preencher a área disponível sem deformar a imagem
+- [x] Validar o enquadramento em retrato e paisagem
+- [x] Aplicar somente zoom interno no wallpaper em movimento, preservando o enquadramento e sem alterar o design
