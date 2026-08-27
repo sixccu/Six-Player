@@ -743,3 +743,7 @@
 - [x] Formatar a taxa de bits como `320K` em vez de Mbps
 - [x] Manter o bitrate alinhado à direita do artista
 - [x] Aplicar 30% de opacidade ao texto do bitrate
+
+- [x] Reposicionar o bitrate na linha do artista conforme a marcação vermelha
+- [x] Adicionar botão de compartilhar no lado direito conforme a marcação verde
+- [x] Validar compartilhamento, alinhamento e opacidade do bitrate
