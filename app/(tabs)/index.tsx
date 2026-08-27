@@ -70,6 +70,7 @@ type PlaybackResume = {
 
 type PlayTrackOptions = {
   openPlayer?: boolean;
+  autoPlay?: boolean;
 };
 
 function normalizeMediaName(value: string) {
@@ -770,7 +771,7 @@ export default function HomeScreen() {
       : undefined;
     if (!resumeTrack) return;
     restoredPlaybackRef.current = true;
-    void playTrackRef.current(resumeTrack, { openPlayer: false });
+    void playTrackRef.current(resumeTrack, { openPlayer: false, autoPlay: false });
   }, [resumeStateLoaded, tracks]);
 
   useEffect(() => {
@@ -1036,7 +1037,7 @@ export default function HomeScreen() {
         await audioPlayer.seekTo(resumePosition).catch(() => undefined);
       }
       if (options.openPlayer !== false) setIsExpanded(true);
-      audioPlayer.play();
+      if (options.autoPlay !== false) audioPlayer.play();
 
       const coverUri = await coverPromise;
       if (coverUri) {
@@ -1046,8 +1047,8 @@ export default function HomeScreen() {
     } catch {
       if (track.uri) {
         setActiveTrack(track);
-        setIsExpanded(true);
-        audioPlayer.play();
+        if (options.openPlayer !== false) setIsExpanded(true);
+        if (options.autoPlay !== false) audioPlayer.play();
       }
     }
   }

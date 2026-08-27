@@ -725,3 +725,7 @@
 - [x] Remover o indicador circular do slider de velocidade
 - [x] Aplicar aproximadamente 30% de opacidade ao preenchimento branco
 - [x] Validar o arraste e a leitura visual do valor sem o pontinho
+
+- [x] Impedir reprodução automática ao abrir o app
+- [x] Restaurar faixa, posição e velocidade mantendo o player pausado
+- [x] Validar que tocar em reproduzir continua iniciando a música normalmente
