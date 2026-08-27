@@ -717,3 +717,7 @@
 - [x] Fazer o preenchimento branco avançar continuamente até o indicador
 - [x] Fazer o branco cobrir toda a cápsula ao atingir 2x
 - [x] Validar o comportamento visual exatamente conforme a imagem enviada
+
+- [x] Reorganizar a bandeja com Excluir e velocidade atual na mesma linha
+- [x] Colocar a cápsula ampla do slider abaixo dos botões
+- [x] Validar o layout conforme a referência vertical enviada
