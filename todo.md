@@ -609,3 +609,6 @@
 - [x] Escurecer um pouco mais o wallpaper sem remover sua iluminação dinâmica
 - [x] Puxar levemente a barra inferior para baixo, mantendo cantos superiores arredondados e base reta
 - [x] Validar o contraste e a posição da barra em retrato e paisagem
+- [x] Recriar a cápsula inferior com laterais inclinadas/recortadas conforme a nova referência
+- [x] Manter a cápsula encostada ao limite inferior sem alterar os controles
+- [x] Validar o novo formato em retrato e paisagem
