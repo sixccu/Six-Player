@@ -32,6 +32,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
+import { AmbientLights } from "@/components/ambient-lights";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { getWallpaperTheme, lightenHex } from "@/lib/wallpaper-theme";
@@ -1196,6 +1197,7 @@ export default function HomeScreen() {
   return (
     <ScreenContainer edges={["bottom", "left", "right"]} containerClassName="bg-black">
         <View style={styles.screen} {...swipeResponder.panHandlers}>
+          <AmbientLights color={activeTrack?.dominantColor ?? "#ffffff"} />
           <View style={styles.header}>
           <View style={styles.brand}><Logo size={38} /><Text style={styles.brandName}>one</Text></View>
           <View style={styles.headerActions}>

@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { AmbientLights } from "@/components/ambient-lights";
 import { MaterialIcons } from "@expo/vector-icons";
 
 export default function SettingsScreen() {
@@ -9,6 +10,7 @@ export default function SettingsScreen() {
   return (
     <View style={styles.screen}>
       <StatusBar hidden />
+      <AmbientLights color="#ffffff" />
       <View style={styles.content}>
         <View style={styles.topBar}>
           <Pressable onPress={() => router.back()} hitSlop={14} style={({ pressed }) => [styles.backButton, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Voltar">

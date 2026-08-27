@@ -799,3 +799,7 @@
 - [x] Remover as bolas de fundo e restaurar o visual associado ao commit cd3ba847
 - [x] Validar que reprodução, notificações, tema e telas continuam funcionando sem as bolas
 - [x] Salvar checkpoint da remoção das bolas
+
+- [x] Restaurar as bolas de fundo no estilo exato do commit cd3ba847
+- [x] Validar o movimento ambiente escuro sem reação de Bass ou alterações no player
+- [x] Salvar checkpoint da restauração das bolas de referência
