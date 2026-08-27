@@ -763,3 +763,5 @@
 - [x] Substituir o ícone de compartilhar pelo avião de papel enviado, sem borda azul
 
 - [x] Substituir a imagem colorida do compartilhar por um ícone vetorial de avião de papel em traço preto
+
+- [x] Substituir o avião de papel pelo ícone vetorial de compartilhamento externo da referência

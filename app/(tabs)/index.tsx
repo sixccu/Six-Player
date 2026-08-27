@@ -479,11 +479,12 @@ function Logo({ size = 42 }: { size?: number }) {
   return <Image source={USER_LOGO} style={{ width: size, height: size, borderRadius: size / 2 }} />;
 }
 
-function PaperPlaneIcon({ color }: { color: string }) {
+function ShareExternalIcon({ color }: { color: string }) {
   return (
     <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" pointerEvents="none">
-      <Path d="M3 11.5L20.5 3.5L14 21L10.5 13.5L3 11.5Z" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-      <Path d="M10.5 13.5L20.5 3.5" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M9 4H6.5A2.5 2.5 0 0 0 4 6.5V17.5A2.5 2.5 0 0 0 6.5 20H17.5A2.5 2.5 0 0 0 20 17.5V15" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M13 4H20V11" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M20 4L10 14" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }
@@ -1462,7 +1463,7 @@ export default function HomeScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Compartilhar faixa"
                 >
-                  <PaperPlaneIcon color={wallpaperTheme.accentText} />
+                  <ShareExternalIcon color={wallpaperTheme.accentText} />
                 </Pressable>
               </View>
             )}
