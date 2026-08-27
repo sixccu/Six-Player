@@ -773,4 +773,4 @@
 - [x] Remover as músicas de teste embutidas no APK e suas referências no código
 - [x] Manter a biblioteca alimentada somente por músicas do armazenamento local do dispositivo
 - [x] Validar que o player continua funcionando sem faixas bundled
-- [ ] Enviar ao GitHub a versão validada sem as músicas embutidas
+- [x] Enviar ao GitHub a versão validada sem as músicas embutidas
