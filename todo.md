@@ -697,3 +697,7 @@
 - [x] Manter o wallpaper na mesma posição ao abrir a pesquisa
 - [x] Manter posição e opacidade de 30% do wallpaper na tela de definições
 - [x] Garantir consistência do wallpaper entre a tela inicial, pesquisa e engrenagem
+
+- [x] Substituir as opções fixas de velocidade por slider manual de 0,5x a 2x
+- [x] Atualizar velocidade durante o arraste e manter persistência entre faixas
+- [x] Validar slider, limites, tema e reprodução no Android (validação automatizada; teste físico recomendado)
