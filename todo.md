@@ -809,3 +809,8 @@
 - [x] Remover bordas arredondadas dos controles solicitados e definir a bandeja em 50% de opacidade
 - [x] Validar o cabeçalho, player, bandeja e layout responsivo
 - [x] Salvar checkpoint dos ajustes de controles e tema
+
+- [x] Restaurar os cantos arredondados do botão de pesquisa
+- [x] Evitar o flash branco usando a cor da capa desde a seleção da faixa
+- [x] Validar tema inicial e troca de faixa sem regressão
+- [x] Salvar checkpoint da correção do tema inicial
