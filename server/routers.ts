@@ -15,10 +15,10 @@ export const appRouter = router({
   wallpapers: router({
     list: publicProcedure.query(() => [
       {
-        id: "crystal-prism-blue",
-        name: "Cristais Prismáticos Azuis",
-        imageUrl: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663893537607/SGMMdhLDylAOsWXn.png",
-        themeColor: "#0f7188",
+        id: "original-purple",
+        name: "Original",
+        imageUrl: "/manus-storage/one/wallpapers/original-purple_143f6b7d.jpg",
+        themeColor: "#6a12d9",
       },
     ]),
   }),

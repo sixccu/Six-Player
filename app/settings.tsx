@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
+import { getApiBaseUrl } from "@/constants/oauth";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Animated, Easing, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -7,6 +8,7 @@ import { StatusBar } from "expo-status-bar";
 
 import { trpc } from "@/lib/trpc";
 import { getWallpaperTheme } from "@/lib/wallpaper-theme";
+import { resolveWallpaperUrl } from "@/lib/wallpaper-url";
 import { WALLPAPER_DRIFT, WALLPAPER_FALLBACK_ASSET, WALLPAPER_OPACITY, WALLPAPER_SHADE_COLOR } from "@/lib/wallpaper-constants";
 
 const SELECTED_WALLPAPER_KEY = "one.selectedWallpaper.v1";
@@ -19,7 +21,8 @@ type Wallpaper = {
 };
 
 function SettingsWallpaper({ imageUrl }: { imageUrl?: string }) {
-  const wallpaperSource = imageUrl ? { uri: imageUrl } : WALLPAPER_FALLBACK_ASSET;
+  const resolvedImageUrl = resolveWallpaperUrl(imageUrl, getApiBaseUrl());
+  const wallpaperSource = resolvedImageUrl ? { uri: resolvedImageUrl } : WALLPAPER_FALLBACK_ASSET;
   const drift = useState(() => new Animated.Value(0))[0];
 
   useEffect(() => {
@@ -106,7 +109,7 @@ export default function SettingsScreen() {
               const selected = selectedWallpaperId === wallpaper.id;
               return (
                 <Pressable key={wallpaper.id} onPress={() => void selectWallpaper(wallpaper)} style={({ pressed }) => [styles.wallpaperCard, selected && styles.wallpaperCardSelected, selected && { borderColor: wallpaperTheme.accentText }, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Selecionar ${wallpaper.name}`}>
-                  <Image source={{ uri: wallpaper.imageUrl }} style={styles.wallpaperPreview} resizeMode="cover" />
+                  <Image source={{ uri: resolveWallpaperUrl(wallpaper.imageUrl, getApiBaseUrl()) }} style={styles.wallpaperPreview} resizeMode="cover" />
                   <View style={styles.wallpaperNameOverlay}>
                     <Text style={styles.wallpaperName} numberOfLines={1}>{wallpaper.name}</Text>
                   </View>

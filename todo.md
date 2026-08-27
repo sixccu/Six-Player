@@ -765,3 +765,7 @@
 - [x] Substituir a imagem colorida do compartilhar por um ícone vetorial de avião de papel em traço preto
 
 - [x] Substituir o avião de papel pelo ícone vetorial de compartilhamento externo da referência
+
+- [x] Substituir o wallpaper padrão servido pelo backend pelo wallpaper roxo enviado
+- [x] Remover o wallpaper anterior do catálogo remoto sem apagar dados não relacionados
+- [x] Confirmar que o APK continua consultando o catálogo remoto e armazenando a seleção localmente

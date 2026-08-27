@@ -32,10 +32,12 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
+import { getApiBaseUrl } from "@/constants/oauth";
 import { trpc } from "@/lib/trpc";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { getWallpaperTheme, lightenHex } from "@/lib/wallpaper-theme";
+import { resolveWallpaperUrl } from "@/lib/wallpaper-url";
 import { formatPlaybackSpeed, normalizePlaybackSpeed, playbackSpeedFromOffset, playbackSpeedProgress } from "@/lib/playback-speed";
 import { WALLPAPER_DRIFT, WALLPAPER_FALLBACK_ASSET, WALLPAPER_OPACITY, WALLPAPER_SHADE_COLOR } from "@/lib/wallpaper-constants";
 
@@ -514,7 +516,8 @@ function RepeatModeIcon({ once, color }: { once: boolean; color: string }) {
 }
 
 function DynamicWallpaper({ imageUrl }: { imageUrl?: string }) {
-  const wallpaperSource = imageUrl ? { uri: imageUrl } : WALLPAPER_FALLBACK_ASSET;
+  const resolvedImageUrl = resolveWallpaperUrl(imageUrl, getApiBaseUrl());
+  const wallpaperSource = resolvedImageUrl ? { uri: resolvedImageUrl } : WALLPAPER_FALLBACK_ASSET;
   const lightDrift = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
