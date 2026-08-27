@@ -1268,7 +1268,7 @@ export default function HomeScreen() {
   const progressPercent = Math.max(0, Math.min(100, (displayedCurrentTime / progressDuration) * 100));
 
   return (
-    <ScreenContainer edges={["top", "bottom", "left", "right"]} containerClassName="bg-black">
+    <ScreenContainer edges={["bottom", "left", "right"]} containerClassName="bg-black">
         <View style={styles.screen} {...swipeResponder.panHandlers}>
           <DynamicWallpaper imageUrl={selectedWallpaper?.imageUrl} />
           <View style={styles.header}>

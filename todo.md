@@ -774,3 +774,6 @@
 - [x] Manter a biblioteca alimentada somente por músicas do armazenamento local do dispositivo
 - [x] Validar que o player continua funcionando sem faixas bundled
 - [x] Enviar ao GitHub a versão validada sem as músicas embutidas
+
+- [x] Corrigir a tela inicial para ocupar toda a área da tela sem o corte preto superior
+- [x] Validar tela inicial em retrato e paisagem sem alterar player, wallpaper e controles
