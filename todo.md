@@ -625,3 +625,6 @@
 - [x] Deslocar levemente a capa giratória para a direita dentro da cápsula
 - [x] Deslocar o botão de pausa para a direita sem alterar a altura e a largura
 - [x] Validar o alinhamento em retrato e paisagem
+- [x] Ajustar a opacidade do wallpaper de fundo para 40%
+- [x] Preservar o movimento e a camada escura do wallpaper
+- [x] Validar a opacidade em retrato e paisagem
