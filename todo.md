@@ -842,3 +842,7 @@
 - [x] Implementar tokens de geração para evitar corridas em playTrack e prepare
 - [x] Reestruturar pipeline do visualizador para reação real ao áudio
 - [ ] Validar configuração MediaSession, permissões Android e pipeline AAB
+
+- [x] Reorganizar a tela do player em modo paisagem com composição horizontal semelhante a desktop
+- [x] Distribuir player, controles e fila de faixas sem sobreposição ou corte em paisagem
+- [x] Validar que o modo retrato permaneça visualmente inalterado
