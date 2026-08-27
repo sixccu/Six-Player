@@ -615,3 +615,5 @@
 - [x] Reduzir bastante a altura da cápsula inferior para ficar como uma faixa baixa
 - [x] Diminuir levemente a largura e manter os controles centralizados
 - [x] Validar a nova proporção em retrato e paisagem
+- [x] Esticar levemente a largura da cápsula inferior sem aumentar sua altura
+- [x] Validar a nova largura em retrato e paisagem
