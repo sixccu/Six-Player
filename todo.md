@@ -619,3 +619,6 @@
 - [x] Validar a nova largura em retrato e paisagem
 - [x] Ajustar a cápsula inferior para altura de 45 e largura de 200
 - [x] Validar as novas dimensões em retrato e paisagem
+- [x] Ajustar o círculo giratório da capa no mini-player
+- [x] Deixar somente o botão de pausa/reprodução na cápsula inferior
+- [x] Validar a rotação e o botão único em retrato e paisagem
