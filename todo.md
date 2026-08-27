@@ -678,3 +678,22 @@
 - [x] Fazer o wallpaper preencher toda a tela em qualquer orientação
 - [x] Garantir margem de cobertura durante o zoom e o deslocamento animado
 - [x] Validar ausência de bordas e áreas vazias em retrato e paisagem
+- [x] Adicionar botão de velocidade ao lado de Excluir na bandeja
+- [x] Exibir opções de velocidade de 1,5x a 5x abaixo da bandeja (Android limita a 2x)
+- [x] Aplicar destaque temático à velocidade selecionada
+- [x] Aplicar a velocidade escolhida às próximas faixas
+- [x] Persistir faixa, posição e velocidade para retomar a reprodução
+- [x] Atualizar a biblioteca ao deslizar para baixo
+- [x] Validar velocidade, retomada e atualização das faixas
+- [x] Manter o wallpaper na mesma posição ao abrir a pesquisa
+- [x] Manter posição e opacidade de 30% do wallpaper na tela de definições
+- [x] Garantir consistência do wallpaper entre a tela inicial, pesquisa e engrenagem
+- [x] Manter o wallpaper na mesma posição ao abrir a pesquisa
+- [x] Manter posição e opacidade de 30% do wallpaper na tela de definições
+- [x] Garantir consistência do wallpaper entre a tela inicial, pesquisa e engrenagem
+- [x] Manter o wallpaper na mesma posição ao abrir a pesquisa
+- [x] Manter posição e opacidade de 30% do wallpaper na tela de definições
+- [x] Garantir consistência do wallpaper entre a tela inicial, pesquisa e engrenagem
+- [x] Manter o wallpaper na mesma posição ao abrir a pesquisa
+- [x] Manter posição e opacidade de 30% do wallpaper na tela de definições
+- [x] Garantir consistência do wallpaper entre a tela inicial, pesquisa e engrenagem

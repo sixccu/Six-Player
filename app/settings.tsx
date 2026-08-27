@@ -7,8 +7,7 @@ import { StatusBar } from "expo-status-bar";
 
 import { trpc } from "@/lib/trpc";
 import { getWallpaperTheme } from "@/lib/wallpaper-theme";
-
-const WALLPAPER_FALLBACK_ASSET = require("../assets/images/wallpaper-crystal-prism-blue.jpg");
+import { WALLPAPER_DRIFT, WALLPAPER_FALLBACK_ASSET, WALLPAPER_OPACITY, WALLPAPER_SHADE_COLOR } from "@/lib/wallpaper-constants";
 
 const SELECTED_WALLPAPER_KEY = "one.selectedWallpaper.v1";
 
@@ -26,8 +25,8 @@ function SettingsWallpaper({ imageUrl }: { imageUrl?: string }) {
   useEffect(() => {
     const animation = Animated.loop(
       Animated.sequence([
-        Animated.timing(drift, { toValue: 1, duration: 16000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(drift, { toValue: 0, duration: 18000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(drift, { toValue: 1, duration: WALLPAPER_DRIFT.forwardDuration, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(drift, { toValue: 0, duration: WALLPAPER_DRIFT.reverseDuration, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ]),
     );
     animation.start();
@@ -36,9 +35,9 @@ function SettingsWallpaper({ imageUrl }: { imageUrl?: string }) {
 
   const transform = {
     transform: [
-      { translateX: drift.interpolate({ inputRange: [0, 1], outputRange: [-12, 16] }) },
-      { translateY: drift.interpolate({ inputRange: [0, 1], outputRange: [8, -10] }) },
-      { scale: drift.interpolate({ inputRange: [0, 1], outputRange: [1.02, 1.06] }) },
+      { translateX: drift.interpolate({ inputRange: [0, 1], outputRange: WALLPAPER_DRIFT.translateX }) },
+      { translateY: drift.interpolate({ inputRange: [0, 1], outputRange: WALLPAPER_DRIFT.translateY }) },
+      { scale: drift.interpolate({ inputRange: [0, 1], outputRange: WALLPAPER_DRIFT.scale }) },
     ],
   };
 
@@ -126,8 +125,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#000", overflow: "hidden" },
   wallpaperContainer: { ...StyleSheet.absoluteFillObject, overflow: "hidden" },
   wallpaperBase: { ...StyleSheet.absoluteFillObject, backgroundColor: "#03030a" },
-  wallpaperImage: { ...StyleSheet.absoluteFillObject, opacity: 0.4 },
-  wallpaperShade: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.48)" },
+  wallpaperImage: { ...StyleSheet.absoluteFillObject, opacity: WALLPAPER_OPACITY },
+  wallpaperShade: { ...StyleSheet.absoluteFillObject, backgroundColor: WALLPAPER_SHADE_COLOR },
   content: { flex: 1, paddingHorizontal: 22, paddingTop: 24, zIndex: 1 },
   topBar: { flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 34 },
   backButton: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },
