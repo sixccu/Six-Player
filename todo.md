@@ -729,3 +729,9 @@
 - [x] Impedir reprodução automática ao abrir o app
 - [x] Restaurar faixa, posição e velocidade mantendo o player pausado
 - [x] Validar que tocar em reproduzir continua iniciando a música normalmente
+
+- [x] Fazer a capa da música girar também no mini-player durante a reprodução
+- [x] Adicionar indicador de Bass animado na faixa selecionada da lista
+- [x] Aplicar o mesmo tema do wallpaper ao indicador Bass e validar estados pausado/tocando
+
+- [x] Elevar discretamente o mini-player sem alterar seu formato ou controles

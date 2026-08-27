@@ -155,6 +155,34 @@ function SpeedSlider({ value, onChange, accentBorder }: { value: number; onChang
   );
 }
 
+function BassIndicator({ active, color }: { active: boolean; color: string }) {
+  const bars = useRef(Array.from({ length: 5 }, () => new Animated.Value(0.42))).current;
+
+  useEffect(() => {
+    if (!active) {
+      bars.forEach((bar) => { bar.stopAnimation(); bar.setValue(0.42); });
+      return;
+    }
+    const loops = bars.map((bar, index) => Animated.loop(
+      Animated.sequence([
+        Animated.timing(bar, { toValue: index % 2 === 0 ? 1 : 0.68, duration: 180 + index * 24, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+        Animated.timing(bar, { toValue: index % 2 === 0 ? 0.48 : 0.9, duration: 220 + index * 18, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+      ]),
+    ));
+    loops.forEach((loop) => loop.start());
+    return () => loops.forEach((loop) => loop.stop());
+  }, [active, bars]);
+
+  if (!active) return null;
+  return (
+    <View style={{ width: 24, height: 22, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 2, marginLeft: 8 }} accessibilityLabel="Bass ativo">
+      {bars.map((bar, index) => (
+        <Animated.View key={index} style={{ width: 3, height: 18, borderRadius: 3, backgroundColor: color, transform: [{ scaleY: bar }] }} />
+      ))}
+    </View>
+  );
+}
+
 function DeviceStatusBanner({ visible, batteryLevel, onHidden }: { visible: boolean; batteryLevel: number | null; onHidden: () => void }) {
   const opacity = useRef(new Animated.Value(0)).current;
 
@@ -1257,14 +1285,14 @@ export default function HomeScreen() {
             renderItem={({ item }) => (
               <SwipeToDeleteRow onPress={() => playTrack(item)} onMore={() => setActionTrack(item)}>
                 <View style={styles.trackThumb}>{item.coverUri ? <Image source={{ uri: item.coverUri }} style={styles.trackThumbImage} resizeMode="cover" /> : <MaterialIcons name={activeTrack?.id === item.id && status?.playing ? "equalizer" : "play-arrow"} size={19} color="#fff" />}</View>
-                <View style={styles.trackInfo}><Text numberOfLines={1} style={styles.trackTitle}>{item.title}</Text><ArtistLabel artist={item.artist} style={styles.trackArtist} /></View>
+                <View style={styles.trackInfo}><Text numberOfLines={1} style={styles.trackTitle}>{item.title}</Text><ArtistLabel artist={item.artist} style={styles.trackArtist} /></View><BassIndicator active={activeTrack?.id === item.id && !!status?.playing} color={wallpaperTheme.accentText} />
               </SwipeToDeleteRow>
             )}
           />
         )}
         {activeTrack && (
           <Animated.View
-            style={[styles.miniPlayer, { bottom: 20, backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }, { transform: [{ translateY: miniPlayerOffset }] }]}
+            style={[styles.miniPlayer, { bottom: 34, backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }, { transform: [{ translateY: miniPlayerOffset }] }]}
           >
             <Pressable
               onPress={() => setIsExpanded(true)}
@@ -1272,9 +1300,9 @@ export default function HomeScreen() {
               accessibilityRole="button"
               accessibilityLabel="Abrir player da faixa atual"
             >
-              <View style={styles.miniCover}>
+              <Animated.View style={[styles.miniCover, { transform: [{ rotate: spin }] }]}>
                 <Image source={activeCover} style={styles.miniCoverImage} resizeMode="cover" />
-              </View>
+              </Animated.View>
               <View style={styles.miniInfo}>
                 <Text numberOfLines={1} style={styles.miniTitle}>{activeTrack.title}</Text>
                 <ArtistLabel artist={activeTrack.artist} style={styles.miniArtist} />
@@ -1328,7 +1356,7 @@ export default function HomeScreen() {
             {!isLandscape && <FlatList data={visibleTracks} keyExtractor={(item) => item.id} style={styles.portraitQueue} contentContainerStyle={styles.list} showsVerticalScrollIndicator={false} renderItem={({ item }) => (
               <SwipeToDeleteRow onPress={() => playTrack(item)} onMore={() => setActionTrack(item)}>
                 <View style={styles.trackThumb}>{item.coverUri ? <Image source={{ uri: item.coverUri }} style={styles.trackThumbImage} resizeMode="cover" /> : <MaterialIcons name={activeTrack?.id === item.id && status?.playing ? "equalizer" : "play-arrow"} size={19} color="#fff" />}</View>
-                <View style={styles.trackInfo}><Text numberOfLines={1} style={styles.trackTitle}>{item.title}</Text><ArtistLabel artist={item.artist} style={styles.trackArtist} /></View>
+                <View style={styles.trackInfo}><Text numberOfLines={1} style={styles.trackTitle}>{item.title}</Text><ArtistLabel artist={item.artist} style={styles.trackArtist} /></View><BassIndicator active={activeTrack?.id === item.id && !!status?.playing} color={wallpaperTheme.accentText} />
               </SwipeToDeleteRow>
             )} />}
             {false && !isLandscape && <View style={styles.trackInfoPanel}>
@@ -1357,7 +1385,7 @@ export default function HomeScreen() {
               <FlatList data={visibleTracks} keyExtractor={(item) => item.id} contentContainerStyle={styles.list} renderItem={({ item }) => (
                 <SwipeToDeleteRow onPress={() => playTrack(item)} onMore={() => setActionTrack(item)}>
                   <View style={styles.trackThumb}>{item.coverUri ? <Image source={{ uri: item.coverUri }} style={styles.trackThumbImage} resizeMode="cover" /> : <MaterialIcons name={activeTrack?.id === item.id && status?.playing ? "equalizer" : "play-arrow"} size={19} color="#fff" />}</View>
-                  <View style={styles.trackInfo}><Text numberOfLines={1} style={styles.trackTitle}>{item.title}</Text><ArtistLabel artist={item.artist} style={styles.trackArtist} /></View>
+                  <View style={styles.trackInfo}><Text numberOfLines={1} style={styles.trackTitle}>{item.title}</Text><ArtistLabel artist={item.artist} style={styles.trackArtist} /></View><BassIndicator active={activeTrack?.id === item.id && !!status?.playing} color={wallpaperTheme.accentText} />
                 </SwipeToDeleteRow>
               )} />
             )}
