@@ -761,3 +761,5 @@
 - [ ] Fechar as informações ao tocar novamente no mesmo botão
 
 - [x] Substituir o ícone de compartilhar pelo avião de papel enviado, sem borda azul
+
+- [x] Substituir a imagem colorida do compartilhar por um ícone vetorial de avião de papel em traço preto
