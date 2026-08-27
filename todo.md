@@ -795,3 +795,7 @@
 
 - [x] Aumentar as duas bolas ambientes para igualar a escala visual anterior
 - [x] Validar o novo tamanho e posicionamento em retrato e paisagem
+
+- [x] Remover as bolas de fundo e restaurar o visual associado ao commit cd3ba847
+- [x] Validar que reprodução, notificações, tema e telas continuam funcionando sem as bolas
+- [x] Salvar checkpoint da remoção das bolas
