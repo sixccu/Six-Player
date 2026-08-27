@@ -606,3 +606,6 @@
 - [x] Ajustar o recorte para preencher a área disponível sem deformar a imagem
 - [x] Validar o enquadramento em retrato e paisagem
 - [x] Aplicar somente zoom interno no wallpaper em movimento, preservando o enquadramento e sem alterar o design
+- [x] Escurecer um pouco mais o wallpaper sem remover sua iluminação dinâmica
+- [x] Puxar levemente a barra inferior para baixo, mantendo cantos superiores arredondados e base reta
+- [x] Validar o contraste e a posição da barra em retrato e paisagem
