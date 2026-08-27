@@ -777,3 +777,18 @@
 
 - [x] Corrigir a tela inicial para ocupar toda a área da tela sem o corte preto superior
 - [x] Validar tela inicial em retrato e paisagem sem alterar player, wallpaper e controles
+
+- [ ] Diagnosticar por que o APK instalado não alcança o servidor remoto
+- [ ] Corrigir a URL/configuração remota usada pela build Android
+- [ ] Restaurar o wallpaper escuro da referência como padrão visual
+- [ ] Validar catálogo remoto, fallback local e carregamento no APK
+
+- [ ] Aplicar a cor predominante da capa da música aos controles e opções da interface
+- [ ] Manter o tema escuro e as duas bolas lentas sem reativar a opção Wallpaper
+- [ ] Validar troca de faixa, controles, Definições e player com o tema da capa
+
+- [x] Restaurar o fundo preto ambiente com duas bolas lentas e remover o wallpaper remoto
+- [x] Aplicar o tema dos controles usando a cor dominante da capa da faixa ativa
+- [x] Remover a opção/tela de Wallpaper e limpar utilitários, teste e rota remotos
+- [x] Validar TypeScript, lint, testes, build e prévia visual da restauração
+- [x] Salvar checkpoint da restauração do fundo ambiente e do tema por capa

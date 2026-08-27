@@ -12,16 +12,6 @@ export const appRouter = router({
       return { success: true } as const;
     }),
   }),
-  wallpapers: router({
-    list: publicProcedure.query(() => [
-      {
-        id: "original-purple",
-        name: "Original",
-        imageUrl: "/manus-storage/one/wallpapers/original-purple_143f6b7d.jpg",
-        themeColor: "#6a12d9",
-      },
-    ]),
-  }),
 });
 
 export type AppRouter = typeof appRouter;
