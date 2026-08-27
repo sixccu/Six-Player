@@ -612,3 +612,6 @@
 - [x] Recriar a cápsula inferior com laterais inclinadas/recortadas conforme a nova referência
 - [x] Manter a cápsula encostada ao limite inferior sem alterar os controles
 - [x] Validar o novo formato em retrato e paisagem
+- [x] Reduzir bastante a altura da cápsula inferior para ficar como uma faixa baixa
+- [x] Diminuir levemente a largura e manter os controles centralizados
+- [x] Validar a nova proporção em retrato e paisagem
