@@ -632,3 +632,12 @@
 - [x] Restaurar o botão de faixa próxima no mini-player
 - [x] Manter o botão de pausa e a cápsula em 200×45
 - [x] Validar os três controles em retrato e paisagem
+- [ ] Remover o mini-player inferior da tela inicial
+- [ ] Abrir diretamente o player completo ao tocar em uma faixa
+- [ ] Adicionar efeito visual de grave acima da capa na tela inicial
+- [ ] Vincular o efeito ao estado real de reprodução sem animação aleatória
+- [ ] Validar toque, reprodução e layout em retrato e paisagem
+- [x] Abrir painel inferior ao tocar nos três pontinhos da faixa
+- [x] Exibir somente a ação de excluir música no painel
+- [x] Remover ou ocultar as demais ações do menu
+- [x] Validar abertura, fechamento e exclusão da faixa
