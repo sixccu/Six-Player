@@ -617,3 +617,5 @@
 - [x] Validar a nova proporção em retrato e paisagem
 - [x] Esticar levemente a largura da cápsula inferior sem aumentar sua altura
 - [x] Validar a nova largura em retrato e paisagem
+- [x] Ajustar a cápsula inferior para altura de 45 e largura de 200
+- [x] Validar as novas dimensões em retrato e paisagem
