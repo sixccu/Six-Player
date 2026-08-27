@@ -735,3 +735,7 @@
 - [x] Aplicar o mesmo tema do wallpaper ao indicador Bass e validar estados pausado/tocando
 
 - [x] Elevar discretamente o mini-player sem alterar seu formato ou controles
+
+- [x] Exibir a taxa de bits da música somente em numeração Mbps
+- [x] Alinhar a numeração Mbps à direita do artista nas faixas
+- [x] Validar fallback quando a taxa não estiver disponível nos metadados
