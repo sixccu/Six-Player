@@ -668,3 +668,6 @@
 - [x] Aumentar sutilmente a bolinha do progresso durante o toque
 - [x] Aplicar a cor temática do wallpaper ao botão Excluir da bandeja
 - [x] Validar o feedback do progresso e a exclusão temática em retrato e paisagem
+- [x] Fazer o mini-player descer ao abrir a bandeja dos três pontinhos
+- [x] Fazer o mini-player retornar à posição normal ao fechar a bandeja
+- [x] Validar a animação em retrato e paisagem
