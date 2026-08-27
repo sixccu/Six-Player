@@ -100,11 +100,6 @@ function findMatchingVideo(track: Pick<Track, "title" | "artist">, videos: Local
     .sort((a, b) => b.score - a.score || a.video.filename.length - b.video.filename.length)[0]?.video;
 }
 
-const TEST_AUDIO_ASSET = require("../../assets/audio/ivoxygen-write-my-name-30s.mp3");
-const TEST_COVER_ASSET = require("../../assets/images/ilove-hatemyself-cover.jpg");
-const TEST_COVER_URI = Asset.fromModule(TEST_COVER_ASSET).uri;
-const TEST_TRACK_ID = "bundled-ivoxygen-write-my-name-30s";
-const TEST_TRACK_DURATION = 30.024;
 
 function formatTime(value = 0) {
   const minutes = Math.floor(value / 60);
@@ -894,26 +889,8 @@ export default function HomeScreen() {
     if (manual) setRefreshing(true);
     else setLoading(true);
     try {
-      const testAudioAsset = Asset.fromModule(TEST_AUDIO_ASSET);
-      if (Platform.OS !== "web") await testAudioAsset.downloadAsync();
-      const testAudioUri = testAudioAsset.localUri ?? testAudioAsset.uri;
-      const embeddedTestMetadata = await readEmbeddedAudioMetadata(testAudioUri);
-      const testMetadata = parseTrackMetadata(
-        "IVOXYGEN - Write My Name In Your Heart.mp3",
-        "IVOXYGEN",
-        "Write My Name In Your Heart",
-      );
-      const bundledTestTrack: Track = {
-        id: TEST_TRACK_ID,
-        title: testMetadata.title,
-        artist: testMetadata.artist,
-        uri: testAudioUri,
-        duration: TEST_TRACK_DURATION,
-        coverUri: embeddedTestMetadata?.coverUri ?? TEST_COVER_URI,
-        dominantColor: embeddedTestMetadata?.dominantColor,
-      };
       if (Platform.OS === "web") {
-        setTracks([bundledTestTrack]);
+        setTracks([]);
         return;
       }
       await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: backgroundPlaybackRef.current, interruptionMode: "doNotMix", interruptionModeAndroid: "doNotMix" });
@@ -921,7 +898,7 @@ export default function HomeScreen() {
       await setIsAudioActiveAsync(true);
       const permission = await MediaLibrary.requestPermissionsAsync(false, ["audio", "video"]);
       if (!permission.granted) {
-        setTracks([bundledTestTrack]);
+        setTracks([]);
         return;
       }
       const result = await MediaLibrary.getAssetsAsync({ first: 100, mediaType: ["audio"], sortBy: ["modificationTime"] });
@@ -935,8 +912,7 @@ export default function HomeScreen() {
         const metadata = parseTrackMetadata(asset.filename, (asset as unknown as { artist?: string }).artist);
         return { id: asset.id, title: metadata.title, artist: metadata.artist, uri: asset.uri, duration: asset.duration, assetId: asset.id, coverUri: coverCache[asset.id] };
       });
-      const allTracks = [bundledTestTrack, ...baseTracks];
-      setTracks(allTracks);
+      setTracks(baseTracks);
       const enrichedTracks: Track[] = [];
       for (let start = 0; start < result.assets.length; start += 8) {
         const batch = result.assets.slice(start, start + 8);
@@ -954,7 +930,7 @@ export default function HomeScreen() {
           return enrichedTrack;
         }));
         enrichedTracks.push(...enriched);
-        setTracks((current) => [bundledTestTrack, ...current.slice(1).map((track) => enriched.find((item) => item.id === track.id) ?? track)]);
+        setTracks((current) => current.map((track) => enriched.find((item) => item.id === track.id) ?? track));
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
       }
       const videoResult = await MediaLibrary.getAssetsAsync({ first: 200, mediaType: ["video"], sortBy: ["modificationTime"] }).catch(() => ({ assets: [] as MediaLibrary.Asset[] }));
@@ -966,7 +942,7 @@ export default function HomeScreen() {
       setLocalVideos(localVideos);
       void AsyncStorage.setItem("one.localVideoCache.v1", JSON.stringify(localVideos)).catch(() => undefined);
       void AsyncStorage.setItem("one.metadataCache.v1", JSON.stringify(metadataCache)).catch(() => undefined);
-      void preloadCoversRef.current([bundledTestTrack, ...enrichedTracks]);
+      void preloadCoversRef.current(enrichedTracks);
     } catch {
       if (!manual) setTracks([]);
     } finally {
