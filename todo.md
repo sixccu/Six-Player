@@ -599,3 +599,6 @@
 - [x] Validar o novo formato e a área segura em retrato e paisagem
 - [x] Aplicar 90% de opacidade ao mini-player inferior mantendo os controles legíveis
 - [x] Validar o contraste da barra transparente em retrato e paisagem
+- [x] Reduzir a opacidade do mini-player inferior para 30%
+- [x] Puxar levemente a área inferior da barra até o limite da tela sem criar espaço
+- [x] Validar contraste e posição da barra após o ajuste
