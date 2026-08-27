@@ -31,8 +31,8 @@ import {
 import { ScreenContainer } from "@/components/screen-container";
 import { trpc } from "@/lib/trpc";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import * as jpeg from "jpeg-js";
 import Svg, { Path } from "react-native-svg";
+import { getWallpaperTheme, lightenHex } from "@/lib/wallpaper-theme";
 
 const USER_LOGO = require("../../assets/images/icon.png");
 const WALLPAPER_FALLBACK_ASSET = require("../../assets/images/wallpaper-crystal-prism-blue.jpg");
@@ -368,57 +368,6 @@ function Logo({ size = 42 }: { size?: number }) {
   return <Image source={USER_LOGO} style={{ width: size, height: size, borderRadius: size / 2 }} />;
 }
 
-async function extractCoverColor(uri?: string) {
-  if (!uri) return undefined;
-  try {
-    let base64: string;
-    if (uri.startsWith("data:")) {
-      base64 = uri.slice(uri.indexOf(",") + 1);
-    } else if (Platform.OS === "web") {
-      const response = await fetch(uri);
-      base64 = bytesToBase64(new Uint8Array(await response.arrayBuffer()));
-    } else {
-      base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
-    }
-    const bytes = base64ToBytes(base64);
-    if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) return undefined;
-    const decoded = jpeg.decode(bytes, { useTArray: true });
-    const { data, width, height } = decoded;
-    const step = Math.max(1, Math.floor(Math.max(width, height) / 64));
-    let red = 0;
-    let green = 0;
-    let blue = 0;
-    let count = 0;
-    for (let y = 0; y < height; y += step) {
-      for (let x = 0; x < width; x += step) {
-        const index = (y * width + x) * 4;
-        const alpha = data[index + 3];
-        if (alpha < 24) continue;
-        const pixelRed = data[index];
-        const pixelGreen = data[index + 1];
-        const pixelBlue = data[index + 2];
-        const luminance = (pixelRed * 0.2126) + (pixelGreen * 0.7152) + (pixelBlue * 0.0722);
-        if (luminance < 10) continue;
-        red += pixelRed;
-        green += pixelGreen;
-        blue += pixelBlue;
-        count += 1;
-      }
-    }
-    if (!count) return undefined;
-    const boost = (value: number) => Math.min(255, Math.round((value / count) * 1.18));
-    return `#${[boost(red), boost(green), boost(blue)].map((value) => value.toString(16).padStart(2, "0")).join("")}`;
-  } catch {
-    return undefined;
-  }
-}
-
-function lightenHex(hex: string, amount: number) {
-  const normalized = hex.replace("#", "");
-  const channels = [0, 2, 4].map((offset) => Number.parseInt(normalized.slice(offset, offset + 2), 16));
-  return `#${channels.map((channel) => Math.min(255, Math.round(channel + (255 - channel) * amount)).toString(16).padStart(2, "0")).join("")}`;
-}
-
 function ShuffleModeIcon({ color }: { color: string }) {
   return (
     <Svg width={30} height={30} viewBox="0 0 30 30" fill="none" pointerEvents="none">
@@ -503,7 +452,6 @@ export default function HomeScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [activeTrack, setActiveTrack] = useState<Track | null>(null);
   const [actionTrack, setActionTrack] = useState<Track | null>(null);
-  const [ambientColor, setAmbientColor] = useState<string | undefined>(undefined);
   const [selectedWallpaperId, setSelectedWallpaperId] = useState<string | null>(null);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isLandscape, setIsLandscape] = useState(false);
@@ -528,6 +476,7 @@ export default function HomeScreen() {
     const wallpapers = wallpapersQuery.data ?? [];
     return wallpapers.find((wallpaper) => wallpaper.id === selectedWallpaperId) ?? wallpapers[0];
   }, [selectedWallpaperId, wallpapersQuery.data]);
+  const wallpaperTheme = useMemo(() => getWallpaperTheme(selectedWallpaper?.themeColor), [selectedWallpaper?.themeColor]);
 
   const localVideo = activeTrack ? findMatchingVideo(activeTrack, localVideos) : undefined;
   const localVideoPlayer = useVideoPlayer(localVideo?.uri ?? null, (player) => {
@@ -634,17 +583,6 @@ export default function HomeScreen() {
     localVideoPlayer.pause();
     localVideoPlayer.currentTime = 0;
   }
-
-
-  useEffect(() => {
-    let cancelled = false;
-    setAmbientColor(activeTrack?.dominantColor);
-    if (!activeTrack?.coverUri || activeTrack.dominantColor) return () => { cancelled = true; };
-    void extractCoverColor(activeTrack.coverUri).then((color) => {
-      if (!cancelled) setAmbientColor(color);
-    });
-    return () => { cancelled = true; };
-  }, [activeTrack?.id, activeTrack?.coverUri, activeTrack?.dominantColor]);
   const progressWidth = useRef(1);
   const seekStartTime = useRef(0);
   const seekPreviewRef = useRef<number | null>(null);
@@ -1099,9 +1037,9 @@ export default function HomeScreen() {
 
   const spin = coverRotation.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
   const activeCover = activeTrack?.coverUri ? { uri: activeTrack.coverUri } : USER_LOGO;
-  const modeAccent = activeTrack && ambientColor ? ambientColor : "#fff";
-  const shuffleIconColor = shuffleEnabled && activeTrack && ambientColor ? ambientColor : "#fff";
-  const repeatIconColor = playMode === "repeat" ? modeAccent : playMode === "auto" ? lightenHex(modeAccent, 0.2) : "#fff";
+  const modeAccent = wallpaperTheme.accent;
+  const shuffleIconColor = shuffleEnabled ? wallpaperTheme.accentText : "#fff";
+  const repeatIconColor = playMode === "repeat" ? wallpaperTheme.accentText : playMode === "auto" ? lightenHex(modeAccent, 0.2) : "#fff";
   const progressDuration = status?.duration || activeTrack?.duration || 1;
   const displayedCurrentTime = seekPreviewTime ?? status?.currentTime ?? 0;
   const progressPercent = Math.max(0, Math.min(100, (displayedCurrentTime / progressDuration) * 100));
@@ -1114,9 +1052,9 @@ export default function HomeScreen() {
           <View style={styles.brand}><Logo size={38} /><Text style={styles.brandName}>one</Text></View>
           <View style={styles.headerActions}>
             {searchOpen ? (
-              <View style={styles.searchBox}>
+              <View style={[styles.searchBox, { backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }]}>
                 <Pressable onPress={() => setSearchOpen(false)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Fechar pesquisa">
-                  <MaterialIcons name="search" size={19} color="#777" />
+                  <MaterialIcons name="search" size={19} color={wallpaperTheme.accentText} />
                 </Pressable>
                 <TextInput
                   autoFocus
@@ -1129,17 +1067,19 @@ export default function HomeScreen() {
                 />
               </View>
             ) : (
-              <Pressable onPress={() => setSearchOpen(true)} style={({ pressed }) => [styles.searchButton, pressed && { opacity: 0.65 }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Abrir pesquisa">
-                <MaterialIcons name="search" size={21} color="#777" />
+                              <Pressable onPress={() => setSearchOpen(true)} style={({ pressed }) => [styles.searchButton, { backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }, pressed && { opacity: 0.65 }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Abrir pesquisa">
+                <MaterialIcons name="search" size={21} color={wallpaperTheme.accentText} />
+
               </Pressable>
             )}
-            <Pressable onPress={() => router.push("/settings")} style={({ pressed }) => [styles.settingsButton, pressed && { opacity: 0.65 }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Abrir configurações">
-              <MaterialIcons name="settings" size={20} color="#777" />
+            <Pressable onPress={() => router.push("/settings")} style={({ pressed }) => [styles.settingsButton, { backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }, pressed && { opacity: 0.65 }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Abrir configurações">
+              <MaterialIcons name="settings" size={20} color={wallpaperTheme.accentText} />
             </Pressable>
           </View>
         </View>
-        <View style={styles.tabHeading}>
-          <Pressable onPress={() => setActiveTab("library")}><Text style={[styles.heading, activeTab === "library" && styles.headingActive]}>Faixas</Text></Pressable>
+                  <View style={styles.tabHeading}>
+          <Pressable onPress={() => setActiveTab("library")}><Text style={[styles.heading, activeTab === "library" && styles.headingActive, activeTab === "library" && { color: wallpaperTheme.accentText }]}>Faixas</Text></Pressable>
+
         </View>
         <DeviceStatusBanner visible={deviceBannerVisible} batteryLevel={batteryLevel} onHidden={hideDeviceBanner} />
         {loading ? <ActivityIndicator color="#fff" style={styles.loader} /> : visibleTracks.length === 0 ? (
@@ -1155,7 +1095,7 @@ export default function HomeScreen() {
         {activeTrack && (
           <Pressable
             onPress={() => setIsExpanded(true)}
-            style={[styles.miniPlayer, { bottom: 20 }]}
+            style={[styles.miniPlayer, { bottom: 20, backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }]}
             accessibilityRole="button"
             accessibilityLabel="Abrir player da faixa atual"
           >
@@ -1183,12 +1123,14 @@ export default function HomeScreen() {
           {activeTrack && <>
             <Animated.View style={[styles.cover, isLandscape && styles.coverLandscape, { marginTop: playerTopInset }, isLandscape && { width: landscapeCoverSize, height: landscapeCoverSize, borderRadius: landscapeCoverSize / 2 }, { transform: [{ rotate: spin }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
             <View style={[styles.playerMetaRow, isLandscape && styles.playerMetaRowLandscape]}><View style={styles.playerMeta}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text><ArtistLabel artist={activeTrack.artist} style={styles.playerArtist} /></View><Pressable onPress={() => Linking.openURL(INSTAGRAM_URL)} hitSlop={12} accessibilityLabel="Instagram @onexxe" style={styles.instagramButton}><MaterialCommunityIcons name="instagram" size={31} color="#fff" /></Pressable></View>
-            <View style={[styles.progressArea, isLandscape && styles.progressAreaLandscape]} {...seekResponder.panHandlers}><View onLayout={(event) => { progressWidth.current = Math.max(1, event.nativeEvent.layout.width); }} style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progressPercent}%` }]} /><View pointerEvents="none" style={[styles.progressThumb, { left: `${progressPercent}%` }]} /></View><View style={styles.timeRow}><Text style={styles.timeText}>{formatTime(displayedCurrentTime)}</Text><Text style={styles.timeText}>{formatTime(progressDuration)}</Text></View></View>
+            <View style={[styles.progressArea, isLandscape && styles.progressAreaLandscape]} {...seekResponder.panHandlers}><View onLayout={(event) => { progressWidth.current = Math.max(1, event.nativeEvent.layout.width); }} style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
+<View pointerEvents="none" style={[styles.progressThumb, { left: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
+</View><View style={styles.timeRow}><Text style={styles.timeText}>{formatTime(displayedCurrentTime)}</Text><Text style={styles.timeText}>{formatTime(progressDuration)}</Text></View></View>
             <View style={[styles.controls, isLandscape && styles.controlsLandscape]}>
               <Pressable
                 onPress={toggleShuffle}
                 accessibilityLabel={shuffleEnabled ? "Desativar modo aleatório" : "Ativar modo aleatório"}
-                style={[styles.modeButton, isLandscape && styles.modeButtonLandscape, shuffleEnabled && styles.modeButtonActive]}
+                style={[styles.modeButton, isLandscape && styles.modeButtonLandscape, shuffleEnabled && styles.modeButtonActive, shuffleEnabled && { backgroundColor: wallpaperTheme.accentSurface }]}
               >
                 <ShuffleModeIcon color={shuffleIconColor} />
               </Pressable>
@@ -1204,7 +1146,7 @@ export default function HomeScreen() {
               <Pressable
                 onPress={cycleRepeatMode}
                 accessibilityLabel={playMode === "repeat" ? "Repetir música" : playMode === "auto" ? "Reproduzir próxima automaticamente" : "Ativar reprodução automática"}
-                style={[styles.modeButton, isLandscape && styles.modeButtonLandscape, styles.repeatButton, isLandscape && styles.repeatButtonLandscape, playMode !== "off" && styles.modeButtonActive]}
+                style={[styles.modeButton, isLandscape && styles.modeButtonLandscape, styles.repeatButton, isLandscape && styles.repeatButtonLandscape, playMode !== "off" && styles.modeButtonActive, playMode !== "off" && { backgroundColor: wallpaperTheme.accentSurface }]}
               >
                 <RepeatModeIcon once={playMode === "repeat"} color={repeatIconColor} />
               </Pressable>
@@ -1250,16 +1192,16 @@ export default function HomeScreen() {
       </Modal>
       <Modal visible={actionTrack !== null} transparent animationType="slide" onRequestClose={() => setActionTrack(null)}>
         <Pressable style={styles.actionSheetOverlay} onPress={() => setActionTrack(null)}>
-          <Pressable style={[styles.trackActionSheet, { paddingBottom: Math.max(insets.bottom + 18, 32) }]} onPress={(event) => event.stopPropagation()}>
-            <View style={styles.actionSheetHandle} />
+          <Pressable style={[styles.trackActionSheet, { paddingBottom: Math.max(insets.bottom + 18, 32), backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }]} onPress={(event) => event.stopPropagation()}>
+            <View style={[styles.actionSheetHandle, { backgroundColor: wallpaperTheme.accentText }]} />
             {actionTrack && (
               <View style={styles.actionSheetTrack}>
-                <View style={styles.actionSheetCover}>
+                <View style={[styles.actionSheetCover, { backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }]}>
                   {actionTrack.coverUri ? <Image source={{ uri: actionTrack.coverUri }} style={styles.actionSheetCoverImage} resizeMode="cover" /> : <Logo size={28} />}
                 </View>
                 <View style={styles.actionSheetTrackInfo}>
                   <Text numberOfLines={1} style={styles.actionSheetTitle}>{actionTrack.title}</Text>
-                  <ArtistLabel artist={actionTrack.artist} style={styles.actionSheetArtist} />
+                  <ArtistLabel artist={actionTrack.artist} style={[styles.actionSheetArtist, { color: wallpaperTheme.accentText }]} />
                 </View>
               </View>
             )}
@@ -1270,7 +1212,7 @@ export default function HomeScreen() {
               accessibilityLabel="Excluir faixa"
             >
               <MaterialIcons name="delete-outline" size={24} color="#fff" />
-              <Text style={styles.actionSheetDeleteText}>Excluir</Text>
+              <Text style={[styles.actionSheetDeleteText, { color: "#fff" }]}>Excluir</Text>
             </Pressable>
           </Pressable>
         </Pressable>
@@ -1280,7 +1222,7 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#000", overflow: "hidden" }, wallpaperContainer: { ...StyleSheet.absoluteFillObject, overflow: "hidden" }, wallpaperBase: { ...StyleSheet.absoluteFillObject, backgroundColor: "#03030a" }, wallpaperLights: { ...StyleSheet.absoluteFillObject, opacity: 0.4 }, wallpaperShade: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.48)" }, deviceStatusBanner: { position: "absolute", top: 68, right: 18, zIndex: 20, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 16, backgroundColor: "#202020", borderWidth: 1, borderColor: "#383838" }, deviceStatusText: { color: "#fff", fontSize: 12, fontWeight: "700" }, swipeRowContainer: { position: "relative", overflow: "hidden" }, swipeRow: { flexDirection: "row", alignItems: "center", minWidth: 0 }, trackRowMain: { flex: 1, minWidth: 0 }, moreButton: { width: 48, minHeight: 76, alignItems: "center", justifyContent: "center" }, deleteButton: { minHeight: 44, marginRight: 14, paddingHorizontal: 12, borderRadius: 10, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: "#7d2525" }, deleteButtonText: { color: "#fff", fontSize: 13, fontWeight: "700" }, deleteReveal: { position: "absolute", left: 0, top: 0, bottom: 0, width: 150, alignItems: "flex-end", justifyContent: "center", paddingRight: 22, backgroundColor: "#3a1717" }, header: { width: "100%", minWidth: 0, height: 76, paddingHorizontal: 22, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },   headerActions: { flexDirection: "row", alignItems: "center", gap: 8 }, searchButton: { width: 42, height: 42, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "#151515" }, settingsButton: { width: 42, height: 42, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "#151515" }, searchBox: { flexGrow: 0, flexShrink: 0, width: 190, maxWidth: 190, height: 42, paddingHorizontal: 10, borderRadius: 12, backgroundColor: "#151515", flexDirection: "row", alignItems: "center", gap: 7, overflow: "hidden" }, settingsPanel: { marginTop: 10, marginBottom: 4, borderRadius: 14, backgroundColor: "#111", borderWidth: 1, borderColor: "#222", overflow: "hidden" }, settingsRow: { minHeight: 48, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, settingsRowLabel: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }, settingsText: { color: "#ddd", fontSize: 14 }, wallpaperOptions: { paddingHorizontal: 8, paddingBottom: 8 }, wallpaperOption: { minHeight: 48, paddingHorizontal: 8, borderRadius: 10, flexDirection: "row", alignItems: "center", gap: 10 }, wallpaperOptionActive: { backgroundColor: "#1d1d1d" }, wallpaperPreview: { width: 30, height: 30, borderRadius: 8, borderWidth: 1, borderColor: "#333" }, wallpaperPreviewAmbient: { backgroundColor: "#251919" }, wallpaperPreviewBlack: { backgroundColor: "#000" }, searchInput: { flex: 1, minWidth: 0, height: 42, color: "#fff", backgroundColor: "transparent", borderWidth: 0, paddingHorizontal: 0, paddingVertical: 0, fontSize: 15, lineHeight: 21, textAlign: "left", textAlignVertical: "center", includeFontPadding: false }, brand: { flexDirection: "row", alignItems: "center", gap: 10 }, brandName: { color: "#fff", fontSize: 22, fontWeight: "700", letterSpacing: -0.5 },   tabHeading: { flexDirection: "row", gap: 24, paddingHorizontal: 22, paddingBottom: 16 }, heading: { color: "#555", fontSize: 16, fontWeight: "700" }, headingActive: { color: "#fff" }, list: { paddingBottom: 24 }, homeListWithMini: { paddingBottom: 100 }, loader: { marginTop: 80 }, trackRow: { minHeight: 76, paddingHorizontal: 22, paddingVertical: 12, flexDirection: "row", alignItems: "center", borderBottomColor: "#101010", borderBottomWidth: 1, gap: 15 }, trackThumb: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#151515", alignItems: "center", justifyContent: "center", overflow: "hidden" }, trackThumbImage: { width: "100%", height: "100%" }, trackInfo: { flex: 1, minWidth: 0 }, artistLabel: { minWidth: 0, flexShrink: 1 }, trackTitle: { color: "#f5f5f5", fontSize: 15, fontWeight: "700" }, trackArtist: { color: "#777", fontSize: 13, marginTop: 4 }, empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 24 }, emptyText: { color: "#777", marginTop: 18, fontSize: 14 }, bottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, height: 82, paddingBottom: 12, backgroundColor: "#000", borderTopColor: "#111", borderTopWidth: 1, flexDirection: "row", justifyContent: "space-around", alignItems: "center" }, bottomItem: { alignItems: "center", gap: 3, minWidth: 110 }, bottomText: { color: "#666", fontSize: 12 }, bottomTextActive: { color: "#fff" }, miniPlayer: { position: "absolute", left: 16, right: 16, height: 64, paddingHorizontal: 10, backgroundColor: "rgba(20,20,20,0.94)", flexDirection: "row", alignItems: "center", borderRadius: 12, overflow: "hidden" }, miniCover: { width: 42, height: 42, borderRadius: 21, overflow: "hidden", backgroundColor: "#202020", marginLeft: 2 }, miniCoverImage: { width: "100%", height: "100%" }, miniInfo: { flex: 1, minWidth: 0, marginLeft: 12, marginRight: 10 }, miniTitle: { color: "#fff", fontSize: 14, fontWeight: "700" }, miniArtist: { color: "#777", fontSize: 12, marginTop: 4 }, miniPlayButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" }, miniControls: { display: "none" },   playerScreen: { flex: 1, backgroundColor: "#000", paddingTop: 0, paddingHorizontal: 20, overflow: "hidden" }, playerScreenLandscape: { flexDirection: "row", gap: 24, paddingTop: 0, paddingBottom: 8, paddingHorizontal: 0 }, playerColumn: { flex: 1, minWidth: 0 }, playerColumnLandscape: { maxWidth: 560, justifyContent: "flex-start", minHeight: 0 }, landscapeRail: { flex: 1, minWidth: 0, borderLeftWidth: 1, borderLeftColor: "#171717", paddingLeft: 22, paddingTop: 8, paddingBottom: 0 }, landscapeInfoPanel: { flex: 1, justifyContent: "center" }, landscapeTrackRow: { paddingHorizontal: 8 }, playerTopBar: { height: 40, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, playerTopBarLandscape: { height: 36 }, closeButton: { height: 40, width: 40, alignItems: "flex-start", justifyContent: "center" }, closeButtonLandscape: { transform: [{ translateY: 0 }] }, infoButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "#111", borderWidth: 1, borderColor: "#2c2c2c" }, infoButtonActive: { backgroundColor: "#242424", borderColor: "#555" }, cover: { alignSelf: "center", width: 290, height: 290, borderRadius: 145, backgroundColor: "#151515", marginTop: 10, overflow: "hidden", shadowColor: "#fff", shadowOpacity: 0.08, shadowRadius: 30, shadowOffset: { width: 0, height: 0 } }, coverImage: { width: "100%", height: "100%" }, coverLandscape: { width: 220, height: 220, borderRadius: 110, marginTop: 0 }, playerMetaRow: { marginTop: 24, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }, playerMeta: { flex: 1 }, playerMetaRowLandscape: { marginTop: 10, gap: 10 }, playerTitle: { color: "#fff", fontSize: 22, fontWeight: "800" }, playerArtist: { color: "#777", fontSize: 15, marginTop: 8 }, instagramButton: { width: 42, height: 42, alignItems: "center", justifyContent: "center" }, progressArea: { marginTop: 18 }, progressAreaLandscape: { marginTop: 10 }, progressTrack: { height: 4, borderRadius: 2, backgroundColor: "#383838", overflow: "visible" }, progressFill: { height: 4, borderRadius: 2, backgroundColor: "#fff" }, progressThumb: { position: "absolute", top: -3, marginLeft: -5, width: 10, height: 10, borderRadius: 5, backgroundColor: "#fff" }, timeRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 8 }, timeText: { color: "#777", fontSize: 11 }, trackInfoPanel: { marginTop: 24, paddingTop: 16, paddingBottom: 4, borderTopWidth: 1, borderTopColor: "#171717" }, infoEyebrow: { color: "#666", fontSize: 10, letterSpacing: 1.2, fontWeight: "700" }, infoTitle: { color: "#fff", fontSize: 17, fontWeight: "700", marginTop: 8 }, infoArtist: { color: "#888", fontSize: 14, marginTop: 5 }, infoMetaRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 14 }, infoMetaLabel: { color: "#666", fontSize: 12 },   infoMetaValue: { color: "#aaa", fontSize: 12 }, youtubeLoader: { marginTop: 18 },   youtubeFrame: { width: "100%", aspectRatio: 16 / 9, marginTop: 14, borderRadius: 14, overflow: "hidden", backgroundColor: "#171717" }, localVideo: { width: "100%", height: "100%", backgroundColor: "#171717" }, youtubeWebView: { flex: 1, backgroundColor: "#171717" }, youtubeLink: { alignSelf: "flex-start", marginTop: 14, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20, borderWidth: 1, borderColor: "#555" }, youtubeLinkText: { color: "#fff", fontSize: 13, fontWeight: "700" }, youtubeUnavailable: { color: "#666", fontSize: 12, marginTop: 16 }, controlsLandscape: { marginTop: "auto", paddingHorizontal: 6, paddingBottom: 0 }, portraitQueue: { flex: 1, minHeight: 0, marginTop: 12 }, controls: {
- marginTop: 18, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, playButton: { width: 72, height: 72, borderRadius: 36, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" }, playButtonLandscape: { width: 64, height: 64, borderRadius: 32 }, skipButton: { width: 40, height: 40, alignItems: "center", justifyContent: "center" }, skipButtonLandscape: { width: 36, height: 36 }, modeButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" }, modeButtonLandscape: { width: 40, height: 40 }, modeButtonActive: { backgroundColor: "transparent" }, repeatButton: { width: 44, height: 44, borderRadius: 22 }, repeatButtonLandscape: { width: 40, height: 40, borderRadius: 20 }, repeatIcon: { width: 30, height: 30, alignItems: "center", justifyContent: "center" }, repeatOneBadge: { position: "absolute", right: 2, bottom: 1, fontSize: 10, lineHeight: 11, fontWeight: "800" },   queue: { marginTop: 18 }, actionSheetOverlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.56)" }, trackActionSheet: { width: "100%", paddingTop: 10, paddingHorizontal: 20, borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: "#151515", borderTopWidth: 1, borderColor: "#2a2a2a" }, actionSheetHandle: { alignSelf: "center", width: 42, height: 4, borderRadius: 2, marginBottom: 20, backgroundColor: "#666" }, actionSheetTrack: { flexDirection: "row", alignItems: "center", gap: 12, paddingBottom: 20 }, actionSheetCover: { width: 48, height: 48, borderRadius: 12, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: "#252525" }, actionSheetCoverImage: { width: "100%", height: "100%" }, actionSheetTrackInfo: { flex: 1, minWidth: 0 }, actionSheetTitle: { color: "#fff", fontSize: 16, fontWeight: "700" }, actionSheetArtist: { color: "#888", fontSize: 13, marginTop: 5 }, actionSheetDelete: { minHeight: 52, paddingHorizontal: 16, borderRadius: 16, flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#7d2525" }, actionSheetDeleteText: { color: "#fff", fontSize: 15, fontWeight: "700" },
+  screen: { flex: 1, backgroundColor: "#000", overflow: "hidden" }, wallpaperContainer: { ...StyleSheet.absoluteFillObject, overflow: "hidden" }, wallpaperBase: { ...StyleSheet.absoluteFillObject, backgroundColor: "#03030a" }, wallpaperLights: { ...StyleSheet.absoluteFillObject, opacity: 0.4 }, wallpaperShade: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.48)" }, deviceStatusBanner: { position: "absolute", top: 68, right: 18, zIndex: 20, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 16, backgroundColor: "#202020", borderWidth: 1, borderColor: "#383838" }, deviceStatusText: { color: "#fff", fontSize: 12, fontWeight: "700" }, swipeRowContainer: { position: "relative", overflow: "hidden" }, swipeRow: { flexDirection: "row", alignItems: "center", minWidth: 0 }, trackRowMain: { flex: 1, minWidth: 0 }, moreButton: { width: 48, minHeight: 76, alignItems: "center", justifyContent: "center" }, deleteButton: { minHeight: 44, marginRight: 14, paddingHorizontal: 12, borderRadius: 10, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: "#7d2525" }, deleteButtonText: { color: "#fff", fontSize: 13, fontWeight: "700" }, deleteReveal: { position: "absolute", left: 0, top: 0, bottom: 0, width: 150, alignItems: "flex-end", justifyContent: "center", paddingRight: 22, backgroundColor: "#3a1717" }, header: { width: "100%", minWidth: 0, height: 76, paddingHorizontal: 22, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },   headerActions: { flexDirection: "row", alignItems: "center", gap: 8 }, searchButton: { width: 42, height: 42, borderRadius: 12, borderWidth: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#151515" }, settingsButton: { width: 42, height: 42, borderRadius: 12, borderWidth: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#151515" }, searchBox: { flexGrow: 0, flexShrink: 0, width: 190, maxWidth: 190, height: 42, paddingHorizontal: 10, borderRadius: 12, borderWidth: 1, backgroundColor: "#151515", flexDirection: "row", alignItems: "center", gap: 7, overflow: "hidden" }, settingsPanel: { marginTop: 10, marginBottom: 4, borderRadius: 14, backgroundColor: "#111", borderWidth: 1, borderColor: "#222", overflow: "hidden" }, settingsRow: { minHeight: 48, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, settingsRowLabel: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }, settingsText: { color: "#ddd", fontSize: 14 }, wallpaperOptions: { paddingHorizontal: 8, paddingBottom: 8 }, wallpaperOption: { minHeight: 48, paddingHorizontal: 8, borderRadius: 10, flexDirection: "row", alignItems: "center", gap: 10 }, wallpaperOptionActive: { backgroundColor: "#1d1d1d" }, wallpaperPreview: { width: 30, height: 30, borderRadius: 8, borderWidth: 1, borderColor: "#333" }, wallpaperPreviewAmbient: { backgroundColor: "#251919" }, wallpaperPreviewBlack: { backgroundColor: "#000" }, searchInput: { flex: 1, minWidth: 0, height: 42, color: "#fff", backgroundColor: "transparent", borderWidth: 0, paddingHorizontal: 0, paddingVertical: 0, fontSize: 15, lineHeight: 21, textAlign: "left", textAlignVertical: "center", includeFontPadding: false }, brand: { flexDirection: "row", alignItems: "center", gap: 10 }, brandName: { color: "#fff", fontSize: 22, fontWeight: "700", letterSpacing: -0.5 },   tabHeading: { flexDirection: "row", gap: 24, paddingHorizontal: 22, paddingBottom: 16 }, heading: { color: "#555", fontSize: 16, fontWeight: "700" }, headingActive: { color: "#fff" }, list: { paddingBottom: 24 }, homeListWithMini: { paddingBottom: 100 }, loader: { marginTop: 80 }, trackRow: { minHeight: 76, paddingHorizontal: 22, paddingVertical: 12, flexDirection: "row", alignItems: "center", borderBottomColor: "#101010", borderBottomWidth: 1, gap: 15 }, trackThumb: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#151515", alignItems: "center", justifyContent: "center", overflow: "hidden" }, trackThumbImage: { width: "100%", height: "100%" }, trackInfo: { flex: 1, minWidth: 0 }, artistLabel: { minWidth: 0, flexShrink: 1 }, trackTitle: { color: "#f5f5f5", fontSize: 15, fontWeight: "700" }, trackArtist: { color: "#777", fontSize: 13, marginTop: 4 }, empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 24 }, emptyText: { color: "#777", marginTop: 18, fontSize: 14 }, bottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, height: 82, paddingBottom: 12, backgroundColor: "#000", borderTopColor: "#111", borderTopWidth: 1, flexDirection: "row", justifyContent: "space-around", alignItems: "center" }, bottomItem: { alignItems: "center", gap: 3, minWidth: 110 }, bottomText: { color: "#666", fontSize: 12 }, bottomTextActive: { color: "#fff" }, miniPlayer: { position: "absolute", left: 16, right: 16, height: 64, paddingHorizontal: 10, backgroundColor: "rgba(20,20,20,0.94)", flexDirection: "row", alignItems: "center", borderRadius: 12, overflow: "hidden" }, miniCover: { width: 42, height: 42, borderRadius: 21, overflow: "hidden", backgroundColor: "#202020", marginLeft: 2 }, miniCoverImage: { width: "100%", height: "100%" }, miniInfo: { flex: 1, minWidth: 0, marginLeft: 12, marginRight: 10 }, miniTitle: { color: "#fff", fontSize: 14, fontWeight: "700" }, miniArtist: { color: "#777", fontSize: 12, marginTop: 4 }, miniPlayButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" }, miniControls: { display: "none" },   playerScreen: { flex: 1, backgroundColor: "#000", paddingTop: 0, paddingHorizontal: 20, overflow: "hidden" }, playerScreenLandscape: { flexDirection: "row", gap: 24, paddingTop: 0, paddingBottom: 8, paddingHorizontal: 0 }, playerColumn: { flex: 1, minWidth: 0 }, playerColumnLandscape: { maxWidth: 560, justifyContent: "flex-start", minHeight: 0 }, landscapeRail: { flex: 1, minWidth: 0, borderLeftWidth: 1, borderLeftColor: "#171717", paddingLeft: 22, paddingTop: 8, paddingBottom: 0 }, landscapeInfoPanel: { flex: 1, justifyContent: "center" }, landscapeTrackRow: { paddingHorizontal: 8 }, playerTopBar: { height: 40, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, playerTopBarLandscape: { height: 36 }, closeButton: { height: 40, width: 40, alignItems: "flex-start", justifyContent: "center" }, closeButtonLandscape: { transform: [{ translateY: 0 }] }, infoButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "#111", borderWidth: 1, borderColor: "#2c2c2c" }, infoButtonActive: { backgroundColor: "#242424", borderColor: "#555" }, cover: { alignSelf: "center", width: 290, height: 290, borderRadius: 145, backgroundColor: "#151515", marginTop: 10, overflow: "hidden", shadowColor: "#fff", shadowOpacity: 0.08, shadowRadius: 30, shadowOffset: { width: 0, height: 0 } }, coverImage: { width: "100%", height: "100%" }, coverLandscape: { width: 220, height: 220, borderRadius: 110, marginTop: 0 }, playerMetaRow: { marginTop: 24, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }, playerMeta: { flex: 1 }, playerMetaRowLandscape: { marginTop: 10, gap: 10 }, playerTitle: { color: "#fff", fontSize: 22, fontWeight: "800" }, playerArtist: { color: "#777", fontSize: 15, marginTop: 8 }, instagramButton: { width: 42, height: 42, alignItems: "center", justifyContent: "center" }, progressArea: { marginTop: 18 }, progressAreaLandscape: { marginTop: 10 }, progressTrack: { height: 4, borderRadius: 2, backgroundColor: "#383838", overflow: "visible" }, progressFill: { height: 4, borderRadius: 2, backgroundColor: "#fff" }, progressThumb: { position: "absolute", top: -3, marginLeft: -5, width: 10, height: 10, borderRadius: 5, backgroundColor: "#fff" }, timeRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 8 }, timeText: { color: "#777", fontSize: 11 }, trackInfoPanel: { marginTop: 24, paddingTop: 16, paddingBottom: 4, borderTopWidth: 1, borderTopColor: "#171717" }, infoEyebrow: { color: "#666", fontSize: 10, letterSpacing: 1.2, fontWeight: "700" }, infoTitle: { color: "#fff", fontSize: 17, fontWeight: "700", marginTop: 8 }, infoArtist: { color: "#888", fontSize: 14, marginTop: 5 }, infoMetaRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 14 }, infoMetaLabel: { color: "#666", fontSize: 12 },   infoMetaValue: { color: "#aaa", fontSize: 12 }, youtubeLoader: { marginTop: 18 },   youtubeFrame: { width: "100%", aspectRatio: 16 / 9, marginTop: 14, borderRadius: 14, overflow: "hidden", backgroundColor: "#171717" }, localVideo: { width: "100%", height: "100%", backgroundColor: "#171717" }, youtubeWebView: { flex: 1, backgroundColor: "#171717" }, youtubeLink: { alignSelf: "flex-start", marginTop: 14, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20, borderWidth: 1, borderColor: "#555" }, youtubeLinkText: { color: "#fff", fontSize: 13, fontWeight: "700" }, youtubeUnavailable: { color: "#666", fontSize: 12, marginTop: 16 }, controlsLandscape: { marginTop: "auto", paddingHorizontal: 6, paddingBottom: 0 }, portraitQueue: { flex: 1, minHeight: 0, marginTop: 12 }, controls: {
+ marginTop: 18, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, playButton: { width: 72, height: 72, borderRadius: 36, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" }, playButtonLandscape: { width: 64, height: 64, borderRadius: 32 }, skipButton: { width: 40, height: 40, alignItems: "center", justifyContent: "center" }, skipButtonLandscape: { width: 36, height: 36 }, modeButton: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" }, modeButtonLandscape: { width: 40, height: 40, borderRadius: 20 }, modeButtonActive: { backgroundColor: "transparent" }, repeatButton: { width: 44, height: 44, borderRadius: 22 }, repeatButtonLandscape: { width: 40, height: 40, borderRadius: 20 }, repeatIcon: { width: 30, height: 30, alignItems: "center", justifyContent: "center" }, repeatOneBadge: { position: "absolute", right: 2, bottom: 1, fontSize: 10, lineHeight: 11, fontWeight: "800" },   queue: { marginTop: 18 }, actionSheetOverlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "transparent" }, trackActionSheet: { width: "100%", paddingTop: 10, paddingHorizontal: 20, borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: "#151515", borderTopWidth: 1, borderColor: "#2a2a2a" }, actionSheetHandle: { alignSelf: "center", width: 42, height: 4, borderRadius: 2, marginBottom: 20, backgroundColor: "#666" }, actionSheetTrack: { flexDirection: "row", alignItems: "center", gap: 12, paddingBottom: 20 }, actionSheetCover: { width: 48, height: 48, borderRadius: 12, borderWidth: 1, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: "#252525" }, actionSheetCoverImage: { width: "100%", height: "100%" }, actionSheetTrackInfo: { flex: 1, minWidth: 0 }, actionSheetTitle: { color: "#fff", fontSize: 16, fontWeight: "700" }, actionSheetArtist: { color: "#888", fontSize: 13, marginTop: 5 }, actionSheetDelete: { minHeight: 52, paddingHorizontal: 16, borderRadius: 16, flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#7d2525" }, actionSheetDeleteText: { color: "#fff", fontSize: 15, fontWeight: "700" },
 queueRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomColor: "#111", borderBottomWidth: 1 }, queueThumb: { width: 34, height: 34, borderRadius: 17, backgroundColor: "#151515", alignItems: "center", justifyContent: "center", overflow: "hidden" }, queueThumbImage: { width: "100%", height: "100%" },
 });

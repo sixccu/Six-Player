@@ -18,6 +18,7 @@ export const appRouter = router({
         id: "crystal-prism-blue",
         name: "Cristais Prismáticos Azuis",
         imageUrl: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663893537607/SGMMdhLDylAOsWXn.png",
+        themeColor: "#0f7188",
       },
     ]),
   }),

@@ -1,11 +1,14 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Animated, Easing, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
 
 import { trpc } from "@/lib/trpc";
+import { getWallpaperTheme } from "@/lib/wallpaper-theme";
+
+const WALLPAPER_FALLBACK_ASSET = require("../assets/images/wallpaper-crystal-prism-blue.jpg");
 
 const SELECTED_WALLPAPER_KEY = "one.selectedWallpaper.v1";
 
@@ -13,14 +16,49 @@ type Wallpaper = {
   id: string;
   name: string;
   imageUrl: string;
+  themeColor?: string;
 };
+
+function SettingsWallpaper({ imageUrl }: { imageUrl?: string }) {
+  const wallpaperSource = imageUrl ? { uri: imageUrl } : WALLPAPER_FALLBACK_ASSET;
+  const drift = useState(() => new Animated.Value(0))[0];
+
+  useEffect(() => {
+    const animation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(drift, { toValue: 1, duration: 16000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(drift, { toValue: 0, duration: 18000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [drift]);
+
+  const transform = {
+    transform: [
+      { translateX: drift.interpolate({ inputRange: [0, 1], outputRange: [-12, 16] }) },
+      { translateY: drift.interpolate({ inputRange: [0, 1], outputRange: [8, -10] }) },
+      { scale: drift.interpolate({ inputRange: [0, 1], outputRange: [1.02, 1.06] }) },
+    ],
+  };
+
+  return (
+    <View pointerEvents="none" style={styles.wallpaperContainer}>
+      <View style={styles.wallpaperBase} />
+      <Animated.Image source={wallpaperSource} style={[styles.wallpaperImage, transform]} resizeMode="cover" />
+      <View style={styles.wallpaperShade} />
+    </View>
+  );
+}
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const [wallpaperOpen, setWallpaperOpen] = useState(true);
+  const [wallpaperOpen, setWallpaperOpen] = useState(false);
   const [selectedWallpaperId, setSelectedWallpaperId] = useState<string | null>(null);
   const wallpapersQuery = trpc.wallpapers.list.useQuery(undefined, { staleTime: 5 * 60 * 1000 });
   const wallpapers = useMemo(() => (wallpapersQuery.data ?? []) as Wallpaper[], [wallpapersQuery.data]);
+  const selectedWallpaper = useMemo(() => wallpapers.find((wallpaper) => wallpaper.id === selectedWallpaperId) ?? wallpapers[0], [selectedWallpaperId, wallpapers]);
+  const wallpaperTheme = useMemo(() => getWallpaperTheme(selectedWallpaper?.themeColor), [selectedWallpaper?.themeColor]);
 
   useEffect(() => {
     void AsyncStorage.getItem(SELECTED_WALLPAPER_KEY).then((stored) => {
@@ -46,33 +84,34 @@ export default function SettingsScreen() {
   return (
     <View style={styles.screen}>
       <StatusBar hidden />
+      <SettingsWallpaper imageUrl={selectedWallpaper?.imageUrl} />
       <View style={styles.content}>
-        <View style={styles.topBar}>
+        <View style={[styles.topBar, { borderBottomColor: wallpaperTheme.accentBorder }]}>
           <Pressable onPress={() => router.back()} hitSlop={14} style={({ pressed }) => [styles.backButton, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Voltar">
-            <MaterialIcons name="arrow-back" size={27} color="#f2f2f2" />
+            <MaterialIcons name="arrow-back" size={27} color={wallpaperTheme.accentText} />
           </Pressable>
-          <Text style={styles.headerTitle}>Definições</Text>
+          <Text style={[styles.headerTitle, { color: wallpaperTheme.accentText }]}>Definições</Text>
         </View>
 
-        <Text style={styles.sectionTitle}>Geral</Text>
-        <Pressable onPress={() => setWallpaperOpen((open) => !open)} style={({ pressed }) => [styles.optionRow, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Abrir opções de Wallpaper">
-          <Text style={styles.optionTitle}>Wallpaper</Text>
-          <MaterialIcons name={wallpaperOpen ? "expand-less" : "expand-more"} size={24} color="#f1f3f3" />
+        <Text style={[styles.sectionTitle, { color: wallpaperTheme.accentText }]}>Geral</Text>
+        <Pressable onPress={() => setWallpaperOpen((open) => !open)} style={({ pressed }) => [styles.optionRow, { borderBottomColor: wallpaperTheme.accentBorder }, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Abrir opções de Wallpaper">
+          <Text style={[styles.optionTitle, { color: wallpaperTheme.accentText }]}>Wallpaper</Text>
+          <MaterialIcons name={wallpaperOpen ? "expand-less" : "expand-more"} size={24} color={wallpaperTheme.accentText} />
         </Pressable>
 
         {wallpaperOpen && (
           <View style={styles.wallpaperList}>
-            {wallpapersQuery.isLoading && <ActivityIndicator color="#16d6ad" style={styles.loader} />}
+            {wallpapersQuery.isLoading && <ActivityIndicator color={wallpaperTheme.accentText} style={styles.loader} />}
             {wallpapersQuery.isError && <Text style={styles.statusText}>Não foi possível carregar os wallpapers.</Text>}
             {wallpapers.map((wallpaper) => {
               const selected = selectedWallpaperId === wallpaper.id;
               return (
-                <Pressable key={wallpaper.id} onPress={() => void selectWallpaper(wallpaper)} style={({ pressed }) => [styles.wallpaperCard, selected && styles.wallpaperCardSelected, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Selecionar ${wallpaper.name}`}>
+                <Pressable key={wallpaper.id} onPress={() => void selectWallpaper(wallpaper)} style={({ pressed }) => [styles.wallpaperCard, selected && styles.wallpaperCardSelected, selected && { borderColor: wallpaperTheme.accentText }, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Selecionar ${wallpaper.name}`}>
                   <Image source={{ uri: wallpaper.imageUrl }} style={styles.wallpaperPreview} resizeMode="cover" />
                   <View style={styles.wallpaperNameOverlay}>
                     <Text style={styles.wallpaperName} numberOfLines={1}>{wallpaper.name}</Text>
                   </View>
-                  {selected && <View style={styles.selectedBadge}><MaterialIcons name="check" size={18} color="#000" /></View>}
+                  {selected && <View style={[styles.selectedBadge, { backgroundColor: wallpaperTheme.accentText }]}><MaterialIcons name="check" size={18} color="#000" /></View>}
                 </Pressable>
               );
             })}
@@ -84,8 +123,12 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#000" },
-  content: { flex: 1, paddingHorizontal: 22, paddingTop: 24 },
+  screen: { flex: 1, backgroundColor: "#000", overflow: "hidden" },
+  wallpaperContainer: { ...StyleSheet.absoluteFillObject, overflow: "hidden" },
+  wallpaperBase: { ...StyleSheet.absoluteFillObject, backgroundColor: "#03030a" },
+  wallpaperImage: { ...StyleSheet.absoluteFillObject, opacity: 0.4 },
+  wallpaperShade: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.48)" },
+  content: { flex: 1, paddingHorizontal: 22, paddingTop: 24, zIndex: 1 },
   topBar: { flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 34 },
   backButton: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },
   headerTitle: { color: "#f1f3f3", fontSize: 25, fontWeight: "700" },

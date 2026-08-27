@@ -657,3 +657,11 @@
 - [x] Subir mais um pouco o mini-player horizontal sem alterar suas dimensões
 - [x] Aumentar discretamente o espaço inferior abaixo da barra
 - [x] Validar a nova posição em retrato e paisagem
+- [x] Fazer a bandeja dos três pontinhos subir sem escurecer indevidamente o conteúdo
+- [x] Aplicar o wallpaper e a cor temática aos controles da tela principal
+- [x] Aplicar o wallpaper e a cor temática à tela de definições
+- [x] Validar bandeja, definições, retrato e paisagem
+- [x] Deixar as definições mostrando somente Geral e Wallpaper inicialmente
+- [x] Manter o tema do wallpaper na seção Wallpaper das definições
+- [x] Tornar o botão de aleatório circular, sem aparência quadrada
+- [x] Validar os ajustes em retrato e paisagem
