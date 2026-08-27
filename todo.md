@@ -713,3 +713,7 @@
 - [x] Reproduzir o formato do slider mostrado no vídeo de referência
 - [x] Remover qualquer ícone de sol e exibir somente os valores de velocidade
 - [x] Validar o slider temático, o preenchimento branco e o arraste após o ajuste
+
+- [x] Fazer o preenchimento branco avançar continuamente até o indicador
+- [x] Fazer o branco cobrir toda a cápsula ao atingir 2x
+- [x] Validar o comportamento visual exatamente conforme a imagem enviada
