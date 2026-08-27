@@ -803,3 +803,9 @@
 - [x] Restaurar as bolas de fundo no estilo exato do commit cd3ba847
 - [x] Validar o movimento ambiente escuro sem reação de Bass ou alterações no player
 - [x] Salvar checkpoint da restauração das bolas de referência
+
+- [x] Remover a engrenagem e deixar somente o botão de pesquisa no cabeçalho
+- [x] Aplicar a cor da capa à pesquisa, aleatório, repetir, três pontinhos, Bass e barra de tempo
+- [x] Remover bordas arredondadas dos controles solicitados e definir a bandeja em 50% de opacidade
+- [x] Validar o cabeçalho, player, bandeja e layout responsivo
+- [x] Salvar checkpoint dos ajustes de controles e tema
