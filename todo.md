@@ -819,3 +819,7 @@
 - [x] Transicionar suavemente do cinza escuro para a cor dominante da capa
 - [x] Validar ausência de branco no estado inicial e troca de faixa
 - [x] Salvar checkpoint da transição de tema
+
+- [x] Preservar o pitch original ao alterar a velocidade de reprodução
+- [x] Validar velocidades de 0.5x a 2x, troca de faixa e retomada persistida
+- [x] Salvar checkpoint da correção de pitch

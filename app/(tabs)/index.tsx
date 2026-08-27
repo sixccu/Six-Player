@@ -36,6 +36,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { getWallpaperTheme, rgbaFromHex } from "@/lib/wallpaper-theme";
 import { formatPlaybackSpeed, normalizePlaybackSpeed, playbackSpeedFromOffset, playbackSpeedProgress } from "@/lib/playback-speed";
+import { applyPitchPreservingPlaybackRate } from "@/lib/playback-rate";
 
 const USER_LOGO = require("../../assets/images/icon.png");
 const APP_LOGO_ASSET = Asset.fromModule(USER_LOGO);
@@ -1001,6 +1002,10 @@ export default function HomeScreen() {
     }
   }
 
+  function setPlaybackRateWithPitch(rate: number) {
+    applyPitchPreservingPlaybackRate(audioPlayer, rate);
+  }
+
   async function playTrack(track: Track, options: PlayTrackOptions = {}) {
     try {
       const savedResume = playbackResumeRef.current?.trackId === track.id ? playbackResumeRef.current : null;
@@ -1033,7 +1038,7 @@ export default function HomeScreen() {
       setActiveTrack(nextTrack);
       endHandled.current = false;
       setPlaybackSpeed(targetSpeed);
-      audioPlayer.setPlaybackRate(targetSpeed);
+      setPlaybackRateWithPitch(targetSpeed);
       if (savedResume && savedResume.position > 0.5) {
         const duration = audioPlayer.duration || nextTrack.duration || 0;
         const resumePosition = duration > 1 ? Math.min(savedResume.position, Math.max(0, duration - 0.05)) : savedResume.position;
@@ -1060,7 +1065,7 @@ export default function HomeScreen() {
     const nextSpeed = normalizePlaybackSpeed(speed);
     playbackSpeedRef.current = nextSpeed;
     setPlaybackSpeed(nextSpeed);
-    if (statusRef.current?.isLoaded) audioPlayer.setPlaybackRate(nextSpeed);
+    if (statusRef.current?.isLoaded) setPlaybackRateWithPitch(nextSpeed);
   }
 
   useEffect(() => {
