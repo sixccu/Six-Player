@@ -665,3 +665,6 @@
 - [x] Manter o tema do wallpaper na seção Wallpaper das definições
 - [x] Tornar o botão de aleatório circular, sem aparência quadrada
 - [x] Validar os ajustes em retrato e paisagem
+- [x] Aumentar sutilmente a bolinha do progresso durante o toque
+- [x] Aplicar a cor temática do wallpaper ao botão Excluir da bandeja
+- [x] Validar o feedback do progresso e a exclusão temática em retrato e paisagem
