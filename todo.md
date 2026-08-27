@@ -641,3 +641,19 @@
 - [x] Exibir somente a ação de excluir música no painel
 - [x] Remover ou ocultar as demais ações do menu
 - [x] Validar abertura, fechamento e exclusão da faixa
+- [ ] Remover completamente o mini-player inferior da tela inicial
+- [ ] Restaurar o espaço visual da tela inicial sem a barra fixa inferior
+- [ ] Validar o layout restaurado em retrato e paisagem
+- [x] Restaurar o mini-player como barra horizontal baixa e reta
+- [x] Exibir capa, título e artista no mini-player antigo
+- [x] Manter somente o botão de pausa à direita
+- [x] Validar o formato antigo em retrato e paisagem
+- [x] Encostar totalmente o mini-player horizontal no limite inferior da tela
+- [x] Remover qualquer espaço inferior causado pela área segura ou pelo container
+- [x] Validar o encaixe inferior em retrato e paisagem
+- [x] Subir levemente o mini-player horizontal
+- [x] Deixar um pequeno espaço inferior controlado abaixo da barra
+- [x] Validar a nova posição em retrato e paisagem
+- [x] Subir mais um pouco o mini-player horizontal sem alterar suas dimensões
+- [x] Aumentar discretamente o espaço inferior abaixo da barra
+- [x] Validar a nova posição em retrato e paisagem
