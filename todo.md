@@ -594,3 +594,6 @@
 - [x] Reduzir o mini-player para o tamanho compacto da segunda referência
 - [x] Aproximar o mini-player do limite inferior respeitando a área segura do aparelho
 - [x] Centralizar visualmente os controles anterior, pausa/reprodução e próxima
+- [x] Deixar arredondados somente os cantos superiores do mini-player
+- [x] Remover o arredondamento inferior e encostar a barra no limite da tela
+- [x] Validar o novo formato e a área segura em retrato e paisagem
