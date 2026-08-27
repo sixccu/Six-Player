@@ -591,3 +591,6 @@
 - [x] Substituir o mini-player inferior por uma barra preta arredondada com capa circular e controles anterior, pausa/reprodução e próxima
 - [x] Fixar a nova barra compacta junto ao rodapé sem cobrir a navegação
 - [x] Validar os controles da barra inferior em retrato e paisagem
+- [x] Reduzir o mini-player para o tamanho compacto da segunda referência
+- [x] Aproximar o mini-player do limite inferior respeitando a área segura do aparelho
+- [x] Centralizar visualmente os controles anterior, pausa/reprodução e próxima
