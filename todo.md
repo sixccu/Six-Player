@@ -747,3 +747,17 @@
 - [x] Reposicionar o bitrate na linha do artista conforme a marcação vermelha
 - [x] Adicionar botão de compartilhar no lado direito conforme a marcação verde
 - [x] Validar compartilhamento, alinhamento e opacidade do bitrate
+
+- [ ] Adicionar botão de informações abaixo de Excluir na bandeja
+- [ ] Exibir todos os metadados disponíveis abaixo ao abrir informações
+- [ ] Fechar as informações ao tocar novamente no mesmo botão
+
+- [ ] Adicionar botão de informações abaixo de Excluir na bandeja
+- [ ] Exibir todos os metadados disponíveis abaixo ao abrir informações
+- [ ] Fechar as informações ao tocar novamente no mesmo botão
+
+- [ ] Adicionar botão de informações abaixo de Excluir na bandeja
+- [ ] Exibir todos os metadados disponíveis abaixo ao abrir informações
+- [ ] Fechar as informações ao tocar novamente no mesmo botão
+
+- [x] Substituir o ícone de compartilhar pelo avião de papel enviado, sem borda azul
