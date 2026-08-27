@@ -701,3 +701,7 @@
 - [x] Substituir as opções fixas de velocidade por slider manual de 0,5x a 2x
 - [x] Atualizar velocidade durante o arraste e manter persistência entre faixas
 - [x] Validar slider, limites, tema e reprodução no Android (validação automatizada; teste físico recomendado)
+
+- [x] Refinar a barra de velocidade com visual semelhante ao controle de brilho do celular
+- [x] Manter preenchimento progressivo, indicador circular e bordas arredondadas
+- [x] Validar o novo acabamento visual sem alterar o intervalo de 0,5x a 2x
