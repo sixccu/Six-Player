@@ -628,3 +628,7 @@
 - [x] Ajustar a opacidade do wallpaper de fundo para 40%
 - [x] Preservar o movimento e a camada escura do wallpaper
 - [x] Validar a opacidade em retrato e paisagem
+- [x] Restaurar o botão de faixa anterior no mini-player
+- [x] Restaurar o botão de faixa próxima no mini-player
+- [x] Manter o botão de pausa e a cápsula em 200×45
+- [x] Validar os três controles em retrato e paisagem
