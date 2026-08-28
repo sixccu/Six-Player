@@ -47,13 +47,13 @@ jobs:
       - name: Validate TypeScript
         run: pnpm check
 
-      - name: Verify expo-media-control native patch
-        run: node scripts/ensure-media-control-patch.cjs
-
       - name: Generate native Android project
         run: npx expo prebuild --platform android --no-install --non-interactive
         env:
           CI: true
+
+      - name: Verify expo-media-control native patch
+        run: node scripts/ensure-media-control-patch.cjs
 
       - name: Build release APK
         working-directory: android
