@@ -23,9 +23,11 @@ const requiredMarkers = [
   '"playPause", "previousTrack", "nextTrack"',
 ];
 const missing = requiredMarkers.filter((marker) => !source.includes(marker));
+const availableActionsBlock =
+  source.match(/getAvailableActions[\s\S]{0,10000}/)?.[0] ?? "";
 const hasValidActionFallback =
-  /PlaybackStateCompat\.ACTION_REWIND\s*\n\s*\)/.test(source) &&
-  !/PlaybackStateCompat\.ACTION_REWIND\s+or\s*$/.test(source);
+  availableActionsBlock.includes("PlaybackStateCompat.ACTION_REWIND") &&
+  !/PlaybackStateCompat\.ACTION_REWIND[\s\S]{0,120}\bor\s*\)/.test(availableActionsBlock);
 const hasCompleteActionWhitelist =
   /setOf\([\s\S]*"playPause"[\s\S]*"previousTrack"[\s\S]*"nextTrack"[\s\S]*"shuffle"[\s\S]*"stop"/.test(source);
 if (!hasValidActionFallback) missing.push("valid getAvailableActions fallback");
