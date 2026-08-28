@@ -907,7 +907,7 @@ export default function HomeScreen() {
         commandWithShuffle.SHUFFLE = "shuffle";
         const shuffleCommand = commandWithShuffle.SHUFFLE as unknown as (typeof mediaControl.Command)[keyof typeof mediaControl.Command];
         await mediaControl.MediaControl.enableMediaControls({
-          capabilities: [mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.STOP, mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.NEXT_TRACK, shuffleCommand, mediaControl.Command.SET_RATING, mediaControl.Command.SEEK],
+          capabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.NEXT_TRACK, shuffleCommand, mediaControl.Command.STOP, mediaControl.Command.SEEK],
           compactCapabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.NEXT_TRACK],
           notification: { color: "#28143f", showWhenClosed: true },
         });

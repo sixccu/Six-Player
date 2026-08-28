@@ -864,3 +864,7 @@
 - [x] Fazer a alteração de velocidade modificar também o tom da voz, sem preservar pitch
 - [x] Restaurar a taxa do áudio ao lado do artista e nas informações da música
 - [x] Remover a ação de favorito associada ao arrasto para a esquerda
+
+- [x] Colocar o botão de aleatório à direita do botão de avançar na notificação Android
+- [x] Colocar o botão × à direita do botão de aleatório na notificação Android
+- [x] Validar a ordem dos controles da notificação e preservar pausa, anterior, avançar e seek
