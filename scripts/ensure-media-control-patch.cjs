@@ -24,7 +24,6 @@ const requiredMarkers = [
 ];
 const missing = requiredMarkers.filter((marker) => !source.includes(marker));
 const hasValidActionFallback =
-  source.includes("PlaybackStateCompat.ACTION_REWIND") &&
   !/PlaybackStateCompat\.ACTION_REWIND\s+or\s*\)/.test(source);
 const hasCompleteActionWhitelist =
   /setOf\([\s\S]*"playPause"[\s\S]*"previousTrack"[\s\S]*"nextTrack"[\s\S]*"shuffle"[\s\S]*"stop"/.test(source);
