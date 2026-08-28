@@ -859,3 +859,8 @@
 - [x] Remover completamente o efeito sonoro da abertura e o arquivo de áudio associado
 - [x] Exibir somente o ícone musical do logo, sem fundo, com mini zoom
 - [x] Revalidar a abertura e salvar um checkpoint sem mídia grande
+
+- [x] Corrigir o recorte lateral da Home em modo paisagem e usar toda a largura disponível
+- [x] Fazer a alteração de velocidade modificar também o tom da voz, sem preservar pitch
+- [x] Restaurar a taxa do áudio ao lado do artista e nas informações da música
+- [x] Remover a ação de favorito associada ao arrasto para a esquerda

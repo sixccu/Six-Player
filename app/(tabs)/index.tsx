@@ -36,7 +36,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { getWallpaperTheme, rgbaFromHex } from "@/lib/wallpaper-theme";
 import { formatPlaybackSpeed, normalizePlaybackSpeed, playbackSpeedFromOffset, playbackSpeedProgress } from "@/lib/playback-speed";
-import { applyPitchPreservingPlaybackRate } from "@/lib/playback-rate";
+import { applyPlaybackRateWithPitchShift } from "@/lib/playback-rate";
 
 const USER_LOGO = require("../../assets/images/icon.png");
 const APP_LOGO_ASSET = Asset.fromModule(USER_LOGO);
@@ -376,7 +376,8 @@ type EmbeddedAudioMetadata = {
 function bitrateToMbps(value?: string | number) {
   const bitsPerSecond = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(bitsPerSecond) || bitsPerSecond <= 0) return undefined;
-  return Math.round((bitsPerSecond / 1_000_000) * 1000) / 1000;
+  const normalizedBitsPerSecond = bitsPerSecond < 10_000 ? bitsPerSecond * 1_000 : bitsPerSecond;
+  return Math.round((normalizedBitsPerSecond / 1_000_000) * 1000) / 1000;
 }
 
 function formatBitrateK(value?: number) {
@@ -511,8 +512,6 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const [tracks, setTracks] = useState<Track[]>([]);
-  const [favorites, setFavorites] = useState<string[]>([]);
-  const [activeTab, setActiveTab] = useState<"library" | "favorites">("library");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [activeTrack, setActiveTrack] = useState<Track | null>(null);
@@ -669,7 +668,6 @@ export default function HomeScreen() {
   const removeMediaListenerRef = useRef<(() => void) | null>(null);
   const togglePlayRef = useRef<() => void>(() => undefined);
   const skipRef = useRef<(direction: 1 | -1) => void>(() => undefined);
-  const toggleFavoriteRef = useRef<() => void>(() => undefined);
   const toggleShuffleRef = useRef<() => void>(() => undefined);
   const seekFromMediaControlRef = useRef<(position: number) => void>(() => undefined);
 
@@ -686,12 +684,10 @@ export default function HomeScreen() {
 
   useEffect(() => {
     Promise.all([
-      AsyncStorage.getItem("one.favorites"),
       AsyncStorage.getItem("one.playbackSettings"),
       AsyncStorage.getItem("one.backgroundPlayback"),
       AsyncStorage.getItem("one.playbackResume.v1"),
-    ]).then(([favoriteValue, settingsValue, backgroundValue, resumeValue]) => {
-      if (favoriteValue) setFavorites(JSON.parse(favoriteValue));
+    ]).then(([settingsValue, backgroundValue, resumeValue]) => {
       if (backgroundValue) setBackgroundPlayback(JSON.parse(backgroundValue) === true);
       if (settingsValue) {
         const settings = JSON.parse(settingsValue) as { playMode?: PlaybackMode; shuffleEnabled?: boolean; playbackSpeed?: number };
@@ -712,10 +708,6 @@ export default function HomeScreen() {
       setResumeStateLoaded(true);
     }).catch(() => { setResumeStateLoaded(true); }).finally(() => setSettingsLoaded(true));
   }, []);
-
-  useEffect(() => {
-    AsyncStorage.setItem("one.favorites", JSON.stringify(favorites)).catch(() => undefined);
-  }, [favorites]);
 
   useEffect(() => {
     if (!settingsLoaded) return;
@@ -834,7 +826,7 @@ export default function HomeScreen() {
       const storedCovers = await AsyncStorage.getItem("one.coverCache.v2").catch(() => null);
       let coverCache: Record<string, string> = {};
       try { coverCache = storedCovers ? JSON.parse(storedCovers) : {}; } catch { coverCache = {}; }
-      const storedMetadata = await AsyncStorage.getItem("one.metadataCache.v1").catch(() => null);
+      const storedMetadata = await AsyncStorage.getItem("one.metadataCache.v2").catch(() => null);
       let metadataCache: Record<string, { uri: string; title: string; artist: string; album?: string; coverUri?: string; dominantColor?: string; bitrateMbps?: number }> = {};
       try { metadataCache = storedMetadata ? JSON.parse(storedMetadata) : {}; } catch { metadataCache = {}; }
       const baseTracks: Track[] = result.assets.map((asset) => {
@@ -861,7 +853,7 @@ export default function HomeScreen() {
           const info = await MediaLibrary.getAssetInfoAsync(asset.id).catch(() => undefined);
           const localUri = info?.localUri ?? asset.uri;
           const cached = metadataCache[asset.id];
-          if (cached?.uri === localUri) {
+          if (cached?.uri === localUri && cached.bitrateMbps !== undefined) {
             return { id: asset.id, title: cached.title, artist: cached.artist, album: cached.album, uri: localUri, duration: asset.duration, assetId: asset.id, coverUri: cached.coverUri ?? coverCache[asset.id], dominantColor: cached.dominantColor, bitrateMbps: cached.bitrateMbps } satisfies Track;
           }
           const embedded = await readEmbeddedAudioMetadata(localUri);
@@ -887,7 +879,7 @@ export default function HomeScreen() {
       }))).filter((video): video is LocalVideo => Boolean(video));
       setLocalVideos(localVideos);
       void AsyncStorage.setItem("one.localVideoCache.v1", JSON.stringify(localVideos)).catch(() => undefined);
-      void AsyncStorage.setItem("one.metadataCache.v1", JSON.stringify(metadataCache)).catch(() => undefined);
+      void AsyncStorage.setItem("one.metadataCache.v2", JSON.stringify(metadataCache)).catch(() => undefined);
       void preloadCoversRef.current(enrichedTracks);
     } catch {
       if (!manual) setTracks([]);
@@ -932,7 +924,6 @@ export default function HomeScreen() {
             const position = Number(event.data?.position);
             if (Number.isFinite(position) && position >= 0) seekFromMediaControlRef.current(position);
           }
-          if (event.command === mediaControl.Command.SET_RATING) toggleFavoriteRef.current();
           if (event.command === shuffleCommand) toggleShuffleRef.current();
         });
       } catch {
@@ -964,31 +955,17 @@ export default function HomeScreen() {
 
   const visibleTracks = useMemo(() => {
     const availableTracks = tracks.filter((track) => !hiddenTrackIds.includes(track.id));
-    const source = activeTab === "favorites" ? availableTracks.filter((track) => favorites.includes(track.id)) : availableTracks;
     const query = searchQuery.trim().toLowerCase();
-    if (!query) return source;
-    return source.filter((track) => `${track.title} ${track.artist}`.toLowerCase().includes(query));
-  }, [activeTab, favorites, hiddenTrackIds, tracks, searchQuery]);
+    if (!query) return availableTracks;
+    return availableTracks.filter((track) => `${track.title} ${track.artist}`.toLowerCase().includes(query));
+  }, [hiddenTrackIds, tracks, searchQuery]);
   const hideDeviceBanner = useCallback(() => setDeviceBannerVisible(false), []);
-  const swipeResponder = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => false,
-    onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 12 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
-    onPanResponderRelease: (_, gesture) => {
-      if (Math.abs(gesture.dx) < 70) return;
-      if (gesture.dx < 0) setActiveTab("favorites");
-      if (gesture.dx > 0) setActiveTab("library");
-    },
-  }), []);
 
-  function toggleFavorite(id: string) {
-    setFavorites((items) => items.includes(id) ? items.filter((item) => item !== id) : [...items, id]);
-  }
 
   function removeTrackFromLibrary(track: Track) {
     if (activeTrack?.id === track.id) playOperationId.current += 1;
     setActionTrack(null);
     setHiddenTrackIds((items) => items.includes(track.id) ? items : [...items, track.id]);
-    setFavorites((items) => items.filter((id) => id !== track.id));
     if (activeTrack?.id === track.id) {
       audioPlayer.pause();
       stopLocalVideo();
@@ -1009,7 +986,7 @@ export default function HomeScreen() {
   }
 
   function setPlaybackRateWithPitch(rate: number) {
-    applyPitchPreservingPlaybackRate(audioPlayer, rate);
+    applyPlaybackRateWithPitchShift(audioPlayer, rate);
   }
 
   async function playTrack(track: Track, options: PlayTrackOptions = {}) {
@@ -1218,9 +1195,6 @@ export default function HomeScreen() {
   playTrackRef.current = playTrack;
   togglePlayRef.current = togglePlay;
   skipRef.current = skip;
-  toggleFavoriteRef.current = () => {
-    if (activeTrack) toggleFavorite(activeTrack.id);
-  };
   toggleShuffleRef.current = toggleShuffle;
 
   const spin = coverRotation.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
@@ -1232,8 +1206,8 @@ export default function HomeScreen() {
   const progressPercent = Math.max(0, Math.min(100, (displayedCurrentTime / progressDuration) * 100));
 
   return (
-    <ScreenContainer edges={["bottom", "left", "right"]} containerClassName="bg-black">
-        <View style={styles.screen} {...swipeResponder.panHandlers}>
+    <ScreenContainer edges={["bottom"]} containerClassName="bg-black">
+        <View style={[styles.screen, isLandscape && styles.screenLandscape]}>
           <AmbientLights color={wallpaperTheme.accent} />
           <View style={styles.header}>
           <View style={styles.brand}><Logo size={38} /><Text style={styles.brandName}>one</Text></View>
@@ -1262,12 +1236,12 @@ export default function HomeScreen() {
                       </View>
         </View>
                   <View style={styles.tabHeading}>
-          <Pressable onPress={() => setActiveTab("library")}><Text style={[styles.heading, activeTab === "library" && styles.headingActive, activeTab === "library" && { color: wallpaperTheme.accentText }]}>Faixas</Text></Pressable>
+          <Text style={[styles.heading, styles.headingActive, { color: wallpaperTheme.accentText }]}>Faixas</Text>
 
         </View>
         <DeviceStatusBanner visible={deviceBannerVisible} batteryLevel={batteryLevel} onHidden={hideDeviceBanner} />
         {loading ? <ActivityIndicator color="#fff" style={styles.loader} /> : visibleTracks.length === 0 ? (
-          <View style={styles.empty}><Logo size={148} /><Text style={styles.emptyText}>Nenhuma favorita.</Text></View>
+          <View style={styles.empty}><Logo size={148} /><Text style={styles.emptyText}>Nenhuma faixa encontrada.</Text></View>
         ) : (
           <FlatList
             data={visibleTracks}
@@ -1464,7 +1438,7 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#000", overflow: "hidden" }, deviceStatusBanner: { position: "absolute", top: 68, right: 18, zIndex: 20, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 16, backgroundColor: "#202020", borderWidth: 1, borderColor: "#383838" }, deviceStatusText: { color: "#fff", fontSize: 12, fontWeight: "700" }, swipeRowContainer: { position: "relative", overflow: "hidden" }, swipeRow: { flexDirection: "row", alignItems: "center", minWidth: 0 }, trackRowMain: { flex: 1, minWidth: 0 }, moreButton: { width: 48, minHeight: 76, alignItems: "center", justifyContent: "center" }, deleteButton: { minHeight: 44, marginRight: 14, paddingHorizontal: 12, borderRadius: 10, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: "#7d2525" }, deleteButtonText: { color: "#fff", fontSize: 13, fontWeight: "700" }, deleteReveal: { position: "absolute", left: 0, top: 0, bottom: 0, width: 150, alignItems: "flex-end", justifyContent: "center", paddingRight: 22, backgroundColor: "#3a1717" }, header: { width: "100%", minWidth: 0, height: 76, paddingHorizontal: 22, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },   headerActions: { flexDirection: "row", alignItems: "center", gap: 8 }, searchButton: { width: 42, height: 42, borderRadius: 13, borderWidth: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#151515" }, settingsButton: { width: 42, height: 42, borderRadius: 0, borderWidth: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#151515" }, searchBox: { flexGrow: 0, flexShrink: 0, width: 190, maxWidth: 190, height: 42, paddingHorizontal: 10, borderRadius: 13, borderWidth: 1, backgroundColor: "#151515", flexDirection: "row", alignItems: "center", gap: 7, overflow: "hidden" }, settingsPanel: { marginTop: 10, marginBottom: 4, borderRadius: 14, backgroundColor: "#111", borderWidth: 1, borderColor: "#222", overflow: "hidden" }, settingsRow: { minHeight: 48, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, settingsRowLabel: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }, settingsText: { color: "#ddd", fontSize: 14 }, wallpaperOptions: { paddingHorizontal: 8, paddingBottom: 8 }, wallpaperOption: { minHeight: 48, paddingHorizontal: 8, borderRadius: 10, flexDirection: "row", alignItems: "center", gap: 10 }, wallpaperOptionActive: { backgroundColor: "#1d1d1d" }, wallpaperPreview: { width: 30, height: 30, borderRadius: 8, borderWidth: 1, borderColor: "#333" }, wallpaperPreviewAmbient: { backgroundColor: "#251919" }, wallpaperPreviewBlack: { backgroundColor: "#000" }, searchInput: { flex: 1, minWidth: 0, height: 42, color: "#fff", backgroundColor: "transparent", borderWidth: 0, paddingHorizontal: 0, paddingVertical: 0, fontSize: 15, lineHeight: 21, textAlign: "left", textAlignVertical: "center", includeFontPadding: false }, brand: { flexDirection: "row", alignItems: "center", gap: 10 }, brandName: { color: "#fff", fontSize: 22, fontWeight: "700", letterSpacing: -0.5 },   tabHeading: { flexDirection: "row", gap: 24, paddingHorizontal: 22, paddingBottom: 16 }, heading: { color: "#555", fontSize: 16, fontWeight: "700" }, headingActive: { color: "#fff" }, list: { paddingBottom: 24 }, homeListWithMini: { paddingBottom: 100 }, loader: { marginTop: 80 }, trackRow: { minHeight: 76, paddingHorizontal: 22, paddingVertical: 12, flexDirection: "row", alignItems: "center", borderBottomColor: "#101010", borderBottomWidth: 1, gap: 15 }, trackThumb: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#151515", alignItems: "center", justifyContent: "center", overflow: "hidden" }, trackThumbImage: { width: "100%", height: "100%" }, trackInfo: { flex: 1, minWidth: 0 }, artistLabel: { minWidth: 0, flexShrink: 1, flexDirection: "row", alignItems: "center" }, artistText: { flex: 1, minWidth: 0 }, artistBitrate: { marginLeft: 8, fontSize: 11, fontWeight: "700", letterSpacing: 0.2 }, trackTitle: { color: "#f5f5f5", fontSize: 15, fontWeight: "700" }, trackArtist: { color: "#777", fontSize: 13, marginTop: 4 }, empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 24 }, emptyText: { color: "#777", marginTop: 18, fontSize: 14 }, bottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, height: 82, paddingBottom: 12, backgroundColor: "#000", borderTopColor: "#111", borderTopWidth: 1, flexDirection: "row", justifyContent: "space-around", alignItems: "center" }, bottomItem: { alignItems: "center", gap: 3, minWidth: 110 }, bottomText: { color: "#666", fontSize: 12 }, bottomTextActive: { color: "#fff" }, miniPlayer: { position: "absolute", left: 16, right: 16, height: 64, paddingHorizontal: 10, backgroundColor: "rgba(20,20,20,0.94)", flexDirection: "row", alignItems: "center", borderRadius: 12, overflow: "hidden" }, miniPlayerContent: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" }, miniCover: { width: 42, height: 42, borderRadius: 21, overflow: "hidden", backgroundColor: "#202020", marginLeft: 2 }, miniCoverImage: { width: "100%", height: "100%" }, miniInfo: { flex: 1, minWidth: 0, marginLeft: 12, marginRight: 10 }, miniTitle: { color: "#fff", fontSize: 14, fontWeight: "700" }, miniArtist: { color: "#777", fontSize: 12, marginTop: 4 }, miniPlayButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" }, miniControls: { display: "none" },   playerScreen: { flex: 1, backgroundColor: "#000", paddingTop: 0, paddingHorizontal: 20, overflow: "hidden" }, playerScreenLandscape: { flexDirection: "row", gap: 28, paddingTop: 10, paddingBottom: 10, paddingHorizontal: 0 }, playerColumn: { flex: 1, minWidth: 0 }, playerColumnLandscape: { flexBasis: 0, maxWidth: undefined, justifyContent: "flex-start", minHeight: 0, paddingHorizontal: 18 }, landscapeRail: { flex: 1, flexBasis: 0, minWidth: 0, borderLeftWidth: 1, borderLeftColor: "#171717", paddingLeft: 28, paddingRight: 12, paddingTop: 8, paddingBottom: 0 }, landscapeInfoPanel: { flex: 1, justifyContent: "center" }, landscapeTrackRow: { paddingHorizontal: 8 }, playerTopBar: { height: 40, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, playerTopBarLandscape: { height: 36 }, closeButton: { height: 40, width: 40, alignItems: "flex-start", justifyContent: "center" }, closeButtonLandscape: { transform: [{ translateY: 0 }] }, infoButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "#111", borderWidth: 1, borderColor: "#2c2c2c" }, infoButtonActive: { backgroundColor: "#242424", borderColor: "#555" }, cover: { alignSelf: "center", width: 290, height: 290, borderRadius: 145, backgroundColor: "#151515", marginTop: 10, overflow: "hidden", shadowColor: "#fff", shadowOpacity: 0.08, shadowRadius: 30, shadowOffset: { width: 0, height: 0 } }, coverImage: { width: "100%", height: "100%" }, coverLandscape: { width: 220, height: 220, borderRadius: 110, marginTop: 0 }, playerMetaRow: { marginTop: 24, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }, playerMeta: { flex: 1 }, playerMetaRowLandscape: { marginTop: 8, gap: 10 }, playerTitle: { color: "#fff", fontSize: 22, fontWeight: "800" }, playerArtist: { color: "#777", fontSize: 15, marginTop: 8 }, instagramButton: { width: 42, height: 42, alignItems: "center", justifyContent: "center" }, progressArea: { marginTop: 18 }, progressAreaLandscape: { marginTop: 8 }, progressTrack: { height: 4, borderRadius: 2, backgroundColor: "#383838", overflow: "visible" }, progressFill: { height: 4, borderRadius: 2, backgroundColor: "#fff" }, progressThumb: { position: "absolute", top: -3, marginLeft: -5, width: 10, height: 10, borderRadius: 5, backgroundColor: "#fff" }, progressThumbActive: { transform: [{ scale: 1.35 }] }, timeRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 8 }, timeText: { color: "#777", fontSize: 11 }, trackInfoPanel: { marginTop: 24, paddingTop: 16, paddingBottom: 4, borderTopWidth: 1, borderTopColor: "#171717" }, infoEyebrow: { color: "#666", fontSize: 10, letterSpacing: 1.2, fontWeight: "700" }, infoTitle: { color: "#fff", fontSize: 17, fontWeight: "700", marginTop: 8 }, infoArtist: { color: "#888", fontSize: 14, marginTop: 5 }, infoMetaRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 14 }, infoMetaLabel: { color: "#666", fontSize: 12 },   infoMetaValue: { color: "#aaa", fontSize: 12 }, youtubeLoader: { marginTop: 18 },   youtubeFrame: { width: "100%", aspectRatio: 16 / 9, marginTop: 14, borderRadius: 14, overflow: "hidden", backgroundColor: "#171717" }, localVideo: { width: "100%", height: "100%", backgroundColor: "#171717" }, youtubeWebView: { flex: 1, backgroundColor: "#171717" }, youtubeLink: { alignSelf: "flex-start", marginTop: 14, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20, borderWidth: 1, borderColor: "#555" }, youtubeLinkText: { color: "#fff", fontSize: 13, fontWeight: "700" }, youtubeUnavailable: { color: "#666", fontSize: 12, marginTop: 16 }, controlsLandscape: { marginTop: 14, paddingHorizontal: 4, paddingBottom: 0, justifyContent: "space-around" }, portraitQueue: { flex: 1, minHeight: 0, marginTop: 12 }, controls: {
+  screen: { flex: 1, backgroundColor: "#000", overflow: "hidden" }, screenLandscape: { width: "100%", marginLeft: 0, marginRight: 0 }, deviceStatusBanner: { position: "absolute", top: 68, right: 18, zIndex: 20, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 16, backgroundColor: "#202020", borderWidth: 1, borderColor: "#383838" }, deviceStatusText: { color: "#fff", fontSize: 12, fontWeight: "700" }, swipeRowContainer: { position: "relative", overflow: "hidden" }, swipeRow: { flexDirection: "row", alignItems: "center", minWidth: 0 }, trackRowMain: { flex: 1, minWidth: 0 }, moreButton: { width: 48, minHeight: 76, alignItems: "center", justifyContent: "center" }, deleteButton: { minHeight: 44, marginRight: 14, paddingHorizontal: 12, borderRadius: 10, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: "#7d2525" }, deleteButtonText: { color: "#fff", fontSize: 13, fontWeight: "700" }, deleteReveal: { position: "absolute", left: 0, top: 0, bottom: 0, width: 150, alignItems: "flex-end", justifyContent: "center", paddingRight: 22, backgroundColor: "#3a1717" }, header: { width: "100%", minWidth: 0, height: 76, paddingHorizontal: 22, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },   headerActions: { flexDirection: "row", alignItems: "center", gap: 8 }, searchButton: { width: 42, height: 42, borderRadius: 13, borderWidth: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#151515" }, settingsButton: { width: 42, height: 42, borderRadius: 0, borderWidth: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#151515" }, searchBox: { flexGrow: 0, flexShrink: 0, width: 190, maxWidth: 190, height: 42, paddingHorizontal: 10, borderRadius: 13, borderWidth: 1, backgroundColor: "#151515", flexDirection: "row", alignItems: "center", gap: 7, overflow: "hidden" }, settingsPanel: { marginTop: 10, marginBottom: 4, borderRadius: 14, backgroundColor: "#111", borderWidth: 1, borderColor: "#222", overflow: "hidden" }, settingsRow: { minHeight: 48, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, settingsRowLabel: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }, settingsText: { color: "#ddd", fontSize: 14 }, wallpaperOptions: { paddingHorizontal: 8, paddingBottom: 8 }, wallpaperOption: { minHeight: 48, paddingHorizontal: 8, borderRadius: 10, flexDirection: "row", alignItems: "center", gap: 10 }, wallpaperOptionActive: { backgroundColor: "#1d1d1d" }, wallpaperPreview: { width: 30, height: 30, borderRadius: 8, borderWidth: 1, borderColor: "#333" }, wallpaperPreviewAmbient: { backgroundColor: "#251919" }, wallpaperPreviewBlack: { backgroundColor: "#000" }, searchInput: { flex: 1, minWidth: 0, height: 42, color: "#fff", backgroundColor: "transparent", borderWidth: 0, paddingHorizontal: 0, paddingVertical: 0, fontSize: 15, lineHeight: 21, textAlign: "left", textAlignVertical: "center", includeFontPadding: false }, brand: { flexDirection: "row", alignItems: "center", gap: 10 }, brandName: { color: "#fff", fontSize: 22, fontWeight: "700", letterSpacing: -0.5 },   tabHeading: { flexDirection: "row", gap: 24, paddingHorizontal: 22, paddingBottom: 16 }, heading: { color: "#555", fontSize: 16, fontWeight: "700" }, headingActive: { color: "#fff" }, list: { paddingBottom: 24 }, homeListWithMini: { paddingBottom: 100 }, loader: { marginTop: 80 }, trackRow: { minHeight: 76, paddingHorizontal: 22, paddingVertical: 12, flexDirection: "row", alignItems: "center", borderBottomColor: "#101010", borderBottomWidth: 1, gap: 15 }, trackThumb: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#151515", alignItems: "center", justifyContent: "center", overflow: "hidden" }, trackThumbImage: { width: "100%", height: "100%" }, trackInfo: { flex: 1, minWidth: 0 }, artistLabel: { minWidth: 0, flexShrink: 1, flexDirection: "row", alignItems: "center" }, artistText: { flex: 1, minWidth: 0 }, artistBitrate: { marginLeft: 8, fontSize: 11, fontWeight: "700", letterSpacing: 0.2 }, trackTitle: { color: "#f5f5f5", fontSize: 15, fontWeight: "700" }, trackArtist: { color: "#777", fontSize: 13, marginTop: 4 }, empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 24 }, emptyText: { color: "#777", marginTop: 18, fontSize: 14 }, bottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, height: 82, paddingBottom: 12, backgroundColor: "#000", borderTopColor: "#111", borderTopWidth: 1, flexDirection: "row", justifyContent: "space-around", alignItems: "center" }, bottomItem: { alignItems: "center", gap: 3, minWidth: 110 }, bottomText: { color: "#666", fontSize: 12 }, bottomTextActive: { color: "#fff" }, miniPlayer: { position: "absolute", left: 16, right: 16, height: 64, paddingHorizontal: 10, backgroundColor: "rgba(20,20,20,0.94)", flexDirection: "row", alignItems: "center", borderRadius: 12, overflow: "hidden" }, miniPlayerContent: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" }, miniCover: { width: 42, height: 42, borderRadius: 21, overflow: "hidden", backgroundColor: "#202020", marginLeft: 2 }, miniCoverImage: { width: "100%", height: "100%" }, miniInfo: { flex: 1, minWidth: 0, marginLeft: 12, marginRight: 10 }, miniTitle: { color: "#fff", fontSize: 14, fontWeight: "700" }, miniArtist: { color: "#777", fontSize: 12, marginTop: 4 }, miniPlayButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" }, miniControls: { display: "none" },   playerScreen: { flex: 1, backgroundColor: "#000", paddingTop: 0, paddingHorizontal: 20, overflow: "hidden" }, playerScreenLandscape: { flexDirection: "row", gap: 28, paddingTop: 10, paddingBottom: 10, paddingHorizontal: 0 }, playerColumn: { flex: 1, minWidth: 0 }, playerColumnLandscape: { flexBasis: 0, maxWidth: undefined, justifyContent: "flex-start", minHeight: 0, paddingHorizontal: 18 }, landscapeRail: { flex: 1, flexBasis: 0, minWidth: 0, borderLeftWidth: 1, borderLeftColor: "#171717", paddingLeft: 28, paddingRight: 12, paddingTop: 8, paddingBottom: 0 }, landscapeInfoPanel: { flex: 1, justifyContent: "center" }, landscapeTrackRow: { paddingHorizontal: 8 }, playerTopBar: { height: 40, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, playerTopBarLandscape: { height: 36 }, closeButton: { height: 40, width: 40, alignItems: "flex-start", justifyContent: "center" }, closeButtonLandscape: { transform: [{ translateY: 0 }] }, infoButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "#111", borderWidth: 1, borderColor: "#2c2c2c" }, infoButtonActive: { backgroundColor: "#242424", borderColor: "#555" }, cover: { alignSelf: "center", width: 290, height: 290, borderRadius: 145, backgroundColor: "#151515", marginTop: 10, overflow: "hidden", shadowColor: "#fff", shadowOpacity: 0.08, shadowRadius: 30, shadowOffset: { width: 0, height: 0 } }, coverImage: { width: "100%", height: "100%" }, coverLandscape: { width: 220, height: 220, borderRadius: 110, marginTop: 0 }, playerMetaRow: { marginTop: 24, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }, playerMeta: { flex: 1 }, playerMetaRowLandscape: { marginTop: 8, gap: 10 }, playerTitle: { color: "#fff", fontSize: 22, fontWeight: "800" }, playerArtist: { color: "#777", fontSize: 15, marginTop: 8 }, instagramButton: { width: 42, height: 42, alignItems: "center", justifyContent: "center" }, progressArea: { marginTop: 18 }, progressAreaLandscape: { marginTop: 8 }, progressTrack: { height: 4, borderRadius: 2, backgroundColor: "#383838", overflow: "visible" }, progressFill: { height: 4, borderRadius: 2, backgroundColor: "#fff" }, progressThumb: { position: "absolute", top: -3, marginLeft: -5, width: 10, height: 10, borderRadius: 5, backgroundColor: "#fff" }, progressThumbActive: { transform: [{ scale: 1.35 }] }, timeRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 8 }, timeText: { color: "#777", fontSize: 11 }, trackInfoPanel: { marginTop: 24, paddingTop: 16, paddingBottom: 4, borderTopWidth: 1, borderTopColor: "#171717" }, infoEyebrow: { color: "#666", fontSize: 10, letterSpacing: 1.2, fontWeight: "700" }, infoTitle: { color: "#fff", fontSize: 17, fontWeight: "700", marginTop: 8 }, infoArtist: { color: "#888", fontSize: 14, marginTop: 5 }, infoMetaRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 14 }, infoMetaLabel: { color: "#666", fontSize: 12 },   infoMetaValue: { color: "#aaa", fontSize: 12 }, youtubeLoader: { marginTop: 18 },   youtubeFrame: { width: "100%", aspectRatio: 16 / 9, marginTop: 14, borderRadius: 14, overflow: "hidden", backgroundColor: "#171717" }, localVideo: { width: "100%", height: "100%", backgroundColor: "#171717" }, youtubeWebView: { flex: 1, backgroundColor: "#171717" }, youtubeLink: { alignSelf: "flex-start", marginTop: 14, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20, borderWidth: 1, borderColor: "#555" }, youtubeLinkText: { color: "#fff", fontSize: 13, fontWeight: "700" }, youtubeUnavailable: { color: "#666", fontSize: 12, marginTop: 16 }, controlsLandscape: { marginTop: 14, paddingHorizontal: 4, paddingBottom: 0, justifyContent: "space-around" }, portraitQueue: { flex: 1, minHeight: 0, marginTop: 12 }, controls: {
  marginTop: 18, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, playButton: { width: 72, height: 72, borderRadius: 36, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" }, playButtonLandscape: { width: 64, height: 64, borderRadius: 32 }, skipButton: { width: 40, height: 40, alignItems: "center", justifyContent: "center" }, skipButtonLandscape: { width: 36, height: 36 }, modeButton: { width: 44, height: 44, borderRadius: 0, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" }, modeButtonLandscape: { width: 40, height: 40, borderRadius: 0 }, modeButtonActive: { backgroundColor: "transparent" }, repeatButton: { width: 44, height: 44, borderRadius: 0 }, repeatButtonLandscape: { width: 40, height: 40, borderRadius: 0 }, repeatIcon: { width: 30, height: 30, alignItems: "center", justifyContent: "center" }, repeatOneBadge: { position: "absolute", right: 2, bottom: 1, fontSize: 10, lineHeight: 11, fontWeight: "800" },   queue: { marginTop: 18 }, actionSheetOverlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "transparent" },   actionSheetActions: { flexDirection: "row", gap: 10 }, actionSheetInfoButton: { minHeight: 52, marginTop: 10, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 }, metadataPanel: { marginTop: 10, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, borderWidth: 1, gap: 2 }, metadataRow: { minHeight: 32, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }, metadataLabel: { flexShrink: 0, color: "rgba(255,255,255,0.48)", fontSize: 12 }, metadataValue: { flex: 1, color: "rgba(255,255,255,0.86)", fontSize: 12, textAlign: "right" }, actionSheetAction: { flex: 1, minHeight: 52, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: "#151515" }, speedOptions: { marginTop: 10, padding: 0, borderRadius: 22, borderWidth: 0, overflow: "visible" }, speedSliderContainer: { gap: 0, paddingHorizontal: 0 }, speedSliderLabels: { display: "none" }, speedSliderLabel: { fontSize: 12, fontWeight: "700" }, speedSliderValue: { fontSize: 16, fontWeight: "800" }, speedSliderTrack: { height: 58, borderRadius: 22, position: "relative", justifyContent: "center", overflow: "visible" }, speedSliderFill: { position: "absolute", left: 0, top: 0, bottom: 0, borderRadius: 22, zIndex: 1 }, trackActionSheet: { width: "100%", paddingTop: 10, paddingHorizontal: 20, borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: "#151515", borderTopWidth: 1, borderColor: "#2a2a2a" }, actionSheetHandle: { alignSelf: "center", width: 42, height: 4, borderRadius: 2, marginBottom: 20, backgroundColor: "#666" }, actionSheetTrack: { flexDirection: "row", alignItems: "center", gap: 12, paddingBottom: 20 }, actionSheetCover: { width: 48, height: 48, borderRadius: 12, borderWidth: 1, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: "#252525" }, actionSheetCoverImage: { width: "100%", height: "100%" }, actionSheetTrackInfo: { flex: 1, minWidth: 0 }, actionSheetTitle: { color: "#fff", fontSize: 16, fontWeight: "700" }, actionSheetArtist: { color: "#888", fontSize: 13, marginTop: 5 }, actionSheetShare: { width: 44, height: 44, borderRadius: 22, borderWidth: 0, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" }, actionSheetDelete: { minHeight: 52, paddingHorizontal: 16, borderRadius: 16, borderWidth: 1, flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#151515" }, actionSheetDeleteText: { color: "#fff", fontSize: 15, fontWeight: "700" },
 queueRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomColor: "#111", borderBottomWidth: 1 }, queueThumb: { width: 34, height: 34, borderRadius: 17, backgroundColor: "#151515", alignItems: "center", justifyContent: "center", overflow: "hidden" }, queueThumbImage: { width: "100%", height: "100%" },
 });

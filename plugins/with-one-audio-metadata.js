@@ -33,6 +33,7 @@ class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) 
         putIfPresent(result, "title", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE))
         putIfPresent(result, "artist", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST))
         putIfPresent(result, "album", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM))
+        putIfPresent(result, "bitrate", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE))
         val picture = retriever.embeddedPicture
         if (picture != null && picture.isNotEmpty()) {
           val extension = if (picture.size >= 8 && picture[0] == 0x89.toByte() && picture[1] == 0x50.toByte() && picture[2] == 0x4e.toByte() && picture[3] == 0x47.toByte()) "png" else "jpg"
@@ -135,6 +136,14 @@ function patchMediaControlService(projectRoot) {
 
   let source = fs.readFileSync(servicePath, "utf8");
   let changed = false;
+  const favoriteBlockRemoved = source
+    .replace(/\n\s+"setRating" -> \{[\s\S]*?\n\s+\}\n/g, "\n")
+    .replace(/^.*(?:ACTION_SET_RATING|setRating|Like).*(?:\r?\n|$)/gm, "")
+    .replace(/"shuffle",\s*,/g, '"shuffle",');
+  if (favoriteBlockRemoved !== source) {
+    source = favoriteBlockRemoved;
+    changed = true;
+  }
   const apply = (pattern, replacement, marker) => {
     if (source.includes(marker)) return;
     const next = source.replace(pattern, replacement);
@@ -146,13 +155,13 @@ function patchMediaControlService(projectRoot) {
 
   apply(
     /(\s+const val ACTION_PREVIOUS = "[^"]+"\n)/,
-    '$1    const val ACTION_SET_RATING = "expo.modules.mediacontrol.SET_RATING"\n    const val ACTION_SHUFFLE = "expo.modules.mediacontrol.SHUFFLE"\n',
+    '$1    const val ACTION_SHUFFLE = "expo.modules.mediacontrol.SHUFFLE"\n',
     "ACTION_SHUFFLE",
   );
   apply(
     /(\s+ACTION_PREVIOUS -> mediaSessionCallback\.onSkipToPrevious\(\)\n)/,
-    '$1        ACTION_SET_RATING -> mediaSessionCallback.onSetRating(RatingCompat.newHeartRating(true))\n        ACTION_SHUFFLE -> sendEventToModule("shuffle", null)\n',
-    "ACTION_SET_RATING ->",
+    '$1        ACTION_SHUFFLE -> sendEventToModule("shuffle", null)\n',
+    "ACTION_SHUFFLE ->",
   );
   apply(
     /(android\.R\.drawable\.ic_media_pause,\n\s+"Stop",\n\s+createPendingIntent\(ACTION_STOP\))/, 
@@ -161,17 +170,17 @@ function patchMediaControlService(projectRoot) {
   );
   apply(
     /("skipForward", "skipBackward", "stop")/,
-    '"shuffle", "setRating", "skipForward", "skipBackward", "stop"',
-    '"shuffle", "setRating", "skipForward", "skipBackward", "stop"',
+    '"shuffle", "skipForward", "skipBackward", "stop"',
+    '"shuffle", "skipForward", "skipBackward", "stop"',
   );
   apply(
     /(\s+"nextTrack" -> \{[\s\S]*?addedCommands\.add\("nextTrack"\)\n\s+\})/,
-    '$1\n        "shuffle" -> {\n          builder.addAction(\n            android.R.drawable.ic_menu_rotate,\n            "Shuffle",\n            createPendingIntent(ACTION_SHUFFLE)\n          )\n          addedCommands.add("shuffle")\n        }\n        "setRating" -> {\n          builder.addAction(\n            android.R.drawable.btn_star_big_on,\n            "Like",\n            createPendingIntent(ACTION_SET_RATING)\n          )\n          addedCommands.add("setRating")\n        }',
+    '$1\n        "shuffle" -> {\n          builder.addAction(\n            android.R.drawable.ic_menu_rotate,\n            "Shuffle",\n            createPendingIntent(ACTION_SHUFFLE)\n          )\n          addedCommands.add("shuffle")\n        }\n',
     '"Shuffle"',
   );
   apply(
     /(\s+addAction\(ACTION_SKIP_BACKWARD\n)/,
-    '$1      addAction(ACTION_SET_RATING)\n      addAction(ACTION_SHUFFLE)\n',
+    '$1      addAction(ACTION_SHUFFLE)\n',
     'addAction(ACTION_SHUFFLE)',
   );
   apply(

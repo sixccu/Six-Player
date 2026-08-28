@@ -6,16 +6,15 @@ export type PitchCorrectingAudioPlayer = {
 };
 
 /**
- * Applies a playback rate while keeping the original musical pitch.
- * Android uses `shouldCorrectPitch`/`preservesPitch`; Web and iOS also receive
- * the high-quality correction hint through the optional second argument.
+ * Applies a playback rate with natural pitch shifting.
+ * The pitch follows the rate, so voices become higher when accelerated and lower when slowed.
  */
-export function applyPitchPreservingPlaybackRate(
+export function applyPlaybackRateWithPitchShift(
   player: PitchCorrectingAudioPlayer,
   rate: number,
 ): PlaybackSpeed {
   const normalizedRate = normalizePlaybackSpeed(rate);
-  player.shouldCorrectPitch = true;
-  player.setPlaybackRate(normalizedRate, "high");
+  player.shouldCorrectPitch = false;
+  player.setPlaybackRate(normalizedRate);
   return normalizedRate;
 }

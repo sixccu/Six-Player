@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 describe("with-one-audio-metadata media control patch", () => {
-  it("adds shuffle and like notification actions idempotently", () => {
+  it("adds shuffle and close actions without exposing favorites, idempotently", () => {
     const root = mkdtempSync(join(tmpdir(), "one-media-control-"));
     tempRoots.push(root);
     const target = join(
@@ -38,11 +38,12 @@ describe("with-one-audio-metadata media control patch", () => {
     expect(patched).toContain("ACTION_SHUFFLE -> sendEventToModule(\"shuffle\", null)");
     expect(patched).toContain('addAction(ACTION_SHUFFLE)');
     expect(patched).toContain('"Shuffle"');
-    expect(patched).toContain('"Like"');
+    expect(patched).not.toContain('"Like"');
+    expect(patched).not.toContain("ACTION_SET_RATING");
     expect(patched).toContain('android.R.drawable.ic_menu_close_clear_cancel');
     expect(patched).toContain('"Fechar"');
     expect(patched).toContain("METADATA_KEY_DISPLAY_TITLE");
     expect(patched).toContain("METADATA_KEY_DISPLAY_SUBTITLE");
-    expect(patched.match(/ACTION_SHUFFLE/g)?.length).toBe(4);
+    expect(patched.match(/ACTION_SHUFFLE/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
   });
 });

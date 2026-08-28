@@ -17,9 +17,9 @@ if (!fs.existsSync(servicePath)) {
 const source = fs.readFileSync(servicePath, "utf8");
 const requiredMarkers = [
   "ACTION_SHUFFLE",
-  "ACTION_SET_RATING",
   "createPendingIntent(ACTION_SHUFFLE)",
-  "createPendingIntent(ACTION_SET_RATING)",
+  "ic_menu_close_clear_cancel",
+  "Fechar",
 ];
 const missing = requiredMarkers.filter((marker) => !source.includes(marker));
 if (missing.length > 0) {
