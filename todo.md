@@ -868,3 +868,12 @@
 - [x] Colocar o botão de aleatório à direita do botão de avançar na notificação Android
 - [x] Colocar o botão × à direita do botão de aleatório na notificação Android
 - [x] Validar a ordem dos controles da notificação e preservar pausa, anterior, avançar e seek
+
+- [x] Auditar possíveis bugs no botão de pausa e no fluxo principal do player
+- [x] Verificar troca de faixa, estado playing/paused, seek, fim da faixa e notificações
+- [x] Consolidar testes necessários em Android físico para pausa e player
+
+- [x] Deixar os botões de aleatório e repetir com bordas arredondadas quando ativos
+- [x] Desativar repetir automaticamente ao ativar aleatório
+- [x] Desativar aleatório automaticamente ao ativar repetir
+- [x] Validar que os dois modos nunca permaneçam ativos ao mesmo tempo
