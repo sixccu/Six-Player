@@ -20,10 +20,16 @@ const requiredMarkers = [
   "createPendingIntent(ACTION_SHUFFLE)",
   "ic_menu_close_clear_cancel",
   "Fechar",
-  "PlaybackStateCompat.ACTION_REWIND\n    )",
-  '"playPause", "previousTrack", "nextTrack", "shuffle", "stop"',
+  '"playPause", "previousTrack", "nextTrack"',
 ];
 const missing = requiredMarkers.filter((marker) => !source.includes(marker));
+const hasValidActionFallback =
+  /PlaybackStateCompat\.ACTION_REWIND\s*\n\s*\)/.test(source) &&
+  !/PlaybackStateCompat\.ACTION_REWIND\s+or\s*$/.test(source);
+const hasCompleteActionWhitelist =
+  /setOf\([\s\S]*"playPause"[\s\S]*"previousTrack"[\s\S]*"nextTrack"[\s\S]*"shuffle"[\s\S]*"stop"/.test(source);
+if (!hasValidActionFallback) missing.push("valid getAvailableActions fallback");
+if (!hasCompleteActionWhitelist) missing.push("complete notification action whitelist");
 if (missing.length > 0) {
   throw new Error(`expo-media-control native patch incomplete; missing: ${missing.join(", ")}`);
 }

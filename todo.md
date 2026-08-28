@@ -881,3 +881,7 @@
 - [x] Diagnosticar a falha da execução Build release APK no GitHub Actions
 - [x] Corrigir a causa raiz do erro Gradle sem regressões no app
 - [x] Validar novamente a build Android e confirmar o artefato APK
+
+- [x] Publicar a versão atual no GitHub e iniciar o Build release APK
+- [x] Acompanhar a execução da Action e verificar os logs de erro
+- [ ] Corrigir e validar qualquer falha encontrada na nova execução
