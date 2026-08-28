@@ -20,6 +20,8 @@ const requiredMarkers = [
   "createPendingIntent(ACTION_SHUFFLE)",
   "ic_menu_close_clear_cancel",
   "Fechar",
+  "PlaybackStateCompat.ACTION_REWIND\n    )",
+  '"playPause", "previousTrack", "nextTrack", "shuffle", "stop"',
 ];
 const missing = requiredMarkers.filter((marker) => !source.includes(marker));
 if (missing.length > 0) {

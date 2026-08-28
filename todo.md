@@ -877,3 +877,7 @@
 - [x] Desativar repetir automaticamente ao ativar aleatório
 - [x] Desativar aleatório automaticamente ao ativar repetir
 - [x] Validar que os dois modos nunca permaneçam ativos ao mesmo tempo
+
+- [x] Diagnosticar a falha da execução Build release APK no GitHub Actions
+- [x] Corrigir a causa raiz do erro Gradle sem regressões no app
+- [x] Validar novamente a build Android e confirmar o artefato APK

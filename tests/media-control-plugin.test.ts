@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, mkdirSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -29,7 +29,18 @@ describe("with-one-audio-metadata media control patch", () => {
       "node_modules/expo-media-control/android/src/main/java/expo/modules/mediacontrol",
     );
     mkdirSync(target, { recursive: true });
-    cpSync(sourceService, join(target, "MediaPlaybackService.kt"));
+    const targetService = join(target, "MediaPlaybackService.kt");
+    cpSync(sourceService, targetService);
+    const simulatedFreshInstall = readFileSync(targetService, "utf8")
+      .replace(
+        "PlaybackStateCompat.ACTION_REWIND\n    )",
+        "PlaybackStateCompat.ACTION_REWIND or\n    )",
+      )
+      .replace(
+        '"playPause", "previousTrack", "nextTrack", "shuffle", "stop"\n          ))',
+        '"playPause", "previousTrack", "nextTrack",\n          ))',
+      );
+    writeFileSync(targetService, simulatedFreshInstall);
 
     mediaControlPlugin.patchMediaControlService(root);
     mediaControlPlugin.patchMediaControlService(root);
@@ -43,6 +54,10 @@ describe("with-one-audio-metadata media control patch", () => {
     expect(patched).not.toContain("ACTION_SET_RATING");
     expect(patched).toContain('android.R.drawable.ic_menu_close_clear_cancel');
     expect(patched).toContain('"Fechar"');
+    expect(patched).toContain('"playPause", "previousTrack", "nextTrack", "shuffle", "stop"');
+    expect(patched).not.toContain("PlaybackStateCompat.ACTION_REWIND or");
+    expect(patched).toContain('"shuffle" -> {');
+    expect(patched).toContain('"stop" -> {');
     expect(patched).toContain("METADATA_KEY_DISPLAY_TITLE");
     expect(patched).toContain("METADATA_KEY_DISPLAY_SUBTITLE");
     expect(patched.match(/ACTION_SHUFFLE/g)?.length ?? 0).toBeGreaterThanOrEqual(4);

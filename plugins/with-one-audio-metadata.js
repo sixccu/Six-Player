@@ -136,6 +136,16 @@ function patchMediaControlService(projectRoot) {
 
   let source = fs.readFileSync(servicePath, "utf8");
   let changed = false;
+
+  const withoutTrailingBitwiseOr = source.replace(
+    /(PlaybackStateCompat\.ACTION_REWIND)\s+or\s*(\r?\n\s*\))/g,
+    "$1$2",
+  );
+  if (withoutTrailingBitwiseOr !== source) {
+    source = withoutTrailingBitwiseOr;
+    changed = true;
+  }
+
   const favoriteBlockRemoved = source
     .replace(/\n\s+"setRating" -> \{[\s\S]*?\n\s+\}\n/g, "\n")
     .replace(/^.*(?:ACTION_SET_RATING|setRating|Like).*(?:\r?\n|$)/gm, "")
@@ -182,6 +192,19 @@ function patchMediaControlService(projectRoot) {
     /(\s+addAction\(ACTION_SKIP_BACKWARD\n)/,
     '$1      addAction(ACTION_SHUFFLE)\n',
     'addAction(ACTION_SHUFFLE)',
+  );
+  const normalizedActionWhitelist = source.replace(
+    /"playPause", "previousTrack", "nextTrack",\s+"shuffle", "stop",\s+\)\)/g,
+    '"playPause", "previousTrack", "nextTrack", "shuffle", "stop"\n          ))',
+  );
+  if (normalizedActionWhitelist !== source) {
+    source = normalizedActionWhitelist;
+    changed = true;
+  }
+  apply(
+    /"playPause", "previousTrack", "nextTrack",\s+\)\)/,
+    '"playPause", "previousTrack", "nextTrack", "shuffle", "stop"\n          ))',
+    '"playPause", "previousTrack", "nextTrack", "shuffle", "stop"',
   );
   apply(
     /(metadata\["album"\]\?\.let \{ builder\.putString\(MediaMetadataCompat\.METADATA_KEY_ALBUM, it\.toString\(\) \}\n)/,
