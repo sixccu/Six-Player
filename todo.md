@@ -897,4 +897,4 @@
 - [x] Manter áudio ativo ao pressionar Home e pausar em desconexão real de saída
 - [x] Expor rota de áudio Android pelo módulo OneAudioMetadata e emitir mudanças ao JS
 
-- [ ] Enviar a versão refinada atual ao GitHub e acompanhar o workflow Android
+- [x] Enviar a versão refinada atual ao GitHub e acompanhar o workflow Android
