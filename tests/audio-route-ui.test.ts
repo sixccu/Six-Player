@@ -18,6 +18,10 @@ describe("audio route and refinement safeguards", () => {
     expect(pluginSource).toContain("AudioDeviceInfo.TYPE_BLUETOOTH_SCO");
     expect(pluginSource).toContain("AudioDeviceInfo.TYPE_USB_HEADSET");
     expect(pluginSource).toContain('"oneAudioRouteChanged"');
+    expect(pluginSource).toContain("import android.media.AudioDeviceCallback");
+    expect(pluginSource).toContain("private var audioDeviceCallback: AudioDeviceCallback? = null");
+    expect(pluginSource).not.toContain("AudioManager.AudioDeviceCallback");
+    expect(pluginSource).toContain("byte.toInt() and 0xff");
   });
 
   it("keeps the requested visual refinements in the main screen", () => {

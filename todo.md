@@ -898,3 +898,5 @@
 - [x] Expor rota de áudio Android pelo módulo OneAudioMetadata e emitir mudanças ao JS
 
 - [x] Enviar a versão refinada atual ao GitHub e acompanhar o workflow Android
+
+- [x] Diagnosticar e corrigir a falha do build release APK no GitHub Actions

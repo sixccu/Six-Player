@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaMetadataRetriever
@@ -29,7 +30,7 @@ import java.util.concurrent.Executors
 class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext) {
   private val executor = Executors.newSingleThreadExecutor()
   private val audioManager = reactContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-  private var audioDeviceCallback: AudioManager.AudioDeviceCallback? = null
+  private var audioDeviceCallback: AudioDeviceCallback? = null
   private var routeReceiver: BroadcastReceiver? = null
   private var lastRouteConnected: Boolean? = null
 
@@ -38,11 +39,12 @@ class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) 
   override fun initialize() {
     super.initialize()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-      audioDeviceCallback = object : AudioManager.AudioDeviceCallback() {
+      val callback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<AudioDeviceInfo>) = emitAudioRouteChanged()
         override fun onAudioDevicesRemoved(removedDevices: Array<AudioDeviceInfo>) = emitAudioRouteChanged()
       }
-      audioManager.registerAudioDeviceCallback(audioDeviceCallback, null)
+      audioDeviceCallback = callback
+      audioManager.registerAudioDeviceCallback(callback, null)
     }
     routeReceiver = object : BroadcastReceiver() {
       override fun onReceive(context: Context?, intent: Intent?) = emitAudioRouteChanged()
@@ -185,7 +187,7 @@ class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) 
     if (!cleaned.isNullOrEmpty()) result.putString(key, cleaned)
   }
 
-  private fun stableHash(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
+  private fun stableHash(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).take(12).joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
 
   override fun invalidate() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) audioDeviceCallback?.let { audioManager.unregisterAudioDeviceCallback(it) }
