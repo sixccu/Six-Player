@@ -884,4 +884,15 @@
 
 - [x] Publicar a versão atual no GitHub e iniciar o Build release APK
 - [x] Acompanhar a execução da Action e verificar os logs de erro
-- [ ] Corrigir e validar qualquer falha encontrada na nova execução
+- [x] Corrigir e validar qualquer falha encontrada na nova execução
+
+- [ ] Subir um pouco o mini-player na tela de faixas
+- [ ] Ajustar a opacidade da barra dos três pontinhos para 90%
+- [ ] Exibir um ícone de headphones somente com fone ou Bluetooth conectado
+- [ ] Impedir pausa ao tocar Home e pausar apenas ao fechar/desconectar a saída de áudio
+
+- [x] Elevar levemente o mini-player na tela Faixas
+- [x] Ajustar a bandeja dos três pontinhos para 90% de opacidade
+- [x] Exibir headphones no título somente com saída wired/Bluetooth/USB conectada
+- [x] Manter áudio ativo ao pressionar Home e pausar em desconexão real de saída
+- [x] Expor rota de áudio Android pelo módulo OneAudioMetadata e emitir mudanças ao JS

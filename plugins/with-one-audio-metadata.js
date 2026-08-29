@@ -5,14 +5,22 @@ const path = require("path");
 const moduleSource = `package com.app.onemusicplayer
 
 import android.graphics.BitmapFactory
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.WritableMap
+import com.facebook.react.modules.core.DeviceEventManagerModule
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
@@ -20,8 +28,29 @@ import java.util.concurrent.Executors
 
 class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext) {
   private val executor = Executors.newSingleThreadExecutor()
+  private val audioManager = reactContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+  private var audioDeviceCallback: AudioManager.AudioDeviceCallback? = null
+  private var routeReceiver: BroadcastReceiver? = null
+  private var lastRouteConnected: Boolean? = null
 
   override fun getName(): String = "OneAudioMetadata"
+
+  override fun initialize() {
+    super.initialize()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+      audioDeviceCallback = object : AudioManager.AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<AudioDeviceInfo>) = emitAudioRouteChanged()
+        override fun onAudioDevicesRemoved(removedDevices: Array<AudioDeviceInfo>) = emitAudioRouteChanged()
+      }
+      audioManager.registerAudioDeviceCallback(audioDeviceCallback, null)
+    }
+    routeReceiver = object : BroadcastReceiver() {
+      override fun onReceive(context: Context?, intent: Intent?) = emitAudioRouteChanged()
+    }
+    @Suppress("DEPRECATION")
+    reactContext.registerReceiver(routeReceiver, IntentFilter(AudioManager.ACTION_HEADSET_PLUG))
+    emitAudioRouteChanged()
+  }
 
   @ReactMethod
   fun getMetadata(uriString: String, promise: Promise) {
@@ -100,6 +129,57 @@ class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) 
     }
   }
 
+  @ReactMethod
+  fun getAudioRoute(promise: Promise) {
+    try {
+      promise.resolve(audioRouteMap())
+    } catch (_: Exception) {
+      promise.resolve(Arguments.createMap())
+    }
+  }
+
+  private fun audioRouteMap(): WritableMap {
+    val result = Arguments.createMap()
+    val route = connectedAudioRoute()
+    result.putBoolean("connected", route.first)
+    if (route.second != null) result.putString("type", route.second)
+    return result
+  }
+
+  private fun connectedAudioRoute(): Pair<Boolean, String?> {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return Pair(false, null)
+    val outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+    val device = outputs.firstOrNull { info ->
+      when (info.type) {
+        AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+        AudioDeviceInfo.TYPE_WIRED_HEADSET,
+        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+        AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+        AudioDeviceInfo.TYPE_USB_HEADSET -> true
+        else -> false
+      }
+    }
+    val type = when (device?.type) {
+      AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "bluetooth"
+      AudioDeviceInfo.TYPE_USB_HEADSET -> "usb"
+      AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET -> "wired"
+      else -> null
+    }
+    return Pair(device != null, type)
+  }
+
+  private fun emitAudioRouteChanged() {
+    val route = connectedAudioRoute()
+    if (lastRouteConnected == route.first && lastRouteConnected != null) return
+    lastRouteConnected = route.first
+    val payload = audioRouteMap()
+    reactContext.runOnUiQueueThread {
+      if (reactContext.hasActiveCatalystInstance()) {
+        reactContext.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java).emit("oneAudioRouteChanged", payload)
+      }
+    }
+  }
+
   private fun putIfPresent(result: WritableMap, key: String, value: String?) {
     val cleaned = value?.trim()
     if (!cleaned.isNullOrEmpty()) result.putString(key, cleaned)
@@ -108,6 +188,12 @@ class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) 
   private fun stableHash(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
 
   override fun invalidate() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) audioDeviceCallback?.let { audioManager.unregisterAudioDeviceCallback(it) }
+    routeReceiver?.let {
+      try { reactContext.unregisterReceiver(it) } catch (_: Exception) { }
+    }
+    audioDeviceCallback = null
+    routeReceiver = null
     executor.shutdownNow()
     super.invalidate()
   }

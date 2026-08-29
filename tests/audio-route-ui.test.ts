@@ -1,0 +1,28 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const playerSource = readFileSync("app/(tabs)/index.tsx", "utf8");
+const pluginSource = readFileSync("plugins/with-one-audio-metadata.js", "utf8");
+
+describe("audio route and refinement safeguards", () => {
+  it("uses native route events and pauses only after a connected route is removed", () => {
+    expect(playerSource).toContain('DeviceEventEmitter.addListener("oneAudioRouteChanged"');
+    expect(playerSource).toContain("if (!connected && wasConnected && statusRef.current.playing)");
+    expect(playerSource).toContain("shouldPlayInBackground: true");
+  });
+
+  it("recognizes wired, Bluetooth, and USB headset outputs in the Android module", () => {
+    expect(pluginSource).toContain("AudioDeviceInfo.TYPE_WIRED_HEADPHONES");
+    expect(pluginSource).toContain("AudioDeviceInfo.TYPE_WIRED_HEADSET");
+    expect(pluginSource).toContain("AudioDeviceInfo.TYPE_BLUETOOTH_A2DP");
+    expect(pluginSource).toContain("AudioDeviceInfo.TYPE_BLUETOOTH_SCO");
+    expect(pluginSource).toContain("AudioDeviceInfo.TYPE_USB_HEADSET");
+    expect(pluginSource).toContain('"oneAudioRouteChanged"');
+  });
+
+  it("keeps the requested visual refinements in the main screen", () => {
+    expect(playerSource).toContain("bottom: 48");
+    expect(playerSource).toContain("rgbaFromHex(wallpaperTheme.accent, 0.9)");
+    expect(playerSource).toContain('name="headphones"');
+  });
+});
