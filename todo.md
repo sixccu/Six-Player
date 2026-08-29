@@ -896,3 +896,5 @@
 - [x] Exibir headphones no título somente com saída wired/Bluetooth/USB conectada
 - [x] Manter áudio ativo ao pressionar Home e pausar em desconexão real de saída
 - [x] Expor rota de áudio Android pelo módulo OneAudioMetadata e emitir mudanças ao JS
+
+- [ ] Enviar a versão refinada atual ao GitHub e acompanhar o workflow Android
