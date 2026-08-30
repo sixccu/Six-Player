@@ -1272,7 +1272,7 @@ export default function HomeScreen() {
         )}
         {activeTrack && (
           <Animated.View
-            style={[styles.miniPlayer, { bottom: 48, backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }, { transform: [{ translateY: miniPlayerOffset }] }]}
+            style={[styles.miniPlayer, { bottom: 48, backgroundColor: "#151515", borderColor: wallpaperTheme.accentBorder }, { transform: [{ translateY: miniPlayerOffset }] }]}
           >
             <Pressable
               onPress={() => setIsExpanded(true)}

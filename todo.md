@@ -906,3 +906,5 @@
 - [x] Publicar no GitHub a versão com mini-player e bandeja totalmente opacos e acompanhar o workflow Android
 
 - [x] Posicionar o bitrate à direita do artista e o ícone de fone à direita do título no player
+
+- [x] Remover toda transparência do mini-player e deixar o fundo sólido
