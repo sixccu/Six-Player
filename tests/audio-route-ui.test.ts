@@ -26,7 +26,8 @@ describe("audio route and refinement safeguards", () => {
 
   it("keeps the requested visual refinements in the main screen", () => {
     expect(playerSource).toContain("bottom: 48");
-    expect(playerSource).toContain("rgbaFromHex(wallpaperTheme.accent, 0.9)");
+    expect(playerSource).toContain("backgroundColor: wallpaperTheme.accent");
+    expect(playerSource).not.toContain("rgbaFromHex(wallpaperTheme.accent, 0.9)");
     expect(playerSource).toContain('name="headphones"');
   });
 });

@@ -900,3 +900,5 @@
 - [x] Enviar a versão refinada atual ao GitHub e acompanhar o workflow Android
 
 - [x] Diagnosticar e corrigir a falha do build release APK no GitHub Actions
+
+- [x] Deixar o mini-player e a barra dos três pontinhos com 100% de opacidade
