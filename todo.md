@@ -903,4 +903,4 @@
 
 - [x] Deixar o mini-player e a barra dos três pontinhos com 100% de opacidade
 
-- [ ] Publicar no GitHub a versão com mini-player e bandeja totalmente opacos e acompanhar o workflow Android
+- [x] Publicar no GitHub a versão com mini-player e bandeja totalmente opacos e acompanhar o workflow Android
