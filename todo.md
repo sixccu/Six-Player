@@ -904,3 +904,5 @@
 - [x] Deixar o mini-player e a barra dos três pontinhos com 100% de opacidade
 
 - [x] Publicar no GitHub a versão com mini-player e bandeja totalmente opacos e acompanhar o workflow Android
+
+- [x] Posicionar o bitrate à direita do artista e o ícone de fone à direita do título no player
