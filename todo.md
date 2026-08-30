@@ -908,3 +908,5 @@
 - [x] Posicionar o bitrate à direita do artista e o ícone de fone à direita do título no player
 
 - [x] Remover toda transparência do mini-player e deixar o fundo sólido
+
+- [ ] Publicar no GitHub a versão com mini-player totalmente opaco e confirmar a sincronização
