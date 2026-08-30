@@ -902,3 +902,5 @@
 - [x] Diagnosticar e corrigir a falha do build release APK no GitHub Actions
 
 - [x] Deixar o mini-player e a barra dos três pontinhos com 100% de opacidade
+
+- [ ] Publicar no GitHub a versão com mini-player e bandeja totalmente opacos e acompanhar o workflow Android
