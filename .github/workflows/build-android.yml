@@ -1,64 +1,49 @@
 name: Build Android APK
-
 on:
   workflow_dispatch:
   push:
     branches: ["main"]
-
 permissions:
   contents: read
-
 jobs:
   build-apk:
     name: Build release APK
     runs-on: ubuntu-latest
-    # O prebuild + Gradle release já ultrapassaram 30 min em runners do GitHub.
-    # Limite de 60 min evita cancelamento externo durante checkReleaseAarMetadata.
     timeout-minutes: 60
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
           version: 9.12.0
-
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
-
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-          # O projeto Android é gerado pelo prebuild abaixo; não há arquivos Gradle no checkout inicial.
-
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - name: Install JavaScript dependencies
         run: pnpm install --frozen-lockfile
-
       - name: Validate TypeScript
         run: pnpm check
-
       - name: Generate native Android project
         run: npx expo prebuild --platform android --no-install --non-interactive
         env:
           CI: true
-
       - name: Verify expo-media-control native patch
         run: node scripts/ensure-media-control-patch.cjs
-
       - name: Build release APK
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon --stacktrace
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
@@ -66,7 +51,6 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
-
       - name: Upload mapping file when available
         uses: actions/upload-artifact@v4
         with:
