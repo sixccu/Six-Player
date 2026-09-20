@@ -66,7 +66,7 @@ describe("with-one-audio-metadata media control patch", () => {
   it("requests notification actions in the intended expanded order", () => {
     const player = readFileSync(playerSource, "utf8");
     expect(player).toContain(
-      "capabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.NEXT_TRACK, shuffleCommand, mediaControl.Command.STOP, mediaControl.Command.SEEK],",
+      "capabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.NEXT_TRACK, shuffleCommand, mediaControl.Command.STOP, mediaControl.Command.SEEK],",
     );
     expect(player).not.toContain("mediaControl.Command.SET_RATING");
   });

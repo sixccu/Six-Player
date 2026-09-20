@@ -262,14 +262,19 @@ function patchMediaControlService(projectRoot) {
     "ACTION_SHUFFLE ->",
   );
   apply(
+    /(\s+ACTION_SKIP_BACKWARD -> mediaSessionCallback\.onRewind\(\)\n)/,
+    '$1        ACTION_SHUFFLE -> sendEventToModule("shuffle", null)\n',
+    "ACTION_SHUFFLE ->",
+  );
+  apply(
     /(android\.R\.drawable\.ic_media_pause,\n\s+"Stop",\n\s+createPendingIntent\(ACTION_STOP\))/, 
     'android.R.drawable.ic_menu_close_clear_cancel,\n            "Fechar",\n            createPendingIntent(ACTION_STOP)',
     'android.R.drawable.ic_menu_close_clear_cancel',
   );
   apply(
     /("skipForward", "skipBackward", "stop")/,
-    '"shuffle", "skipForward", "skipBackward", "stop"',
-    '"shuffle", "skipForward", "skipBackward", "stop"',
+    '"shuffle", "stop"',
+    '"shuffle", "stop"',
   );
   apply(
     /(\s+"nextTrack" -> \{[\s\S]*?addedCommands\.add\("nextTrack"\)\n\s+\})/,
@@ -277,12 +282,17 @@ function patchMediaControlService(projectRoot) {
     '"Shuffle"',
   );
   apply(
-    /(\s+addAction\(ACTION_SKIP_BACKWARD\n)/,
+    /(\s+addAction\(ACTION_SKIP_BACKWARD\)\s*\r?\n)/,
     '$1      addAction(ACTION_SHUFFLE)\n',
     'addAction(ACTION_SHUFFLE)',
   );
+  apply(
+    /(android\.graphics\.BitmapFactory\.decodeStream\(connection\.getInputStream\(\)\)\s+\}\s+)else \{/,
+    '$1else if (uri.startsWith("file://")) {\n          android.graphics.BitmapFactory.decodeFile(android.net.Uri.parse(uri).path)\n        } else {',
+    'decodeFile(android.net.Uri.parse(uri).path)',
+  );
   const normalizedActionWhitelist = source.replace(
-    /"playPause", "previousTrack", "nextTrack",\s+"shuffle", "stop",\s+\)\)/g,
+    /"playPause", "previousTrack", "nextTrack",[\s\S]*?"stop"\s*\n\s+\)\)/,
     '"playPause", "previousTrack", "nextTrack", "shuffle", "stop"\n          ))',
   );
   if (normalizedActionWhitelist !== source) {
