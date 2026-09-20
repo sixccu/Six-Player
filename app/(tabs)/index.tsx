@@ -73,6 +73,7 @@ type PlaybackResume = {
 type PlayTrackOptions = {
   openPlayer?: boolean;
   autoPlay?: boolean;
+  resumePosition?: boolean;
 };
 
 function normalizeMediaName(value: string) {
@@ -774,7 +775,7 @@ export default function HomeScreen() {
       : undefined;
     if (!resumeTrack) return;
     restoredPlaybackRef.current = true;
-    void playTrackRef.current(resumeTrack, { openPlayer: false, autoPlay: false });
+    void playTrackRef.current(resumeTrack, { openPlayer: false, autoPlay: false, resumePosition: true });
   }, [resumeStateLoaded, tracks]);
 
   useEffect(() => {
@@ -1008,7 +1009,11 @@ export default function HomeScreen() {
     const operationId = ++playOperationId.current;
     const isCurrentOperation = () => operationId === playOperationId.current;
     try {
-      const savedResume = playbackResumeRef.current?.trackId === track.id ? playbackResumeRef.current : null;
+      // A saved position is only valid when restoring the app session. Normal
+      // track changes (including auto-next and repeat) must always start at 0.
+      const savedResume = options.resumePosition && playbackResumeRef.current?.trackId === track.id
+        ? playbackResumeRef.current
+        : null;
       const targetSpeed = normalizePlaybackSpeed(savedResume?.speed ?? playbackSpeedRef.current);
       // Assets can expose a content URI before MediaLibrary resolves the local file.
       // Resolve it on demand so a freshly scanned track is playable on the first tap.

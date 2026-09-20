@@ -13,6 +13,19 @@ describe("play mode controls", () => {
     expect(playerSource).toContain("if (nextMode !== \"off\") setShuffleEnabled(false);");
   });
 
+  it("restores a saved position only during explicit session resume", () => {
+    expect(playerSource).toContain("resumePosition?: boolean;");
+    expect(playerSource).toContain("resumePosition: true");
+    expect(playerSource).toContain("options.resumePosition && playbackResumeRef.current?.trackId === track.id");
+  });
+
+  it("keeps repeat and automatic next on the clean track transition path", () => {
+    expect(playerSource).toContain("if (playMode === \"repeat\") {");
+    expect(playerSource).toContain("playTrackRef.current(activeTrack);");
+    expect(playerSource).toContain("if (hasNextTrack) skipRef.current(1);");
+    expect(playerSource).toContain("playTrack(tracks[nextIndex]);");
+  });
+
   it("uses rounded styling for active mode buttons", () => {
     expect(playerSource).toContain("modeButtonActive: { borderRadius: 22");
   });
