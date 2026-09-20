@@ -43,8 +43,7 @@ const config: ExpoConfig = {
   slug: env.appSlug,
   owner: "onexxem",
   version: "1.0.0",
-  // Deixa o Android seguir a preferência de rotação automática do aparelho.
-  orientation: "default",
+  orientation: "portrait",
   icon: "./assets/images/icon.png",
   scheme: env.scheme,
   userInterfaceStyle: "automatic",
@@ -99,7 +98,7 @@ const config: ExpoConfig = {
     [
       "expo-screen-orientation",
       {
-        initialOrientation: "DEFAULT",
+        initialOrientation: "PORTRAIT",
       },
     ],
     "expo-asset",
