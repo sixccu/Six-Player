@@ -145,8 +145,8 @@ const config: ExpoConfig = {
     [
       "expo-splash-screen",
       {
-        image: "./assets/images/splash-icon.png",
-        imageWidth: 200,
+        image: "./assets/images/transparent-splash.png",
+        imageWidth: 1,
         resizeMode: "contain",
         backgroundColor: "#000000",
         dark: {
@@ -161,6 +161,12 @@ const config: ExpoConfig = {
           buildArchs: ["armeabi-v7a", "arm64-v8a"],
           minSdkVersion: 24,
         },
+      },
+    ],
+    [
+      "react-native-google-mobile-ads",
+      {
+        androidAppId: "ca-app-pub-6142746615996556~9773888515",
       },
     ],
   ],
