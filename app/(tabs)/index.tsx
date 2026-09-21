@@ -452,7 +452,6 @@ export default function HomeScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [activeTrack, setActiveTrack] = useState<Track | null>(null);
   const [actionTrack, setActionTrack] = useState<Track | null>(null);
-  const [folderAction, setFolderAction] = useState<TrackFolder | null>(null);
   const actionSheetOffset = useRef(new Animated.Value(0)).current;
   const playerDismissOffset = useRef(new Animated.Value(0)).current;
   const playerDismissInProgress = useRef(false);
@@ -484,6 +483,11 @@ export default function HomeScreen() {
     if (playerDismissInProgress.current) return;
     playerDismissOffset.stopAnimation();
     playerDismissOffset.setValue(windowHeight);
+    if (activeTrackRef.current?.id && statusRef.current?.playing) {
+      coverRotation.stopAnimation();
+      coverRotation.setValue(0);
+      setCoverRotationKey((value) => value + 1);
+    }
     setIsExpanded(true);
   }
 
@@ -885,9 +889,10 @@ export default function HomeScreen() {
         });
         if (cancelled) return;
         removeMediaListenerRef.current = mediaControl.MediaControl.addListener((event) => {
-          if (event.command === mediaControl.Command.NEXT_TRACK) skipRef.current(1, false);
-          if (event.command === mediaControl.Command.PREVIOUS_TRACK) skipRef.current(-1, false);
-          if (event.command === mediaControl.Command.PLAY || event.command === mediaControl.Command.PAUSE) togglePlayRef.current();
+          const command = String(event.command);
+          if (event.command === mediaControl.Command.NEXT_TRACK || command === "nextTrack" || command === "next") void skipRef.current(1, false);
+          if (event.command === mediaControl.Command.PREVIOUS_TRACK || command === "previousTrack" || command === "previous") void skipRef.current(-1, false);
+          if (event.command === mediaControl.Command.PLAY || event.command === mediaControl.Command.PAUSE || command === "play" || command === "pause" || command === "playPause") togglePlayRef.current();
           if (event.command === mediaControl.Command.STOP) {
             audioPlayer.pause();
             void mediaControl.MediaControl.disableMediaControls().catch(() => undefined);
@@ -1018,7 +1023,6 @@ export default function HomeScreen() {
     }
     if (activeTrack?.id === track.id) playOperationId.current += 1;
     setActionTrack(null);
-    setFolderAction(null);
     setTracks((items) => items.filter((item) => item.id !== track.id));
     setHiddenTrackIds((items) => items.includes(track.id) ? items : [...items, track.id]);
     if (activeTrack?.id === track.id) {
@@ -1026,38 +1030,6 @@ export default function HomeScreen() {
       setActiveTrack(null);
       setIsExpanded(false);
     }
-  }
-
-  async function removeFolderFromLibrary(folder: TrackFolder) {
-    if (deleteAdBusyRef.current || folder.tracks.length === 0) return;
-    deleteAdBusyRef.current = true;
-    try {
-      await maybeShowDeleteAd();
-    } finally {
-      deleteAdBusyRef.current = false;
-    }
-    const ids = new Set(folder.tracks.map((track) => track.id));
-    const assetIds = folder.tracks.map((track) => track.assetId).filter((assetId): assetId is string => Boolean(assetId));
-    if (Platform.OS !== "web" && assetIds.length > 0) {
-      try {
-        const deleted = await MediaLibrary.deleteAssetsAsync(assetIds);
-        if (!deleted) throw new Error("MediaLibrary did not delete the folder assets");
-      } catch {
-        Alert.alert("Não foi possível excluir", "O Android não autorizou a exclusão das músicas desta pasta. Tente novamente e confirme a permissão do sistema.");
-        return;
-      }
-    }
-    if (activeTrackRef.current && ids.has(activeTrackRef.current.id)) {
-      playOperationId.current += 1;
-      audioPlayer.pause();
-      setActiveTrack(null);
-      setIsExpanded(false);
-    }
-    setTracks((items) => items.filter((item) => !ids.has(item.id)));
-    setHiddenTrackIds((items) => Array.from(new Set([...items, ...ids])));
-    setFavoriteTrackIds((items) => items.filter((id) => !ids.has(id)));
-    setSelectedFolder(null);
-    setFolderAction(null);
   }
 
   async function shareTrack(track: Track) {
@@ -1077,6 +1049,14 @@ export default function HomeScreen() {
 
   function setPlaybackRateWithPitch(rate: number) {
     applyPlaybackRateWithPitchShift(audioPlayer, rate);
+  }
+
+  async function playAudioWithRetry() {
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      await Promise.resolve(audioPlayer.play()).catch(() => undefined);
+      await new Promise<void>((resolve) => setTimeout(resolve, 100));
+      if (statusRef.current?.playing) return;
+    }
   }
 
   async function playTrack(track: Track, options: PlayTrackOptions = {}) {
@@ -1131,7 +1111,7 @@ export default function HomeScreen() {
       }
       if (!isCurrentOperation()) return;
       if (options.openPlayer !== false) openPlayer();
-      if (shouldPlay) await Promise.resolve(audioPlayer.play());
+      if (shouldPlay) await playAudioWithRetry();
 
       const coverUri = await coverPromise;
       if (!isCurrentOperation()) return;
@@ -1144,7 +1124,7 @@ export default function HomeScreen() {
       if (track.uri) {
         setActiveTrack(track);
         if (options.openPlayer !== false) openPlayer();
-        if (options.autoPlay !== false) audioPlayer.play();
+        if (options.autoPlay !== false) void playAudioWithRetry();
       }
     }
   }
@@ -1343,15 +1323,15 @@ export default function HomeScreen() {
             <Text style={styles.libraryEyebrow}>SUA BIBLIOTECA</Text>
             <Text style={styles.libraryGroupTitle}>Músicas</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.folderRail}>
-              {folders.filter((folder) => folder.id === "all").map((folder) => <TrackFolderCard key={folder.id} folder={folder} accent={wallpaperTheme.accentText} onPress={() => { setSelectedFolder(folder); selectedFolderRef.current = folder; if (folder.tracks[0]) void playTrack(folder.tracks[0]); }} onLongPress={() => { if (folder.tracks.length > 0) { setFolderAction(folder); setActionTrack(folder.tracks[0]); } }} />)}
+              {folders.filter((folder) => folder.id === "all").map((folder) => <TrackFolderCard key={folder.id} folder={folder} accent={wallpaperTheme.accentText} onPress={() => { setSelectedFolder(folder); selectedFolderRef.current = folder; if (folder.tracks[0]) void playTrack(folder.tracks[0]); }} onLongPress={() => { if (folder.tracks.length > 0) { setActionTrack(folder.tracks[0]); } }} />)}
             </ScrollView>
             <Text style={styles.libraryGroupTitle}>Playlists</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.folderRail}>
-              {folders.filter((folder) => folder.id !== "all" && folder.id !== "favorites").map((folder) => <TrackFolderCard key={folder.id} folder={folder} accent={wallpaperTheme.accentText} onPress={() => { setSelectedFolder(folder); selectedFolderRef.current = folder; if (folder.tracks[0]) void playTrack(folder.tracks[0]); }} onLongPress={() => { if (folder.tracks.length > 0) { setFolderAction(folder); setActionTrack(folder.tracks[0]); } }} />)}
+              {folders.filter((folder) => folder.id !== "all" && folder.id !== "favorites").map((folder) => <TrackFolderCard key={folder.id} folder={folder} accent={wallpaperTheme.accentText} onPress={() => { setSelectedFolder(folder); selectedFolderRef.current = folder; if (folder.tracks[0]) void playTrack(folder.tracks[0]); }} onLongPress={() => { if (folder.tracks.length > 0) { setActionTrack(folder.tracks[0]); } }} />)}
             </ScrollView>
             <Text style={styles.libraryGroupTitle}>Favoritas</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.folderRail}>
-              {folders.filter((folder) => folder.id === "favorites").map((folder) => <TrackFolderCard key={folder.id} folder={folder} accent={wallpaperTheme.accentText} onPress={() => { setSelectedFolder(folder); selectedFolderRef.current = folder; if (folder.tracks[0]) void playTrack(folder.tracks[0]); }} onLongPress={() => { if (folder.tracks.length > 0) { setFolderAction(folder); setActionTrack(folder.tracks[0]); } }} />)}
+              {folders.filter((folder) => folder.id === "favorites").map((folder) => <TrackFolderCard key={folder.id} folder={folder} accent={wallpaperTheme.accentText} onPress={() => { setSelectedFolder(folder); selectedFolderRef.current = folder; if (folder.tracks[0]) void playTrack(folder.tracks[0]); }} onLongPress={() => { if (folder.tracks.length > 0) { setActionTrack(folder.tracks[0]); } }} />)}
               <TrackFolderCard folder={{ id: "player", title: "Player", subtitle: activeTrack?.title ?? "Nenhuma faixa", tracks: activeTrack ? [activeTrack] : [], icon: "play-circle-filled" }} accent={wallpaperTheme.accentText} onPress={() => { if (activeTrack) openPlayer(); }} />
             </ScrollView>
           </ScrollView>
@@ -1396,8 +1376,8 @@ export default function HomeScreen() {
           </View>
         </Animated.View></View>
       </Modal>
-      <Modal visible={actionTrack !== null} transparent animationType="slide" onRequestClose={() => { setActionTrack(null); setFolderAction(null); }}>
-        <Pressable style={styles.actionSheetOverlay} onPress={() => { setActionTrack(null); setFolderAction(null); }}>
+      <Modal visible={actionTrack !== null} transparent animationType="slide" onRequestClose={() => { setActionTrack(null); }}>
+        <Pressable style={styles.actionSheetOverlay} onPress={() => { setActionTrack(null); }}>
           <Pressable style={styles.actionSheetTouchTarget} onPress={(event) => event.stopPropagation()}>
             <Animated.View style={[styles.trackActionSheet, { paddingBottom: Math.max(insets.bottom + 18, 32), backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder, transform: [{ translateY: actionSheetOffset }] }]}>
             <View {...actionSheetResponder.panHandlers} style={styles.actionSheetHandleTouchTarget} accessibilityLabel="Arrastar para fechar">
@@ -1452,17 +1432,6 @@ export default function HomeScreen() {
                 <Text style={[styles.actionSheetDeleteText, { color: wallpaperTheme.accentText }]}>{actionTrack && favoriteTrackIds.includes(actionTrack.id) ? "Salva" : "Favoritar"}</Text>
               </Pressable>
             </View>
-            {folderAction && (
-              <Pressable
-                onPress={() => void removeFolderFromLibrary(folderAction)}
-                style={({ pressed }) => [styles.actionSheetInfoButton, { backgroundColor: "#7d2525", borderColor: "#a94747", marginTop: 10 }, pressed && { opacity: 0.72 }]}
-                accessibilityRole="button"
-                accessibilityLabel="Excluir todas as músicas da pasta do dispositivo"
-              >
-                <MaterialIcons name="delete-sweep" size={22} color="#fff" />
-                <Text style={[styles.actionSheetDeleteText, { color: "#fff" }]}>Excluir pasta do dispositivo</Text>
-              </Pressable>
-            )}
             <Pressable
               onPress={() => setInfoExpanded((expanded) => !expanded)}
               style={({ pressed }) => [styles.actionSheetInfoButton, { backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }, infoExpanded && { backgroundColor: wallpaperTheme.accent }, pressed && { opacity: 0.72 }]}

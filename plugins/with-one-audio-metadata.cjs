@@ -303,7 +303,7 @@ function patchMediaControlService(projectRoot) {
   );
   apply(
     /(\n\s+private suspend fun loadArtwork\(uri: String\): Bitmap\? \{)/,
-    '\n  private fun fitNotificationArtwork(bitmap: Bitmap): Bitmap {\n    if (bitmap.width == 512 && bitmap.height == 512) return bitmap\n    return try { Bitmap.createScaledBitmap(bitmap, 512, 512, true) } catch (_: Exception) { bitmap }\n  }\n$1',
+    '\n  private fun fitNotificationArtwork(bitmap: Bitmap): Bitmap {\n    return try {\n      val side = minOf(bitmap.width, bitmap.height)\n      val left = (bitmap.width - side) / 2\n      val top = (bitmap.height - side) / 2\n      val square = Bitmap.createBitmap(bitmap, left, top, side, side)\n      if (square.width == 512) square else Bitmap.createScaledBitmap(square, 512, 512, true)\n    } catch (_: Exception) { bitmap }\n  }\n$1',
     'fitNotificationArtwork',
   );
   apply(
