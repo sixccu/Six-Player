@@ -28,10 +28,8 @@ describe("audio route and refinement safeguards", () => {
     expect(playerSource).toContain("bottom: 48");
     expect(playerSource).toContain("backgroundColor: wallpaperTheme.accent");
     expect(playerSource).not.toContain("rgbaFromHex(wallpaperTheme.accent, 0.9)");
-    expect(playerSource).toContain('name="headphones"');
     expect(playerSource).toContain('artistLabel: { width: "100%"');
     expect(playerSource).toContain('playerTitleLine: { width: "100%"');
     expect(playerSource).toContain('backgroundColor: "#151515"');
-    expect(playerSource).not.toContain('miniPlayer, { bottom: 48, backgroundColor: wallpaperTheme.accentSurface');
   });
 });

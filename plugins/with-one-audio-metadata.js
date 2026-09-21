@@ -287,6 +287,16 @@ function patchMediaControlService(projectRoot) {
     'addAction(ACTION_SHUFFLE)',
   );
   apply(
+    /(override fun onSkipToNext\(\) \{\n\s+try \{\n)/,
+    '$1      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isForegroundService) {\n        try { startForeground(NOTIFICATION_ID, createNotification()); isForegroundService = true } catch (_: Exception) { }\n      }\n',
+    'one:foreground-next',
+  );
+  apply(
+    /(override fun onSkipToPrevious\(\) \{\n\s+try \{\n)/,
+    '$1      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isForegroundService) {\n        try { startForeground(NOTIFICATION_ID, createNotification()); isForegroundService = true } catch (_: Exception) { }\n      }\n',
+    'one:foreground-previous',
+  );
+  apply(
     /(android\.graphics\.BitmapFactory\.decodeStream\(connection\.getInputStream\(\)\)\s+\}\s+)else \{/,
     '$1else if (uri.startsWith("file://")) {\n          android.graphics.BitmapFactory.decodeFile(android.net.Uri.parse(uri).path)\n        } else {',
     'decodeFile(android.net.Uri.parse(uri).path)',

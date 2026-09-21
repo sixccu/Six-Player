@@ -1,6 +1,5 @@
 import { MaterialIcons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as MediaLibrary from "expo-media-library";
-import * as Battery from "expo-battery";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
 import { Asset } from "expo-asset";
@@ -171,30 +170,6 @@ function SpeedSlider({ value, onChange, accentBorder }: { value: number; onChang
         <View style={[styles.speedSliderFill, { right: Math.max(0, width * (1 - progress)), backgroundColor: "rgba(255,255,255,0.3)" }]} />
       </View>
     </View>
-  );
-}
-
-function DeviceStatusBanner({ visible, batteryLevel, onHidden }: { visible: boolean; batteryLevel: number | null; onHidden: () => void }) {
-  const opacity = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    if (!visible) return;
-    Animated.sequence([
-      Animated.timing(opacity, { toValue: 1, duration: 140, useNativeDriver: true }),
-      Animated.delay(2100),
-      Animated.timing(opacity, { toValue: 0, duration: 260, useNativeDriver: true }),
-    ]).start(({ finished }) => { if (finished) onHidden(); });
-  }, [onHidden, opacity, visible]);
-
-  if (!visible) return null;
-  const percent = batteryLevel === null ? "--" : `${Math.round(Math.max(0, Math.min(1, batteryLevel)) * 100)}%`;
-  return (
-    <Animated.View pointerEvents="none" style={[styles.deviceStatusBanner, { opacity }]}>
-      <MaterialIcons name="bluetooth" size={17} color="#fff" />
-      <MaterialIcons name="headphones" size={17} color="#fff" />
-      <MaterialIcons name="battery-std" size={17} color="#fff" />
-      <Text style={styles.deviceStatusText}>{percent}</Text>
-    </Animated.View>
   );
 }
 
@@ -534,11 +509,9 @@ export default function HomeScreen() {
   const [hiddenTrackIds, setHiddenTrackIds] = useState<string[]>([]);
   const [favoriteTrackIds, setFavoriteTrackIds] = useState<string[]>([]);
   const [selectedFolder, setSelectedFolder] = useState<TrackFolder | null>(null);
-  const [deviceBannerVisible, setDeviceBannerVisible] = useState(false);
-  const [batteryLevel, setBatteryLevel] = useState<number | null>(null);
-  const [audioRouteConnected, setAudioRouteConnected] = useState(false);
   const audioPlayer = useAudioPlayer();
   const status = useAudioPlayerStatus(audioPlayer);
+  const tracksRef = useRef<Track[]>(tracks);
   const activeTrackColor = activeTrack?.dominantColor
     ?? tracks.find((track) => track.id === activeTrack?.id)?.dominantColor;
   const wallpaperTheme = useMemo(() => getWallpaperTheme(activeTrackColor), [activeTrackColor]);
@@ -628,6 +601,7 @@ export default function HomeScreen() {
   localVideoPlayerRef.current = localVideoPlayer;
   statusRef.current = status;
   activeTrackRef.current = activeTrack;
+  tracksRef.current = tracks;
   playbackSpeedRef.current = playbackSpeed;
   hiddenTrackIdsRef.current = hiddenTrackIds;
 
@@ -655,14 +629,6 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (Platform.OS === "web") return;
-    let mounted = true;
-    void Battery.getBatteryLevelAsync().then((level) => { if (mounted) setBatteryLevel(level); }).catch(() => undefined);
-    const levelSubscription = Battery.addBatteryLevelListener(({ batteryLevel: level }) => setBatteryLevel(level));
-    return () => { mounted = false; levelSubscription.remove(); };
-  }, []);
-
-  useEffect(() => {
-    if (Platform.OS === "web") return;
     let cancelled = false;
     const nativeRoute = NativeModules.OneAudioMetadata as {
       getAudioRoute?: () => Promise<{ connected?: boolean; type?: string }>;
@@ -671,8 +637,6 @@ export default function HomeScreen() {
       const connected = event?.connected === true;
       const wasConnected = audioRouteConnectedRef.current;
       audioRouteConnectedRef.current = connected;
-      setAudioRouteConnected(connected);
-      if (connected && !wasConnected) setDeviceBannerVisible(true);
       if (!connected && wasConnected && statusRef.current.playing) {
         audioPlayer.pause();
         localVideoPlayerRef.current?.pause();
@@ -1033,7 +997,6 @@ export default function HomeScreen() {
       ...albumFolders,
     ];
   }, [favoriteTrackIds, visibleTracks]);
-  const hideDeviceBanner = useCallback(() => setDeviceBannerVisible(false), []);
 
   function toggleFavorite(track: Track) {
     setFavoriteTrackIds((current) => current.includes(track.id) ? current.filter((id) => id !== track.id) : [...current, track.id]);
@@ -1299,17 +1262,19 @@ export default function HomeScreen() {
   }), [activeTrack?.duration, audioPlayer, localVideo, localVideoPlayer]);
 
   function skip(direction: 1 | -1, openPlayer = true) {
-    if (!activeTrack || tracks.length === 0) return;
-    const index = tracks.findIndex((track) => track.id === activeTrack.id);
+    const currentTrack = activeTrackRef.current;
+    const availableTracks = tracksRef.current;
+    if (!currentTrack || availableTracks.length === 0) return;
+    const index = availableTracks.findIndex((track) => track.id === currentTrack.id);
     let nextIndex = index + direction;
-    if (shuffleEnabled && tracks.length > 1) {
-      const candidates = tracks.filter((track) => track.id !== activeTrack.id);
-      nextIndex = tracks.findIndex((track) => track.id === candidates[Math.floor(Math.random() * candidates.length)]?.id);
+    if (shuffleEnabled && availableTracks.length > 1) {
+      const candidates = availableTracks.filter((track) => track.id !== currentTrack.id);
+      nextIndex = availableTracks.findIndex((track) => track.id === candidates[Math.floor(Math.random() * candidates.length)]?.id);
     }
-    if (nextIndex < 0) nextIndex = tracks.length - 1;
-    if (nextIndex >= tracks.length) nextIndex = 0;
+    if (nextIndex < 0) nextIndex = availableTracks.length - 1;
+    if (nextIndex >= availableTracks.length) nextIndex = 0;
     // playTrack(tracks[nextIndex]); — a notificação usa openPlayer:false.
-    void playTrack(tracks[nextIndex], { openPlayer });
+    void playTrack(availableTracks[nextIndex], { openPlayer });
   }
 
   function toggleShuffle() {
@@ -1374,7 +1339,6 @@ export default function HomeScreen() {
             )}
                       </View>
         </View>
-        <DeviceStatusBanner visible={deviceBannerVisible} batteryLevel={batteryLevel} onHidden={hideDeviceBanner} />
         {loading ? <ActivityIndicator color="#fff" style={styles.loader} /> : visibleTracks.length === 0 ? (
           <View style={styles.empty}><Logo size={148} /><Text style={styles.emptyText}>Nenhuma faixa encontrada.</Text></View>
         ) : (
@@ -1444,10 +1408,10 @@ export default function HomeScreen() {
         </View>
       </Modal>
       <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => playerDismissOffset.setValue(0)} onRequestClose={() => setIsExpanded(false)}>
-        <View style={styles.playerModalRoot}><Animated.View {...playerDismissResponder.panHandlers} style={[styles.playerScreen, { backgroundColor: "#09070b", paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20, transform: [{ translateY: playerDismissOffset }] }]}><AmbientLights color={wallpaperTheme.accent} /><View style={styles.playerColumn}><View style={styles.playerTopBar}><Pressable onPress={() => setIsExpanded(false)} style={styles.closeButton} hitSlop={15} accessibilityLabel="Fechar player"><MaterialIcons name="keyboard-arrow-down" size={30} color="#fff" /></Pressable><View style={styles.playerStatus}><Text style={styles.playerBattery}>{batteryLevel === null ? "--" : `${Math.round(Math.max(0, Math.min(1, batteryLevel)) * 100)}%`}</Text>{audioRouteConnected && <MaterialIcons name="headphones" size={20} color={wallpaperTheme.accentText} accessibilityLabel="Fones de ouvido conectados" />}</View></View>
+        <View style={styles.playerModalRoot}><Animated.View {...playerDismissResponder.panHandlers} style={[styles.playerScreen, { backgroundColor: "#09070b", paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20, transform: [{ translateY: playerDismissOffset }] }]}><AmbientLights color={wallpaperTheme.accent} /><View style={styles.playerColumn}><View style={styles.playerTopBar}><Pressable onPress={() => setIsExpanded(false)} style={styles.closeButton} hitSlop={15} accessibilityLabel="Fechar player"><MaterialIcons name="keyboard-arrow-down" size={30} color="#fff" /></Pressable></View>
           {activeTrack && <>
             <Animated.View style={[styles.cover, { transform: [{ rotate: spin }, { scale: coverRotation.interpolate({ inputRange: [0, 1], outputRange: [1, 1.018] }) }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
-            <View style={styles.playerMetaRow}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text>{audioRouteConnected ? <MaterialIcons name="headphones" size={20} color={wallpaperTheme.accentText} accessibilityLabel="Fones de ouvido conectados" /> : null}</View><ArtistLabel artist={activeTrack.artist} bitrateMbps={activeTrack.bitrateMbps} style={styles.playerArtist} /></View></View>
+            <View style={styles.playerMetaRow}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text></View><ArtistLabel artist={activeTrack.artist} bitrateMbps={activeTrack.bitrateMbps} style={styles.playerArtist} /></View></View>
             <View style={[styles.progressArea, isLandscape && styles.progressAreaLandscape]} {...seekResponder.panHandlers}><View onLayout={(event) => { progressWidth.current = Math.max(1, event.nativeEvent.layout.width); }} style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
 <View pointerEvents="none" style={[styles.progressThumb, seekActive && styles.progressThumbActive, { left: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
 </View><View style={styles.timeRow}><Text style={[styles.timeText, { color: wallpaperTheme.accentText }]}>{formatTime(displayedCurrentTime)}</Text><Text style={[styles.timeText, { color: wallpaperTheme.accentText }]}>{formatTime(progressDuration)}</Text></View></View>
