@@ -113,6 +113,15 @@ function formatTime(value = 0) {
   return `${minutes}:${seconds}`;
 }
 
+function parseStoredJson<T>(value: string | null, fallback: T): T {
+  if (!value) return fallback;
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return fallback;
+  }
+}
+
 function ArtistLabel({ artist, bitrateMbps, style }: { artist: string; bitrateMbps?: number; style: object }) {
   const formattedBitrate = formatBitrateK(bitrateMbps);
   return (
@@ -581,6 +590,7 @@ export default function HomeScreen() {
   const lastResumeSaveAtRef = useRef(0);
   const restoredPlaybackRef = useRef(false);
   const localVideoPlayerRef = useRef<VideoPlayer | null>(null);
+  const lastVideoSyncAtRef = useRef(0);
   const videoManualPlayback = useRef(false);
   const audioRouteConnectedRef = useRef(false);
   const deleteAdBusyRef = useRef(false);
@@ -652,10 +662,18 @@ export default function HomeScreen() {
   useEffect(() => {
     if (!localVideo) {
       localVideoPlayer.pause();
+      lastVideoSyncAtRef.current = 0;
       return;
     }
     const targetTime = status?.currentTime ?? 0;
-    if (Math.abs(localVideoPlayer.currentTime - targetTime) > 0.18) localVideoPlayer.currentTime = targetTime;
+    const difference = Math.abs(localVideoPlayer.currentTime - targetTime);
+    const now = Date.now();
+    const trackChanged = lastVideoSyncAtRef.current === 0;
+    const canSync = trackChanged || now - lastVideoSyncAtRef.current >= 500 || !status?.playing;
+    if (difference > 0.35 && canSync) {
+      localVideoPlayer.currentTime = targetTime;
+      lastVideoSyncAtRef.current = now;
+    }
     if (status?.playing || videoManualPlayback.current) localVideoPlayer.play();
     else localVideoPlayer.pause();
   }, [localVideo, status?.currentTime, status?.playing, localVideoPlayer]);
@@ -691,14 +709,14 @@ export default function HomeScreen() {
       AsyncStorage.getItem("one.playbackResume.v1"),
     ]).then(([settingsValue, resumeValue]) => {
       if (settingsValue) {
-        const settings = JSON.parse(settingsValue) as { playMode?: PlaybackMode; shuffleEnabled?: boolean; playbackSpeed?: number };
+        const settings = parseStoredJson(settingsValue, {} as { playMode?: PlaybackMode; shuffleEnabled?: boolean; playbackSpeed?: number });
         const restoredShuffle = settings.shuffleEnabled === true;
         setShuffleEnabled(restoredShuffle);
         setPlayMode(restoredShuffle ? "off" : settings.playMode === "auto" || settings.playMode === "repeat" ? settings.playMode : "off");
         setPlaybackSpeed(normalizePlaybackSpeed(settings.playbackSpeed ?? 1));
       }
       if (resumeValue) {
-        const resume = JSON.parse(resumeValue) as Partial<PlaybackResume>;
+        const resume = parseStoredJson(resumeValue, {} as Partial<PlaybackResume>);
         const resumePosition = typeof resume.position === "number" && Number.isFinite(resume.position) ? resume.position : null;
         if (typeof resume.trackId === "string" && resumePosition !== null) {
           const resumeSpeed = normalizePlaybackSpeed(typeof resume.speed === "number" ? resume.speed : 1);
