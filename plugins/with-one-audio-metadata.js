@@ -334,15 +334,35 @@ function patchMediaControlModule(projectRoot) {
   );
   if (!fs.existsSync(modulePath)) return;
   const source = fs.readFileSync(modulePath, "utf8");
-  const marker = "one:dispatch-media-event-on-main";
+  const marker = "one:queued-media-events";
   if (source.includes(marker)) return;
-  const next = source.replace(
-    /\n\s+sendEvent\("mediaControlEvent", event\)/,
-    `\n    // ${marker}\n    moduleScope.launch { sendEvent("mediaControlEvent", event) }`,
+  let next = source;
+  next = next.replace(
+    "import java.util.concurrent.ConcurrentHashMap",
+    "import java.util.concurrent.ConcurrentHashMap\nimport java.util.concurrent.ConcurrentLinkedQueue",
+  );
+  next = next.replace(
+    "private var moduleInstance: ExpoMediaControlModule? = null",
+    "private var moduleInstance: ExpoMediaControlModule? = null\n    // " + marker + "\n    private val pendingMediaEvents = ConcurrentLinkedQueue<Pair<String, Map<String, Any>?>>()",
+  );
+  next = next.replace(
+    "moduleInstance = this@ExpoMediaControlModule\n        println(\"🤖 ExpoMediaControl module created\")",
+    "moduleInstance = this@ExpoMediaControlModule\n        while (true) {\n          val pending = pendingMediaEvents.poll() ?: break\n          moduleInstance?.handleMediaCommand(pending.first, pending.second)\n        }\n        println(\"🤖 ExpoMediaControl module created\")",
+  );
+  next = next.replace(
+    "moduleInstance?.handleMediaCommand(command, data)",
+    "val instance = moduleInstance\n        if (instance == null) pendingMediaEvents.offer(Pair(command, data)) else instance.handleMediaCommand(command, data)",
+  );
+  next = next.replace(
+    /moduleScope\.launch \{ moduleScope\.launch \{ sendEvent\("mediaControlEvent", event\) \} \}/g,
+    'moduleScope.launch { sendEvent("mediaControlEvent", event) }',
+  );
+  next = next.replace(
+    /(?<!moduleScope\.launch \{ )sendEvent\("mediaControlEvent", event\)/g,
+    'moduleScope.launch { sendEvent("mediaControlEvent", event) }',
   );
   if (next !== source) fs.writeFileSync(modulePath, next);
 }
-
 function withOneAudioMetadata(config) {
   return withDangerousMod(config, ["android", async (config) => {
     const projectRoot = config.modRequest.projectRoot;

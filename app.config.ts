@@ -68,7 +68,6 @@ const config: ExpoConfig = {
     package: env.androidPackage,
     permissions: [
       "POST_NOTIFICATIONS",
-      "RECORD_AUDIO",
       "FOREGROUND_SERVICE",
       "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
       "WAKE_LOCK",
@@ -122,23 +121,11 @@ const config: ExpoConfig = {
         notificationIcon: "./assets/images/android_icon_monochrome.xml",
       },
     ],
-    [
-      "expo-audio",
-      {
-        microphonePermission: "Allow $(PRODUCT_NAME) to access your microphone.",
-      },
-    ],
+    "expo-audio",
     [
       "expo-media-library",
       {
-        granularPermissions: ["audio", "video"]
-      },
-    ],
-    [
-      "expo-video",
-      {
-        supportsBackgroundPlayback: true,
-        supportsPictureInPicture: true,
+        granularPermissions: ["audio"]
       },
     ],
     [

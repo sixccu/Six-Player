@@ -83,8 +83,9 @@ describe("with-one-audio-metadata media control patch", () => {
     mediaControlPlugin.patchMediaControlModule(root);
     mediaControlPlugin.patchMediaControlModule(root);
     const patched = readFileSync(targetModule, "utf8");
-    expect(patched).toContain("one:dispatch-media-event-on-main");
+    expect(patched).toContain("one:queued-media-events");
+    expect(patched).toContain("ConcurrentLinkedQueue");
     expect(patched).toContain('moduleScope.launch { sendEvent("mediaControlEvent", event) }');
-    expect(patched.match(/one:dispatch-media-event-on-main/g)?.length ?? 0).toBe(1);
+    expect(patched.match(/one:queued-media-events/g)?.length ?? 0).toBe(1);
   });
 });
