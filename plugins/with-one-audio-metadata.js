@@ -301,6 +301,16 @@ function patchMediaControlService(projectRoot) {
     '$1else if (uri.startsWith("file://")) {\n          android.graphics.BitmapFactory.decodeFile(android.net.Uri.parse(uri).path)\n        } else {',
     'decodeFile(android.net.Uri.parse(uri).path)',
   );
+  apply(
+    /(builder\.putBitmap\(MediaMetadataCompat\.METADATA_KEY_ALBUM_ART, )bitmap(\))/,
+    '$1fitNotificationArtwork(bitmap)$2',
+    'fitNotificationArtwork',
+  );
+  apply(
+    /(\n\s+private suspend fun loadArtwork\(uri: String\): Bitmap\? \{)/,
+    '\n  private fun fitNotificationArtwork(bitmap: Bitmap): Bitmap {\n    if (bitmap.width == 512 && bitmap.height == 512) return bitmap\n    return try { Bitmap.createScaledBitmap(bitmap, 512, 512, true) } catch (_: Exception) { bitmap }\n  }\n$1',
+    'fitNotificationArtwork',
+  );
   const normalizedActionWhitelist = source.replace(
     /"playPause", "previousTrack", "nextTrack",[\s\S]*?"stop"\s*\n\s+\)\)/,
     '"playPause", "previousTrack", "nextTrack", "shuffle", "stop"\n          ))',
