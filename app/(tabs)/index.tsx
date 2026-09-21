@@ -496,6 +496,19 @@ export default function HomeScreen() {
     ?? tracks.find((track) => track.id === activeTrack?.id)?.dominantColor;
   const wallpaperTheme = useMemo(() => getWallpaperTheme(activeTrackColor), [activeTrackColor]);
 
+  function openPlayer() {
+    playerDismissOffset.stopAnimation();
+    playerDismissOffset.setValue(windowHeight);
+    setIsExpanded(true);
+  }
+
+  function closePlayer() {
+    playerDismissOffset.stopAnimation();
+    Animated.timing(playerDismissOffset, { toValue: windowHeight, duration: 260, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }).start(({ finished }) => {
+      if (finished) setIsExpanded(false);
+    });
+  }
+
   useEffect(() => {
     setSpeedOptionsOpen(false);
     setInfoExpanded(false);
@@ -535,6 +548,7 @@ export default function HomeScreen() {
         Animated.timing(playerDismissOffset, { toValue: windowHeight, duration: 180, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(({ finished }) => {
           if (finished) {
             setIsExpanded(false);
+            playerDismissOffset.setValue(0);
             setTimeout(() => { playerDismissInProgress.current = false; }, 450);
           }
         });
@@ -1106,7 +1120,7 @@ export default function HomeScreen() {
         if (!isCurrentOperation()) return;
       }
       if (!isCurrentOperation()) return;
-      if (options.openPlayer !== false) setIsExpanded(true);
+      if (options.openPlayer !== false) openPlayer();
       if (options.autoPlay !== false) audioPlayer.play();
 
       const coverUri = await coverPromise;
@@ -1119,7 +1133,7 @@ export default function HomeScreen() {
       if (!isCurrentOperation()) return;
       if (track.uri) {
         setActiveTrack(track);
-        if (options.openPlayer !== false) setIsExpanded(true);
+        if (options.openPlayer !== false) openPlayer();
         if (options.autoPlay !== false) audioPlayer.play();
       }
     }
@@ -1327,12 +1341,12 @@ export default function HomeScreen() {
             <Text style={styles.libraryGroupTitle}>Favoritas</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.folderRail}>
               {folders.filter((folder) => folder.id === "favorites").map((folder) => <TrackFolderCard key={folder.id} folder={folder} accent={wallpaperTheme.accentText} onPress={() => { setSelectedFolder(folder); if (folder.tracks[0]) void playTrack(folder.tracks[0]); }} />)}
-              <TrackFolderCard folder={{ id: "player", title: "Player", subtitle: activeTrack?.title ?? "Nenhuma faixa", tracks: activeTrack ? [activeTrack] : [], icon: "play-circle-filled" }} accent={wallpaperTheme.accentText} onPress={() => { if (activeTrack) setIsExpanded(true); }} />
+              <TrackFolderCard folder={{ id: "player", title: "Player", subtitle: activeTrack?.title ?? "Nenhuma faixa", tracks: activeTrack ? [activeTrack] : [], icon: "play-circle-filled" }} accent={wallpaperTheme.accentText} onPress={() => { if (activeTrack) openPlayer(); }} />
             </ScrollView>
           </ScrollView>
         )}
       </View>
-      <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => playerDismissOffset.setValue(0)} onRequestClose={() => setIsExpanded(false)}>
+      <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => { playerDismissOffset.setValue(windowHeight); Animated.spring(playerDismissOffset, { toValue: 0, useNativeDriver: true, speed: 16, bounciness: 3 }).start(); }} onRequestClose={closePlayer}>
         <View style={styles.playerModalRoot}><Animated.View {...playerDismissResponder.panHandlers} style={[styles.playerScreen, { backgroundColor: "#09070b", paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20, transform: [{ translateY: playerDismissOffset }] }]}><AmbientLights color={wallpaperTheme.accent} /><View style={styles.playerColumn}><View style={styles.playerTopBar}><Pressable onPress={() => { playerDismissOffset.stopAnimation(); Animated.spring(playerDismissOffset, { toValue: 0, useNativeDriver: true, bounciness: 4 }).start(); }} style={styles.playerHandleButton} hitSlop={15} accessibilityRole="button" accessibilityLabel="Recolocar player no topo"><View style={styles.playerHandle}><View style={styles.playerHandleBar} /><View style={styles.playerHandleBar} /></View></Pressable></View>
           {activeTrack && <>
             <Animated.View style={[styles.cover, { marginTop: 28 }, { transform: [{ rotate: spin }, { scale: coverRotation.interpolate({ inputRange: [0, 1], outputRange: [1, 1.018] }) }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
