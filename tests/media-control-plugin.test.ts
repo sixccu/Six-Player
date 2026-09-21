@@ -61,6 +61,9 @@ describe("with-one-audio-metadata media control patch", () => {
     expect(patched).toContain('"stop" -> {');
     expect(patched).toContain("METADATA_KEY_DISPLAY_TITLE");
     expect(patched).toContain("METADATA_KEY_DISPLAY_SUBTITLE");
+    expect(patched).toContain("private fun fitNotificationArtwork(bitmap: Bitmap): Bitmap");
+    expect(patched).toContain("fitNotificationArtwork(bitmap)");
+    expect(patched.match(/private fun fitNotificationArtwork/g)?.length ?? 0).toBe(1);
     expect(patched.match(/startForeground\(NOTIFICATION_ID, createNotification\(\)\)/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
     expect(patched.match(/ACTION_SHUFFLE/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
   });
