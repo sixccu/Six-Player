@@ -10,6 +10,7 @@ import { useVideoPlayer, VideoView, type VideoPlayer } from "expo-video";
 import {
   ActivityIndicator,
   Animated,
+  Alert,
   AppState,
   Easing,
   FlatList,
@@ -1085,8 +1086,18 @@ export default function HomeScreen() {
     } finally {
       deleteAdBusyRef.current = false;
     }
+    if (Platform.OS !== "web" && track.assetId) {
+      try {
+        const deleted = await MediaLibrary.deleteAssetsAsync([track.assetId]);
+        if (!deleted) throw new Error("MediaLibrary did not delete the asset");
+      } catch {
+        Alert.alert("Não foi possível excluir", "O Android não autorizou a exclusão desta música. Tente novamente e confirme a permissão do sistema.");
+        return;
+      }
+    }
     if (activeTrack?.id === track.id) playOperationId.current += 1;
     setActionTrack(null);
+    setTracks((items) => items.filter((item) => item.id !== track.id));
     setHiddenTrackIds((items) => items.includes(track.id) ? items : [...items, track.id]);
     if (activeTrack?.id === track.id) {
       audioPlayer.pause();

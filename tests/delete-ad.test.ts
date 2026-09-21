@@ -25,4 +25,9 @@ const configSource = readFileSync(join(process.cwd(), "app.config.ts"), "utf8");
     expect(playerSource).toContain("DELETE_AD_LAST_SHOWN_KEY");
     expect(playerSource).toContain("await maybeShowDeleteAd();");
   });
+
+  it("deletes the media-library asset before removing it from the app", () => {
+    expect(playerSource).toContain("await MediaLibrary.deleteAssetsAsync([track.assetId]);");
+    expect(playerSource).toContain("setTracks((items) => items.filter((item) => item.id !== track.id));");
+  });
 });
