@@ -512,6 +512,7 @@ export default function HomeScreen() {
   const audioPlayer = useAudioPlayer();
   const status = useAudioPlayerStatus(audioPlayer);
   const tracksRef = useRef<Track[]>(tracks);
+  const selectedFolderRef = useRef<TrackFolder | null>(selectedFolder);
   const activeTrackColor = activeTrack?.dominantColor
     ?? tracks.find((track) => track.id === activeTrack?.id)?.dominantColor;
   const wallpaperTheme = useMemo(() => getWallpaperTheme(activeTrackColor), [activeTrackColor]);
@@ -602,6 +603,7 @@ export default function HomeScreen() {
   statusRef.current = status;
   activeTrackRef.current = activeTrack;
   tracksRef.current = tracks;
+  selectedFolderRef.current = selectedFolder;
   playbackSpeedRef.current = playbackSpeed;
   hiddenTrackIdsRef.current = hiddenTrackIds;
 
@@ -787,10 +789,11 @@ export default function HomeScreen() {
         // playTrackRef.current(activeTrack); — a repetição mantém o mesmo caminho de reprodução.
         void playTrackRef.current(activeTrack, { openPlayer: false });
       } else {
-        const currentIndex = tracks.findIndex((track) => track.id === activeTrack.id);
+        const playbackQueue = selectedFolderRef.current?.tracks.length ? selectedFolderRef.current.tracks : tracks;
+        const currentIndex = playbackQueue.findIndex((track) => track.id === activeTrack.id);
         const hasNextTrack = shuffleEnabled
-          ? tracks.length > 1
-          : currentIndex >= 0 && currentIndex < tracks.length - 1;
+          ? playbackQueue.length > 1
+          : currentIndex >= 0 && currentIndex < playbackQueue.length - 1;
         // if (hasNextTrack) skipRef.current(1); — a troca automática não abre o modal.
         if (hasNextTrack) skipRef.current(1, false);
         else audioPlayer.pause();
@@ -1263,7 +1266,7 @@ export default function HomeScreen() {
 
   function skip(direction: 1 | -1, openPlayer = true) {
     const currentTrack = activeTrackRef.current;
-    const availableTracks = tracksRef.current;
+    const availableTracks = selectedFolderRef.current?.tracks.length ? selectedFolderRef.current.tracks : tracksRef.current;
     if (!currentTrack || availableTracks.length === 0) return;
     const index = availableTracks.findIndex((track) => track.id === currentTrack.id);
     let nextIndex = index + direction;
@@ -1410,7 +1413,7 @@ export default function HomeScreen() {
       <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => playerDismissOffset.setValue(0)} onRequestClose={() => setIsExpanded(false)}>
         <View style={styles.playerModalRoot}><Animated.View {...playerDismissResponder.panHandlers} style={[styles.playerScreen, { backgroundColor: "#09070b", paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20, transform: [{ translateY: playerDismissOffset }] }]}><AmbientLights color={wallpaperTheme.accent} /><View style={styles.playerColumn}><View style={styles.playerTopBar}><Pressable onPress={() => setIsExpanded(false)} style={styles.closeButton} hitSlop={15} accessibilityLabel="Fechar player"><MaterialIcons name="keyboard-arrow-down" size={30} color="#fff" /></Pressable></View>
           {activeTrack && <>
-            <Animated.View style={[styles.cover, { transform: [{ rotate: spin }, { scale: coverRotation.interpolate({ inputRange: [0, 1], outputRange: [1, 1.018] }) }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
+            <Animated.View style={[styles.cover, { marginTop: 28 }, { transform: [{ rotate: spin }, { scale: coverRotation.interpolate({ inputRange: [0, 1], outputRange: [1, 1.018] }) }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
             <View style={styles.playerMetaRow}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text></View><ArtistLabel artist={activeTrack.artist} bitrateMbps={activeTrack.bitrateMbps} style={styles.playerArtist} /></View></View>
             <View style={[styles.progressArea, isLandscape && styles.progressAreaLandscape]} {...seekResponder.panHandlers}><View onLayout={(event) => { progressWidth.current = Math.max(1, event.nativeEvent.layout.width); }} style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
 <View pointerEvents="none" style={[styles.progressThumb, seekActive && styles.progressThumbActive, { left: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
@@ -1442,7 +1445,6 @@ export default function HomeScreen() {
             </View>
             <View style={styles.playerBottomActions}>
               <Pressable onPress={() => Linking.openURL(INSTAGRAM_URL)} hitSlop={12} accessibilityLabel="Instagram @onexxe" style={styles.playerBottomAction}><MaterialCommunityIcons name="instagram" size={29} color="#fff" /></Pressable>
-              <Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={12} accessibilityLabel="Mais opções da música" style={[styles.playerBottomAction, styles.playerMoreAction]}><MaterialIcons name="more-horiz" size={30} color="#fff" /></Pressable>
             </View>
             {selectedFolder?.tracks.length ? <View style={styles.playerQueue}><Text style={styles.playerQueueTitle}>{selectedFolder.title}</Text><ScrollView showsVerticalScrollIndicator={false}>{selectedFolder.tracks.map((item) => <Pressable key={item.id} onPress={() => playTrack(item)} style={[styles.playerQueueRow, item.id === activeTrack.id && { borderColor: wallpaperTheme.accentText }]}><View style={styles.playerQueueThumb}>{item.coverUri ? <Image source={{ uri: item.coverUri }} style={styles.playerQueueImage} resizeMode="cover" /> : <MaterialIcons name="music-note" size={18} color="#fff" />}</View><View style={styles.playerQueueInfo}><Text numberOfLines={1} style={styles.playerQueueTrackTitle}>{item.title}</Text><ArtistLabel artist={item.artist} bitrateMbps={item.bitrateMbps} style={styles.playerQueueArtist} /></View>{item.id === activeTrack.id && <MaterialIcons name="equalizer" size={20} color={wallpaperTheme.accentText} />}</Pressable>)}</ScrollView></View> : null}
             {infoExpanded && <View style={styles.playerInfoCard}><Text style={styles.infoEyebrow}>INFORMAÇÕES</Text><Text style={styles.infoTitle}>{activeTrack.title}</Text><Text style={styles.infoArtist}>{activeTrack.artist}</Text></View>}

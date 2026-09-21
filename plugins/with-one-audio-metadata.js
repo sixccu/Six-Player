@@ -327,10 +327,27 @@ function patchMediaControlService(projectRoot) {
   if (changed) fs.writeFileSync(servicePath, source);
 }
 
+function patchMediaControlModule(projectRoot) {
+  const modulePath = path.join(
+    projectRoot,
+    "node_modules/expo-media-control/android/src/main/java/expo/modules/mediacontrol/ExpoMediaControlModule.kt",
+  );
+  if (!fs.existsSync(modulePath)) return;
+  const source = fs.readFileSync(modulePath, "utf8");
+  const marker = "one:dispatch-media-event-on-main";
+  if (source.includes(marker)) return;
+  const next = source.replace(
+    /\n\s+sendEvent\("mediaControlEvent", event\)/,
+    `\n    // ${marker}\n    moduleScope.launch { sendEvent("mediaControlEvent", event) }`,
+  );
+  if (next !== source) fs.writeFileSync(modulePath, next);
+}
+
 function withOneAudioMetadata(config) {
   return withDangerousMod(config, ["android", async (config) => {
     const projectRoot = config.modRequest.projectRoot;
     patchMediaControlService(projectRoot);
+    patchMediaControlModule(projectRoot);
     const packageDir = path.join(config.modRequest.platformProjectRoot, "app/src/main/java/com/app/onemusicplayer");
     fs.mkdirSync(packageDir, { recursive: true });
     fs.writeFileSync(path.join(packageDir, "OneAudioMetadataModule.kt"), moduleSource);
@@ -353,3 +370,4 @@ function withOneAudioMetadata(config) {
 
 module.exports = withOneAudioMetadata;
 module.exports.patchMediaControlService = patchMediaControlService;
+module.exports.patchMediaControlModule = patchMediaControlModule;

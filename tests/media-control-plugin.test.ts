@@ -6,6 +6,7 @@ import plugin from "../plugins/with-one-audio-metadata.js";
 
 type PluginWithHelper = typeof plugin & {
   patchMediaControlService: (projectRoot: string) => void;
+  patchMediaControlModule: (projectRoot: string) => void;
 };
 
 const mediaControlPlugin = plugin as PluginWithHelper;
@@ -70,5 +71,20 @@ describe("with-one-audio-metadata media control patch", () => {
       "capabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.NEXT_TRACK, shuffleCommand, mediaControl.Command.STOP, mediaControl.Command.SEEK],",
     );
     expect(player).not.toContain("mediaControl.Command.SET_RATING");
+  });
+
+  it("dispatches notification events on the main thread", () => {
+    const root = mkdtempSync(join(tmpdir(), "one-media-module-"));
+    tempRoots.push(root);
+    const target = join(root, "node_modules/expo-media-control/android/src/main/java/expo/modules/mediacontrol");
+    mkdirSync(target, { recursive: true });
+    const targetModule = join(target, "ExpoMediaControlModule.kt");
+    cpSync(join(process.cwd(), "node_modules/expo-media-control/android/src/main/java/expo/modules/mediacontrol/ExpoMediaControlModule.kt"), targetModule);
+    mediaControlPlugin.patchMediaControlModule(root);
+    mediaControlPlugin.patchMediaControlModule(root);
+    const patched = readFileSync(targetModule, "utf8");
+    expect(patched).toContain("one:dispatch-media-event-on-main");
+    expect(patched).toContain('moduleScope.launch { sendEvent("mediaControlEvent", event) }');
+    expect(patched.match(/one:dispatch-media-event-on-main/g)?.length ?? 0).toBe(1);
   });
 });
