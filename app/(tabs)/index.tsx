@@ -1059,6 +1059,10 @@ export default function HomeScreen() {
     }
   }
 
+  function toggleFavorite(track: Track) {
+    setFavoriteTrackIds((items) => items.includes(track.id) ? items.filter((id) => id !== track.id) : [...items, track.id]);
+  }
+
   function setPlaybackRateWithPitch(rate: number) {
     applyPlaybackRateWithPitchShift(audioPlayer, rate);
   }
@@ -1424,6 +1428,16 @@ export default function HomeScreen() {
                 accessibilityState={{ expanded: speedOptionsOpen }}
               >
                 <Text style={[styles.actionSheetDeleteText, { color: wallpaperTheme.accentText }]}>{formatPlaybackSpeed(playbackSpeed)}</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => actionTrack && toggleFavorite(actionTrack)}
+                style={({ pressed }) => [styles.actionSheetAction, { backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }, pressed && { opacity: 0.72 }]}
+                accessibilityRole="button"
+                accessibilityLabel={actionTrack && favoriteTrackIds.includes(actionTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"}
+                accessibilityState={{ selected: actionTrack ? favoriteTrackIds.includes(actionTrack.id) : false }}
+              >
+                <MaterialIcons name={actionTrack && favoriteTrackIds.includes(actionTrack.id) ? "star" : "star-border"} size={24} color={wallpaperTheme.accentText} />
+                <Text style={[styles.actionSheetDeleteText, { color: wallpaperTheme.accentText }]}>{actionTrack && favoriteTrackIds.includes(actionTrack.id) ? "Salva" : "Favoritar"}</Text>
               </Pressable>
             </View>
             {folderAction && (
