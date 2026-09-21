@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const playerSource = readFileSync("app/(tabs)/index.tsx", "utf8");
-const pluginSource = readFileSync("plugins/with-one-audio-metadata.js", "utf8");
+const pluginSource = readFileSync("plugins/with-one-audio-metadata.cjs", "utf8");
 
 describe("audio route and refinement safeguards", () => {
   it("uses native route events and pauses only after a connected route is removed", () => {

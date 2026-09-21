@@ -1,5 +1,5 @@
 const path = require("path");
-const { patchMediaControlService } = require("../plugins/with-one-audio-metadata.js");
+const { patchMediaControlService } = require("../plugins/with-one-audio-metadata.cjs");
 
 const projectRoot = path.resolve(__dirname, "..");
 const servicePath = path.join(

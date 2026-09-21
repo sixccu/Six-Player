@@ -29,12 +29,12 @@ As versões do `package.json` são compatíveis com a linha Expo 54, mas o `pnpm
 
 | Caminho | Responsabilidade |
 |---|---|
-| `app/(tabs)/index.tsx` | Tela principal e quase toda a lógica: scanner de mídia, metadados, player, vídeo local, seek, favoritos, modos de reprodução, MediaSession e visualizador |
+| `app/(tabs)/index.tsx` | Tela principal e quase toda a lógica: scanner de áudio, metadados, player, seek, favoritos, modos de reprodução e MediaSession |
 | `app/_layout.tsx` | Layout raiz e providers do Router |
 | `app/(tabs)/_layout.tsx` | Configuração da navegação de abas |
 | `components/screen-container.tsx` | Área segura e fundo da tela |
 | `app.config.ts` | Manifesto Expo, permissões, plugins nativos, orientação, ícones e package Android |
-| `plugins/with-one-audio-metadata.js` | Config plugin que injeta `OneAudioMetadataModule.kt` e registra o módulo Android customizado |
+| `plugins/with-one-audio-metadata.cjs` | Config plugin que injeta `OneAudioMetadataModule.kt` e registra o módulo Android customizado |
 | `patches/expo-media-control@1.0.12.patch` | Ajuste do serviço Android de MediaSession/foreground notification |
 | `lib/audio-metadata.ts` | Parser TypeScript independente para ID3v2/ID3v1 e artwork |
 | `tests/audio-metadata.test.ts` | Testes de metadados ID3 e imagens incorporadas |

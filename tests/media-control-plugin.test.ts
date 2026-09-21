@@ -2,7 +2,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import plugin from "../plugins/with-one-audio-metadata.js";
+import plugin from "../plugins/with-one-audio-metadata.cjs";
 
 type PluginWithHelper = typeof plugin & {
   patchMediaControlService: (projectRoot: string) => void;

@@ -92,7 +92,7 @@ const config: ExpoConfig = {
     favicon: "./assets/images/favicon.png",
   },
   plugins: [
-    "./plugins/with-one-audio-metadata",
+    "./plugins/with-one-audio-metadata.cjs",
     "expo-router",
     [
       "expo-screen-orientation",
