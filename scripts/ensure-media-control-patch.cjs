@@ -16,8 +16,6 @@ if (!fs.existsSync(servicePath)) {
 
 const source = fs.readFileSync(servicePath, "utf8");
 const requiredMarkers = [
-  "ACTION_SHUFFLE",
-  "createPendingIntent(ACTION_SHUFFLE)",
   "ic_menu_close_clear_cancel",
   "Fechar",
   '"playPause", "previousTrack", "nextTrack"',
@@ -26,7 +24,8 @@ const missing = requiredMarkers.filter((marker) => !source.includes(marker));
 const hasValidActionFallback =
   !/PlaybackStateCompat\.ACTION_REWIND\s+or\s*\)/.test(source);
 const hasCompleteActionWhitelist =
-  /setOf\([\s\S]*"playPause"[\s\S]*"previousTrack"[\s\S]*"nextTrack"[\s\S]*"shuffle"[\s\S]*"stop"/.test(source);
+  /setOf\([\s\S]*"playPause"[\s\S]*"previousTrack"[\s\S]*"nextTrack"[\s\S]*"stop"/.test(source) &&
+  !source.includes('"shuffle"');
 const hasBackgroundSafeLifecycle =
   source.includes("return START_STICKY") &&
   !source.includes("onTaskRemoved") &&
@@ -38,4 +37,4 @@ if (missing.length > 0) {
   throw new Error(`expo-media-control native patch incomplete; missing: ${missing.join(", ")}`);
 }
 
-console.log("expo-media-control native patch verified:", requiredMarkers.join(", "));
+console.log("expo-media-control native patch verified without shuffle:", requiredMarkers.join(", "));
