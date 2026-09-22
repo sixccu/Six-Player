@@ -84,6 +84,6 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain("primaryControlsOpacity");
     expect(playerSource).toContain("toValue: actionTrack || playerQueueVisible ? 0 : 1");
     expect(playerSource).toContain('pointerEvents={actionTrack || playerQueueVisible ? "none" : "auto"}');
-    expect(playerSource).toContain("width: 310, height: 310, marginTop: 140");
+    expect(playerSource).toContain("width: 330, height: 330, marginTop: 156");
   });
 });
