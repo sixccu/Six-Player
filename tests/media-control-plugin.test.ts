@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { isPlayerDismissGesture } from "../lib/player-dismiss-gesture";
 
 const patchSource = readFileSync(join(process.cwd(), "patches", "expo-media-control@1.0.12.patch"), "utf8");
 const playerSource = readFileSync(join(process.cwd(), "app", "(tabs)", "index.tsx"), "utf8");
@@ -55,5 +56,19 @@ describe("media control lifecycle", () => {
     expect(configSource).not.toMatch(/\"FOREGROUND_SERVICE\"/);
     expect(configSource).not.toMatch(/\"FOREGROUND_SERVICE_MEDIA_PLAYBACK\"/);
     expect(configSource).not.toMatch(/\"WAKE_LOCK\"/);
+  });
+
+  it("accepts a downward swipe from any player area but ignores taps and horizontal drags", () => {
+    expect(isPlayerDismissGesture(0, 8)).toBe(true);
+    expect(isPlayerDismissGesture(24, 80)).toBe(true);
+    expect(isPlayerDismissGesture(-18, 70)).toBe(true);
+    expect(isPlayerDismissGesture(0, 7)).toBe(false);
+    expect(isPlayerDismissGesture(80, 24)).toBe(false);
+    expect(isPlayerDismissGesture(-80, 24)).toBe(false);
+  });
+
+  it("attaches the dismiss responder to the full player root instead of only its content", () => {
+    expect(playerSource).toContain("<View {...playerDismissResponder.panHandlers} style={styles.playerModalRoot}>");
+    expect(playerSource).not.toContain("<Animated.View {...playerDismissResponder.panHandlers}");
   });
 });

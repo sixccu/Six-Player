@@ -36,6 +36,7 @@ import Svg, { Path } from "react-native-svg";
 import { getWallpaperTheme } from "@/lib/wallpaper-theme";
 import { formatPlaybackSpeed, normalizePlaybackSpeed, playbackSpeedFromOffset, playbackSpeedProgress } from "@/lib/playback-speed";
 import { applyPlaybackRateWithPitchShift } from "@/lib/playback-rate";
+import { isPlayerDismissGesture } from "@/lib/player-dismiss-gesture";
 
 const USER_LOGO = require("../../assets/images/icon.png");
 const APP_LOGO_ASSET = Asset.fromModule(USER_LOGO);
@@ -533,8 +534,8 @@ export default function HomeScreen() {
 
   const playerDismissResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
-    onMoveShouldSetPanResponderCapture: (_, gesture) => gesture.dy > 3 && gesture.dy > Math.abs(gesture.dx) * 0.55,
-    onMoveShouldSetPanResponder: (_, gesture) => gesture.dy > 3 && gesture.dy > Math.abs(gesture.dx) * 0.55,
+    onMoveShouldSetPanResponderCapture: (_, gesture) => isPlayerDismissGesture(gesture.dx, gesture.dy),
+    onMoveShouldSetPanResponder: (_, gesture) => isPlayerDismissGesture(gesture.dx, gesture.dy),
     onPanResponderTerminationRequest: () => false,
     onShouldBlockNativeResponder: () => true,
     onPanResponderMove: (_, gesture) => {
@@ -1341,7 +1342,7 @@ export default function HomeScreen() {
         )}
       </View>
       <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => { if (playerDismissInProgress.current) return; playerDismissOffset.setValue(windowHeight); Animated.spring(playerDismissOffset, { toValue: 0, useNativeDriver: true, speed: 16, bounciness: 3 }).start(); }} onRequestClose={closePlayer}>
-        <View style={styles.playerModalRoot}><Animated.View {...playerDismissResponder.panHandlers} style={[styles.playerScreen, { backgroundColor: "#09070b", paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20, transform: [{ translateY: playerDismissOffset }] }]}><AmbientLights color={wallpaperTheme.accent} /><View style={styles.playerColumn}><View style={styles.playerTopBar}><Pressable onPress={() => { if (activeTrack) setActionTrack(activeTrack); }} style={styles.playerHandleButton} hitSlop={15} accessibilityRole="button" accessibilityLabel="Abrir funções da faixa"><View style={styles.playerHandle}><View style={styles.playerHandleBarSmall} /><View style={styles.playerHandleBarLarge} /></View></Pressable></View>
+        <View {...playerDismissResponder.panHandlers} style={styles.playerModalRoot}><Animated.View style={[styles.playerScreen, { backgroundColor: "#09070b", paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20, transform: [{ translateY: playerDismissOffset }] }]}><AmbientLights color={wallpaperTheme.accent} /><View style={styles.playerColumn}><View style={styles.playerTopBar}><Pressable onPress={() => { if (activeTrack) setActionTrack(activeTrack); }} style={styles.playerHandleButton} hitSlop={15} accessibilityRole="button" accessibilityLabel="Abrir funções da faixa"><View style={styles.playerHandle}><View style={styles.playerHandleBarSmall} /><View style={styles.playerHandleBarLarge} /></View></Pressable></View>
           {activeTrack && <>
             <Animated.View style={[styles.cover, { marginTop: 28 }, { transform: [{ rotate: spin }, { scale: coverRotation.interpolate({ inputRange: [0, 1], outputRange: [1, 1.018] }) }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
             <View style={styles.playerMetaRow}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text></View><Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text></View><Pressable onPress={() => Linking.openURL(INSTAGRAM_URL)} hitSlop={12} accessibilityLabel="Instagram @onexxe" style={styles.instagramButton}><MaterialCommunityIcons name="instagram" size={29} color="#fff" /></Pressable></View>
