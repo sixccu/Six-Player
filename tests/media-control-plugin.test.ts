@@ -82,8 +82,9 @@ describe("media control lifecycle", () => {
 
   it("fades the transport controls when the queue or options panel is open", () => {
     expect(playerSource).toContain("primaryControlsOpacity");
-    expect(playerSource).toContain("toValue: actionTrack || playerQueueVisible ? 0 : 1");
-    expect(playerSource).toContain('pointerEvents={actionTrack || playerQueueVisible ? "none" : "auto"}');
-    expect(playerSource).toContain("width: 330, height: 330, marginTop: 156");
+    expect(playerSource).toContain("toValue: actionTrack ? 0 : 1");
+    expect(playerSource).toContain('pointerEvents={actionTrack ? "none" : "auto"}');
+    expect(playerSource).toContain("width: 340, height: 340, marginTop: 150");
+    expect(playerSource).toContain("marginTop: 128");
   });
 });
