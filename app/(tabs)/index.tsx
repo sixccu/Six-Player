@@ -97,6 +97,10 @@ function parseStoredJson<T>(value: string | null, fallback: T): T {
   }
 }
 
+function debugMediaControl(message: string) {
+  if (__DEV__) console.debug(`[MediaControl] ${message}`);
+}
+
 function ArtistLabel({ artist, bitrateMbps, style }: { artist: string; bitrateMbps?: number; style: object }) {
   const formattedBitrate = formatBitrateK(bitrateMbps);
   return (
@@ -638,7 +642,10 @@ export default function HomeScreen() {
   const seekPreviewRef = useRef<number | null>(null);
   const mediaControlRef = useRef<typeof import("expo-media-control") | null>(null);
   const removeMediaListenerRef = useRef<(() => void) | null>(null);
-  const togglePlayRef = useRef<() => void>(() => undefined);
+  const mediaControlInitRef = useRef<Promise<void> | null>(null);
+  const mediaControlEnabledRef = useRef(false);
+  const mediaControlMountedRef = useRef(true);
+  const lastMediaPositionRef = useRef<{ trackId: string; playing: boolean; position: number; rate: number } | null>(null);
   const skipRef = useRef<(direction: 1 | -1, openPlayer?: boolean) => void>(() => undefined);
   const toggleShuffleRef = useRef<() => void>(() => undefined);
   const seekFromMediaControlRef = useRef<(position: number) => void>(() => undefined);
@@ -706,6 +713,7 @@ export default function HomeScreen() {
   useEffect(() => {
     if (Platform.OS === "web") return;
     const subscription = AppState.addEventListener("change", (nextState) => {
+      debugMediaControl(`app state: ${nextState}`);
       if (nextState === "background" || nextState === "inactive") void savePlaybackResume();
       if (nextState === "background" && statusRef.current.playing) {
         void setIsAudioActiveAsync(true).catch(() => undefined);
@@ -867,54 +875,83 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (Platform.OS === "web") return;
-    if (!activeTrack?.id) {
-      removeMediaListenerRef.current?.();
-      removeMediaListenerRef.current = null;
-      void mediaControlRef.current?.MediaControl.disableMediaControls().catch(() => undefined);
-      return;
-    }
-    let cancelled = false;
+    mediaControlMountedRef.current = true;
+
     async function initializeMediaControls() {
-      try {
-        const mediaControl = await import("expo-media-control");
-        if (cancelled) return;
-        mediaControlRef.current = mediaControl;
-        const commandWithShuffle = mediaControl.Command as typeof mediaControl.Command & { SHUFFLE: "shuffle" };
-        commandWithShuffle.SHUFFLE = "shuffle";
-        const shuffleCommand = commandWithShuffle.SHUFFLE as unknown as (typeof mediaControl.Command)[keyof typeof mediaControl.Command];
-        await mediaControl.MediaControl.enableMediaControls({
-          capabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.NEXT_TRACK, shuffleCommand, mediaControl.Command.STOP, mediaControl.Command.SEEK],
-          compactCapabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.NEXT_TRACK],
-          notification: { color: "#28143f", showWhenClosed: true },
-        });
-        if (cancelled) return;
-        removeMediaListenerRef.current = mediaControl.MediaControl.addListener((event) => {
-          const command = String(event.command);
-          if (event.command === mediaControl.Command.NEXT_TRACK || command === "nextTrack" || command === "next") void skipRef.current(1, false);
-          if (event.command === mediaControl.Command.PREVIOUS_TRACK || command === "previousTrack" || command === "previous") void skipRef.current(-1, false);
-          if (event.command === mediaControl.Command.PLAY || event.command === mediaControl.Command.PAUSE || command === "play" || command === "pause" || command === "playPause") togglePlayRef.current();
-          if (event.command === mediaControl.Command.STOP) {
-            audioPlayer.pause();
-            void mediaControl.MediaControl.disableMediaControls().catch(() => undefined);
+      if (mediaControlInitRef.current) return mediaControlInitRef.current;
+      const initialization = (async () => {
+        try {
+          const mediaControl = await import("expo-media-control");
+          mediaControlRef.current = mediaControl;
+          const commandWithShuffle = mediaControl.Command as typeof mediaControl.Command & { SHUFFLE: "shuffle" };
+          commandWithShuffle.SHUFFLE = "shuffle";
+          const shuffleCommand = commandWithShuffle.SHUFFLE as unknown as (typeof mediaControl.Command)[keyof typeof mediaControl.Command];
+
+          if (!mediaControlEnabledRef.current) {
+            await mediaControl.MediaControl.enableMediaControls({
+              capabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.NEXT_TRACK, shuffleCommand, mediaControl.Command.STOP, mediaControl.Command.SEEK],
+              compactCapabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.NEXT_TRACK],
+              notification: { color: "#28143f", showWhenClosed: true },
+            });
+            mediaControlEnabledRef.current = true;
+            debugMediaControl("initialized");
           }
-          if (event.command === mediaControl.Command.SEEK) {
-            const position = Number(event.data?.position);
-            if (Number.isFinite(position) && position >= 0) seekFromMediaControlRef.current(position);
+
+          if (!mediaControlMountedRef.current) {
+            mediaControlEnabledRef.current = false;
+            debugMediaControl("disabled before initialization completed");
+            await mediaControl.MediaControl.disableMediaControls().catch(() => undefined);
+            return;
           }
-          if (event.command === shuffleCommand) toggleShuffleRef.current();
-        });
-      } catch {
-        // O módulo só fica disponível após um build nativo; o Expo Go continua usando expo-audio.
-      }
+
+          if (!removeMediaListenerRef.current) {
+            removeMediaListenerRef.current = mediaControl.MediaControl.addListener((event) => {
+              const command = String(event.command);
+              if (event.command === mediaControl.Command.NEXT_TRACK || command === "nextTrack" || command === "next") {
+                void skipRef.current(1, false);
+              } else if (event.command === mediaControl.Command.PREVIOUS_TRACK || command === "previousTrack" || command === "previous") {
+                void skipRef.current(-1, false);
+              } else if (event.command === mediaControl.Command.PLAY || command === "play") {
+                if (!statusRef.current?.playing) audioPlayer.play();
+              } else if (event.command === mediaControl.Command.PAUSE || command === "pause") {
+                if (statusRef.current?.playing) audioPlayer.pause();
+              } else if (command === "playPause") {
+                if (statusRef.current?.playing) audioPlayer.pause();
+                else audioPlayer.play();
+              } else if (event.command === mediaControl.Command.STOP || command === "stop") {
+                audioPlayer.pause();
+                if (statusRef.current?.isLoaded) void audioPlayer.seekTo(0).catch(() => undefined);
+              } else if (event.command === mediaControl.Command.SEEK || command === "seek") {
+                const position = Number(event.data?.position);
+                if (Number.isFinite(position) && position >= 0) seekFromMediaControlRef.current(position);
+              } else if (command === "shuffle") {
+                toggleShuffleRef.current();
+              }
+            });
+            debugMediaControl("listener registered");
+          }
+        } catch {
+          // O módulo só fica disponível após um build nativo; o Expo Go continua usando expo-audio.
+          debugMediaControl("native module unavailable; Expo Go fallback remains active");
+        } finally {
+          mediaControlInitRef.current = null;
+        }
+      })();
+      mediaControlInitRef.current = initialization;
+      return initialization;
     }
     void initializeMediaControls();
     return () => {
-      cancelled = true;
+      mediaControlMountedRef.current = false;
       removeMediaListenerRef.current?.();
       removeMediaListenerRef.current = null;
-      void mediaControlRef.current?.MediaControl.disableMediaControls().catch(() => undefined);
+      if (mediaControlEnabledRef.current) {
+        mediaControlEnabledRef.current = false;
+        debugMediaControl("disabled");
+        void mediaControlRef.current?.MediaControl.disableMediaControls().catch(() => undefined);
+      }
     };
-  }, [audioPlayer, activeTrack?.id]);
+  }, [audioPlayer]);
 
   useEffect(() => {
     coverRotation.stopAnimation();
@@ -1153,18 +1190,29 @@ export default function HomeScreen() {
           duration: currentPlaybackDuration || activeTrack.duration || 0,
           color: "#28143f",
           colorized: true,
-          elapsedTime: currentPlaybackTime || 0,
         }).catch(() => undefined);
-        void mediaControl.MediaControl.updatePlaybackState(
-          status.playing ? mediaControl.PlaybackState.PLAYING : mediaControl.PlaybackState.PAUSED,
-          currentPlaybackTime || 0,
-          status.playing ? 1 : 0,
-        ).catch(() => undefined);
       }
     } catch {
       // A sessão de mídia pode ainda não estar disponível no Web ou no Expo Go.
     }
-  }, [activeTrack, activeTrack?.id, activeTrack?.title, activeTrack?.artist, activeTrack?.coverUri, currentPlaybackTime, currentPlaybackDuration, status?.isLoaded, status?.playing, audioPlayer]);
+  }, [activeTrack, activeTrack?.id, activeTrack?.title, activeTrack?.artist, activeTrack?.coverUri, currentPlaybackDuration, status?.isLoaded]);
+
+  useEffect(() => {
+    if (!activeTrack || Platform.OS === "web" || !status?.isLoaded) return;
+    const mediaControl = mediaControlRef.current;
+    if (!mediaControl) return;
+    const playing = status.playing;
+    const position = currentPlaybackTime || 0;
+    const rate = playing ? playbackSpeedRef.current : 0;
+    const previous = lastMediaPositionRef.current;
+    if (previous && previous.trackId === activeTrack.id && previous.playing === playing && previous.rate === rate && Math.abs(position - previous.position) < 1) return;
+    lastMediaPositionRef.current = { trackId: activeTrack.id, playing, position, rate };
+    void mediaControl.MediaControl.updatePlaybackState(
+      playing ? mediaControl.PlaybackState.PLAYING : mediaControl.PlaybackState.PAUSED,
+      position,
+      rate,
+    ).catch(() => undefined);
+  }, [activeTrack, activeTrack?.id, currentPlaybackTime, playbackSpeed, status?.isLoaded, status?.playing]);
 
   useEffect(() => {
     seekFromMediaControlRef.current = (position) => {
@@ -1266,7 +1314,6 @@ export default function HomeScreen() {
   }
 
   playTrackRef.current = playTrack;
-  togglePlayRef.current = togglePlay;
   skipRef.current = skip;
   toggleShuffleRef.current = toggleShuffle;
 

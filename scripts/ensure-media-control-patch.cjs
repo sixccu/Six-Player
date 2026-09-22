@@ -27,8 +27,13 @@ const hasValidActionFallback =
   !/PlaybackStateCompat\.ACTION_REWIND\s+or\s*\)/.test(source);
 const hasCompleteActionWhitelist =
   /setOf\([\s\S]*"playPause"[\s\S]*"previousTrack"[\s\S]*"nextTrack"[\s\S]*"shuffle"[\s\S]*"stop"/.test(source);
+const hasBackgroundSafeLifecycle =
+  source.includes("return START_STICKY") &&
+  !source.includes("onTaskRemoved") &&
+  !source.includes("START_NOT_STICKY");
 if (!hasValidActionFallback) missing.push("valid getAvailableActions fallback");
 if (!hasCompleteActionWhitelist) missing.push("complete notification action whitelist");
+if (!hasBackgroundSafeLifecycle) missing.push("background-safe sticky service lifecycle");
 if (missing.length > 0) {
   throw new Error(`expo-media-control native patch incomplete; missing: ${missing.join(", ")}`);
 }
