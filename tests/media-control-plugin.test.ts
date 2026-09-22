@@ -74,10 +74,9 @@ describe("media control lifecycle", () => {
     expect(playerSource).not.toContain("<Animated.View {...playerDismissResponder.panHandlers}");
   });
 
-  it("keeps the player bottom rail to one queue button and hides the queue by default", () => {
-    expect(playerSource).toContain("const [playerQueueVisible, setPlayerQueueVisible] = useState(false);");
-    expect(playerSource).toContain('name="format-list-bulleted"');
-    expect(playerSource).toContain("playerQueueVisible ? 1 : 0");
+  it("keeps the Apple Music player free of queue and repeat controls", () => {
+    expect(playerSource).not.toContain("playerQueueVisible");
+    expect(playerSource).not.toContain('name="format-list-bulleted"');
   });
 
   it("fades the transport controls when the queue or options panel is open", () => {
@@ -86,8 +85,7 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain('pointerEvents={actionTrack ? "none" : "auto"}');
     expect(playerSource).toContain('width: "100%", height: undefined, aspectRatio: 1, marginTop: 34');
     expect(playerSource).toContain("marginTop: 154");
-    expect(playerSource).toContain("playerQueueVisible || actionTrack ? 0 : primaryControlsOpacity");
-    expect(playerSource).toContain("bottom: 58");
+    expect(playerSource).toContain("actionTrack ? 0 : primaryControlsOpacity");
   });
 
   it("keeps the full-screen player surface touchable for vertical dismiss gestures", () => {

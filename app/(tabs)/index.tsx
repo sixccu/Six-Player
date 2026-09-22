@@ -455,7 +455,6 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [speedOptionsOpen, setSpeedOptionsOpen] = useState(false);
   const [infoExpanded, setInfoExpanded] = useState(false);
-  const [playerQueueVisible, setPlayerQueueVisible] = useState(false);
   const [loading, setLoading] = useState(true);
   const [seekPreviewTime, setSeekPreviewTime] = useState<number | null>(null);
   const [seekActive, setSeekActive] = useState(false);
@@ -1228,7 +1227,7 @@ export default function HomeScreen() {
       duration: 180,
       useNativeDriver: true,
     }).start();
-  }, [actionTrack, playerQueueVisible, primaryControlsOpacity]);
+  }, [actionTrack, primaryControlsOpacity]);
 
   return (
     <ScreenContainer edges={["bottom"]} containerClassName="bg-black">
@@ -1297,13 +1296,11 @@ export default function HomeScreen() {
             <View style={[styles.progressArea, isLandscape && styles.progressAreaLandscape]}><View style={styles.progressToolbar}><View {...seekResponder.panHandlers} style={styles.progressTrackWrap}><View onLayout={(event) => { progressWidth.current = Math.max(1, event.nativeEvent.layout.width); }} style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
 <View pointerEvents="none" style={[styles.progressThumb, seekActive && styles.progressThumbActive, { left: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
 </View></View></View><View style={styles.timeRow}><Text style={[styles.timeText, { color: wallpaperTheme.accentText }]}>{formatTime(displayedCurrentTime)}</Text><Text style={[styles.timeText, { color: wallpaperTheme.accentText }]}>{formatTime(progressDuration)}</Text></View></View>
-            <Animated.View pointerEvents={actionTrack || playerQueueVisible ? "none" : "auto"} style={[styles.primaryControls, { marginTop: 154, opacity: playerQueueVisible || actionTrack ? 0 : primaryControlsOpacity }]}>
+            <Animated.View pointerEvents={actionTrack ? "none" : "auto"} style={[styles.primaryControls, { marginTop: 154, opacity: actionTrack ? 0 : primaryControlsOpacity }]}>
               <Pressable onPress={() => skip(-1, false)} style={styles.skipButton} accessibilityLabel="Faixa anterior"><MaterialIcons name="skip-previous" size={32} color="#fff" /></Pressable>
               <Pressable onPress={togglePlay} style={styles.playButton} accessibilityLabel={status?.playing ? "Pausar" : "Reproduzir"}><MaterialIcons name={status?.playing ? "pause" : "play-arrow"} size={38} color="#000" /></Pressable>
               <Pressable onPress={() => skip(1, false)} style={styles.skipButton} accessibilityLabel="Próxima faixa"><MaterialIcons name="skip-next" size={32} color="#fff" /></Pressable>
             </Animated.View>
-            <Animated.View pointerEvents={playerQueueVisible ? "auto" : "none"} style={{ position: "absolute", left: 0, right: 0, bottom: 58, opacity: playerQueueVisible ? 1 : 0 }}><View style={styles.playerQueue}><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.playerQueueRail}>{selectedFolder?.tracks.map((item) => <Pressable key={item.id} onPress={() => { void playTrack(item, { openPlayer: false }); }} style={[styles.playerQueueCard, item.id === activeTrack?.id && { borderColor: wallpaperTheme.accentText, backgroundColor: wallpaperTheme.accentSurface }]} accessibilityRole="button" accessibilityLabel={`Reproduzir ${item.title}`}><View style={styles.playerQueueThumb}>{item.coverUri ? <Image source={{ uri: item.coverUri }} style={styles.playerQueueImage} resizeMode="cover" /> : <MaterialIcons name="music-note" size={18} color="#fff" />}</View>{item.id === activeTrack?.id && <MaterialIcons name="equalizer" size={18} color={wallpaperTheme.accentText} />}</Pressable>)}</ScrollView></View></Animated.View>
-            <Animated.View pointerEvents={actionTrack ? "none" : "auto"} style={[styles.playerBottomActions, { opacity: primaryControlsOpacity }]}><Pressable onPress={() => setPlayerQueueVisible((visible) => !visible)} style={styles.playerBottomAction} accessibilityRole="button" accessibilityLabel={playerQueueVisible ? "Ocultar pastas e faixas" : "Mostrar pastas e faixas"}><MaterialIcons name="format-list-bulleted" size={28} color={wallpaperTheme.accentText} /></Pressable><Pressable onPress={cycleRepeatMode} style={styles.playerBottomAction} accessibilityRole="button" accessibilityLabel={playMode === "repeat" ? "Desativar repetição" : "Ativar repetição"}><RepeatModeIcon once={playMode === "repeat"} color={repeatIconColor} /></Pressable></Animated.View>
             {infoExpanded && <View style={styles.playerInfoCard}><Text style={styles.infoEyebrow}>INFORMAÇÕES</Text><Text style={styles.infoTitle}>{activeTrack.title}</Text><Text style={styles.infoArtist}>{activeTrack.artist}</Text></View>}
           </>}
           </View>
