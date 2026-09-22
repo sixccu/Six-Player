@@ -292,6 +292,16 @@ function patchMediaControlService(projectRoot) {
       + '    metadata["artist"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, it.toString()) }\n',
   );
   apply(
+    '    // Handle artwork\n',
+    '    // Publish the new text immediately so next/previous from the background\n'
+      + '    // cannot leave the notification showing the previous track. The fresh\n'
+      + '    // builder also clears the previous album art before the async load.\n'
+      + '    mediaMetadata = builder.build()\n'
+      + '    mediaSession.setMetadata(mediaMetadata)\n'
+      + '    updateNotification()\n\n'
+      + '    // Handle artwork\n',
+  );
+  apply(
     '      .setContentTitle(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_TITLE) ?: "Unknown")\n'
       + '      .setContentText(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_ARTIST) ?: "Unknown Artist")\n',
     '      .setContentTitle(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE) ?: mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_TITLE) ?: "Unknown")\n'

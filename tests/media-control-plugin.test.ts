@@ -38,6 +38,8 @@ describe("media control lifecycle", () => {
     expect(pluginSource).toContain("function patchMediaControlService(projectRoot)");
     expect(pluginSource).toContain("function patchMediaControlModule(projectRoot)");
     expect(pluginSource).toContain("function patchDependencyManifests(projectRoot)");
+    expect(pluginSource).toContain("Publish the new text immediately");
+    expect(pluginSource).toContain("mediaSession.setMetadata(mediaMetadata)");
     expect(pluginSource).toContain("@react-native-async-storage/async-storage/android/src/main/AndroidManifest.xml");
     expect(pluginSource).toContain("expo-file-system/android/src/main/AndroidManifest.xml");
     expect(pluginSource).toContain('const val ACTION_SHUFFLE = "expo.modules.mediacontrol.SHUFFLE"');
@@ -70,5 +72,11 @@ describe("media control lifecycle", () => {
   it("attaches the dismiss responder to the full player root instead of only its content", () => {
     expect(playerSource).toContain("<View {...playerDismissResponder.panHandlers} style={styles.playerModalRoot}>");
     expect(playerSource).not.toContain("<Animated.View {...playerDismissResponder.panHandlers}");
+  });
+
+  it("keeps the player bottom rail to one queue button and hides the queue by default", () => {
+    expect(playerSource).toContain("const [playerQueueVisible, setPlayerQueueVisible] = useState(false);");
+    expect(playerSource).toContain('name="format-list-bulleted"');
+    expect(playerSource).toContain("playerQueueVisible && selectedFolder");
   });
 });
