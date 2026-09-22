@@ -30,7 +30,7 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain('event.command === mediaControl.Command.PLAY || command === "play"');
     expect(playerSource).toContain('event.command === mediaControl.Command.PAUSE || command === "pause"');
     expect(playerSource).toContain('event.command === mediaControl.Command.STOP || command === "stop"');
-    expect(playerSource).toContain('debugMediaControl("initialized")');
+    expect(playerSource).toContain('debugMediaControl("initialized from clean notification state")');
     expect(playerSource).toContain('debugMediaControl("disabled")');
   });
 
@@ -94,5 +94,14 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain('playerModalRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.001)" }');
     expect(playerSource).toContain("onMoveShouldSetPanResponderCapture");
     expect(playerSource).toContain("onPanResponderTerminationRequest: () => false");
+  });
+
+  it("recreates the media notification from a clean session on initialization", () => {
+    const reset = playerSource.indexOf("disableMediaControls().catch(() => undefined)");
+    const enable = playerSource.indexOf("enableMediaControls({");
+    expect(reset).toBeGreaterThan(-1);
+    expect(enable).toBeGreaterThan(reset);
+    expect(playerSource).toContain('debugMediaControl("reset: previous media notification removed")');
+    expect(playerSource).toContain('debugMediaControl("initialized from clean notification state")');
   });
 });

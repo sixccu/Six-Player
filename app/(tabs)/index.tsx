@@ -879,15 +879,21 @@ export default function HomeScreen() {
           commandWithShuffle.SHUFFLE = "shuffle";
           const shuffleCommand = commandWithShuffle.SHUFFLE as unknown as (typeof mediaControl.Command)[keyof typeof mediaControl.Command];
 
-          if (!mediaControlEnabledRef.current) {
-            await mediaControl.MediaControl.enableMediaControls({
+          // Always remove the previous notification/session before recreating
+          // it, including after a JS reload where the ref starts empty.
+          await mediaControl.MediaControl.disableMediaControls().catch(() => undefined);
+          mediaControlEnabledRef.current = false;
+          debugMediaControl("reset: previous media notification removed");
+
+          // Recreate the media notification from a clean state so Android
+          // cannot retain stale actions, artwork, or track metadata.
+          await mediaControl.MediaControl.enableMediaControls({
               capabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.NEXT_TRACK, shuffleCommand, mediaControl.Command.STOP, mediaControl.Command.SEEK],
               compactCapabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.NEXT_TRACK],
               notification: { color: "#28143f", showWhenClosed: true },
             });
-            mediaControlEnabledRef.current = true;
-            debugMediaControl("initialized");
-          }
+          mediaControlEnabledRef.current = true;
+          debugMediaControl("initialized from clean notification state");
 
           if (!mediaControlMountedRef.current) {
             mediaControlEnabledRef.current = false;
