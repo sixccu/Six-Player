@@ -87,4 +87,10 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain("width: 340, height: 340, marginTop: 150");
     expect(playerSource).toContain("marginTop: 128");
   });
+
+  it("keeps the full-screen player surface touchable for vertical dismiss gestures", () => {
+    expect(playerSource).toContain('playerModalRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.001)" }');
+    expect(playerSource).toContain("onMoveShouldSetPanResponderCapture");
+    expect(playerSource).toContain("onPanResponderTerminationRequest: () => false");
+  });
 });
