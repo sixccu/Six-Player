@@ -36,7 +36,6 @@ import Svg, { Path } from "react-native-svg";
 import { getWallpaperTheme } from "@/lib/wallpaper-theme";
 import { formatPlaybackSpeed, normalizePlaybackSpeed, playbackSpeedFromOffset, playbackSpeedProgress } from "@/lib/playback-speed";
 import { applyPlaybackRateWithPitchShift } from "@/lib/playback-rate";
-import { DELETE_AD_LAST_SHOWN_KEY, getLocalDayKey, shouldShowDeleteAd } from "@/lib/delete-ad";
 
 const USER_LOGO = require("../../assets/images/icon.png");
 const APP_LOGO_ASSET = Asset.fromModule(USER_LOGO);
@@ -574,7 +573,6 @@ export default function HomeScreen() {
   const lastResumeSaveAtRef = useRef(0);
   const restoredPlaybackRef = useRef(false);
   const audioRouteConnectedRef = useRef(false);
-  const deleteAdBusyRef = useRef(false);
   statusRef.current = status;
   activeTrackRef.current = activeTrack;
   tracksRef.current = tracks;
@@ -1001,54 +999,7 @@ export default function HomeScreen() {
     selectedFolderRef.current = refreshedFolder;
   }, [folders, selectedFolderId]);
 
-  async function maybeShowDeleteAd() {
-    if (Platform.OS !== "android") return;
-    const today = getLocalDayKey();
-    const lastShownDay = await AsyncStorage.getItem(DELETE_AD_LAST_SHOWN_KEY).catch(() => null);
-    if (!shouldShowDeleteAd(lastShownDay, today)) return;
-
-    try {
-      const { AdEventType, InterstitialAd, TestIds, default: mobileAds } = await import("react-native-google-mobile-ads");
-      await mobileAds().initialize();
-      const ad = InterstitialAd.createForAdRequest(__DEV__ ? TestIds.INTERSTITIAL : "ca-app-pub-6142746615996556/5643071815");
-      await new Promise<void>((resolve) => {
-        let settled = false;
-        let timeout: ReturnType<typeof setTimeout> | undefined;
-        const finish = () => {
-          if (settled) return;
-          settled = true;
-          if (timeout) clearTimeout(timeout);
-          unsubscribeLoaded();
-          unsubscribeClosed();
-          unsubscribeError();
-          resolve();
-        };
-        const unsubscribeLoaded = ad.addAdEventListener(AdEventType.LOADED, () => {
-          void AsyncStorage.setItem(DELETE_AD_LAST_SHOWN_KEY, today);
-          try {
-            ad.show();
-          } catch {
-            finish();
-          }
-        });
-        const unsubscribeClosed = ad.addAdEventListener(AdEventType.CLOSED, finish);
-        const unsubscribeError = ad.addAdEventListener(AdEventType.ERROR, finish);
-        timeout = setTimeout(finish, 4000);
-        ad.load();
-      });
-    } catch {
-      // Se o módulo nativo ou a rede não estiverem disponíveis, a exclusão continua.
-    }
-  }
-
   async function removeTrackFromLibrary(track: Track) {
-    if (deleteAdBusyRef.current) return;
-    deleteAdBusyRef.current = true;
-    try {
-      await maybeShowDeleteAd();
-    } finally {
-      deleteAdBusyRef.current = false;
-    }
     if (Platform.OS !== "web" && track.assetId) {
       try {
         const deleted = await MediaLibrary.deleteAssetsAsync([track.assetId]);

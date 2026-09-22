@@ -150,12 +150,6 @@ const config: ExpoConfig = {
         },
       },
     ],
-    [
-      "react-native-google-mobile-ads",
-      {
-        androidAppId: "ca-app-pub-6142746615996556~9773888515",
-      },
-    ],
   ],
   extra: {
     eas: {
