@@ -422,17 +422,6 @@ function ShareExternalIcon({ color }: { color: string }) {
   );
 }
 
-function ShuffleModeIcon({ color }: { color: string }) {
-  return (
-    <Svg width={30} height={30} viewBox="0 0 30 30" fill="none" pointerEvents="none">
-      <Path d="M3.8 8H6.3C8.2 8 9.7 8.9 10.9 10.4L19.1 19.6C20.3 21.1 21.8 22 23.7 22H26.2" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-      <Path d="M3.8 22H6.3C8.2 22 9.7 21.1 10.9 19.6L19.1 10.4C20.3 8.9 21.8 8 23.7 8H26.2" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-      <Path d="M22.2 4.7L26.2 8L22.2 11.3Z" fill={color} stroke={color} strokeWidth={0.7} strokeLinejoin="round" />
-      <Path d="M22.2 18.7L26.2 22L22.2 25.3Z" fill={color} stroke={color} strokeWidth={0.7} strokeLinejoin="round" />
-    </Svg>
-  );
-}
-
 function RepeatModeIcon({ once, color }: { once: boolean; color: string }) {
   return (
     <View style={styles.repeatIcon} pointerEvents="none">
@@ -460,7 +449,6 @@ export default function HomeScreen() {
   const [isExpanded, setIsExpanded] = useState(false);
   const isLandscape = false;
   const [playMode, setPlayMode] = useState<PlaybackMode>("off");
-  const [shuffleEnabled, setShuffleEnabled] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [resumeStateLoaded, setResumeStateLoaded] = useState(false);
@@ -639,7 +627,6 @@ export default function HomeScreen() {
   const mediaControlMountedRef = useRef(true);
   const lastMediaPositionRef = useRef<{ trackId: string; playing: boolean; position: number; rate: number } | null>(null);
   const skipRef = useRef<(direction: 1 | -1, openPlayer?: boolean) => void>(() => undefined);
-  const toggleShuffleRef = useRef<() => void>(() => undefined);
   const seekFromMediaControlRef = useRef<(position: number) => void>(() => undefined);
 
   useEffect(() => {
@@ -652,10 +639,8 @@ export default function HomeScreen() {
       AsyncStorage.getItem("one.playbackResume.v1"),
     ]).then(([settingsValue, resumeValue]) => {
       if (settingsValue) {
-        const settings = parseStoredJson(settingsValue, {} as { playMode?: PlaybackMode; shuffleEnabled?: boolean; playbackSpeed?: number });
-        const restoredShuffle = settings.shuffleEnabled === true;
-        setShuffleEnabled(restoredShuffle);
-        setPlayMode(restoredShuffle ? "off" : settings.playMode === "auto" || settings.playMode === "repeat" ? settings.playMode : "off");
+        const settings = parseStoredJson(settingsValue, {} as { playMode?: PlaybackMode; playbackSpeed?: number });
+        setPlayMode(settings.playMode === "auto" || settings.playMode === "repeat" ? settings.playMode : "off");
         setPlaybackSpeed(normalizePlaybackSpeed(settings.playbackSpeed ?? 1));
       }
       if (resumeValue) {
@@ -673,8 +658,8 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!settingsLoaded) return;
-    AsyncStorage.setItem("one.playbackSettings", JSON.stringify({ playMode, shuffleEnabled, playbackSpeed })).catch(() => undefined);
-  }, [playMode, shuffleEnabled, playbackSpeed, settingsLoaded]);
+    AsyncStorage.setItem("one.playbackSettings", JSON.stringify({ playMode, playbackSpeed })).catch(() => undefined);
+  }, [playMode, playbackSpeed, settingsLoaded]);
 
 
   const currentPlaybackTime = status?.currentTime ?? 0;
@@ -732,22 +717,18 @@ export default function HomeScreen() {
     if (!activeTrack || !currentPlaybackDuration) return;
     if (currentPlaybackTime >= currentPlaybackDuration - 0.25 && !endHandled.current) {
       endHandled.current = true;
-      if (playMode === "repeat") {
-        // playTrackRef.current(activeTrack); — a repetição mantém o mesmo caminho de reprodução.
-        void playTrackRef.current(activeTrack, { openPlayer: false });
+      const playbackQueue = selectedFolderRef.current?.tracks.length ? selectedFolderRef.current.tracks : tracks;
+      if (playMode === "repeat" || playbackQueue.length <= 1) {
+        void playTrackRef.current(activeTrack, { openPlayer: false, autoPlay: true });
       } else {
-        const playbackQueue = selectedFolderRef.current?.tracks.length ? selectedFolderRef.current.tracks : tracks;
         const currentIndex = playbackQueue.findIndex((track) => track.id === activeTrack.id);
-        const hasNextTrack = shuffleEnabled
-          ? playbackQueue.length > 1
-          : currentIndex >= 0 && currentIndex < playbackQueue.length - 1;
-        // if (hasNextTrack) skipRef.current(1); — a troca automática não abre o modal.
+        const hasNextTrack = currentIndex >= 0 && currentIndex < playbackQueue.length - 1;
         if (hasNextTrack) skipRef.current(1, false);
         else audioPlayer.pause();
       }
     }
     if (currentPlaybackTime < currentPlaybackDuration - 1) endHandled.current = false;
-  }, [currentPlaybackTime, currentPlaybackDuration, activeTrack, playMode, tracks, shuffleEnabled, audioPlayer]);
+  }, [currentPlaybackTime, currentPlaybackDuration, activeTrack, playMode, tracks, audioPlayer]);
 
   async function preloadCovers(items: Track[]) {
     const scanId = ++coverScanId.current;
@@ -875,9 +856,6 @@ export default function HomeScreen() {
         try {
           const mediaControl = await import("expo-media-control");
           mediaControlRef.current = mediaControl;
-          const commandWithShuffle = mediaControl.Command as typeof mediaControl.Command & { SHUFFLE: "shuffle" };
-          commandWithShuffle.SHUFFLE = "shuffle";
-          const shuffleCommand = commandWithShuffle.SHUFFLE as unknown as (typeof mediaControl.Command)[keyof typeof mediaControl.Command];
 
           // Always remove the previous notification/session before recreating
           // it, including after a JS reload where the ref starts empty.
@@ -888,7 +866,7 @@ export default function HomeScreen() {
           // Recreate the media notification from a clean state so Android
           // cannot retain stale actions, artwork, or track metadata.
           await mediaControl.MediaControl.enableMediaControls({
-              capabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.NEXT_TRACK, shuffleCommand, mediaControl.Command.STOP, mediaControl.Command.SEEK],
+              capabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.NEXT_TRACK, mediaControl.Command.STOP, mediaControl.Command.SEEK],
               compactCapabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.NEXT_TRACK],
               notification: { color: "#28143f", showWhenClosed: true },
             });
@@ -922,8 +900,6 @@ export default function HomeScreen() {
               } else if (event.command === mediaControl.Command.SEEK || command === "seek") {
                 const position = Number(event.data?.position);
                 if (Number.isFinite(position) && position >= 0) seekFromMediaControlRef.current(position);
-              } else if (command === "shuffle") {
-                toggleShuffleRef.current();
               }
             });
             debugMediaControl("listener registered");
@@ -1219,45 +1195,28 @@ export default function HomeScreen() {
 
   function skip(direction: 1 | -1, openPlayer = true) {
     const currentTrack = activeTrackRef.current;
-    const availableTracks = selectedFolderRef.current?.tracks.length ? selectedFolderRef.current.tracks : tracksRef.current;
-    if (!currentTrack || availableTracks.length === 0) return;
+    const folderTracks = selectedFolderRef.current?.tracks ?? [];
+    const availableTracks = folderTracks.length > 0 ? folderTracks : tracksRef.current;
+    if (!currentTrack) return;
+    if (availableTracks.length <= 1) {
+      void playTrack(currentTrack, { openPlayer, autoPlay: true });
+      return;
+    }
     const index = availableTracks.findIndex((track) => track.id === currentTrack.id);
-    let nextIndex = index + direction;
-    if (shuffleEnabled && availableTracks.length > 1) {
-      const candidates = availableTracks.filter((track) => track.id !== currentTrack.id);
-      nextIndex = availableTracks.findIndex((track) => track.id === candidates[Math.floor(Math.random() * candidates.length)]?.id);
-    }
-    if (nextIndex < 0) nextIndex = availableTracks.length - 1;
-    if (nextIndex >= availableTracks.length) nextIndex = 0;
-    // playTrack(tracks[nextIndex]); — a notificação usa openPlayer:false.
-    void playTrack(availableTracks[nextIndex], { openPlayer });
+    const safeIndex = index >= 0 ? index : 0;
+    const nextIndex = (safeIndex + direction + availableTracks.length) % availableTracks.length;
+    void playTrack(availableTracks[nextIndex], { openPlayer, autoPlay: true });
   }
-
-  function toggleShuffle() {
-    const nextEnabled = !shuffleEnabled;
-    setShuffleEnabled(nextEnabled);
-    if (nextEnabled) {
-      setPlayMode("off");
-      if (activeTrack && tracks.length > 1) {
-        const candidates = tracks.filter((track) => track.id !== activeTrack.id);
-        const randomTrack = candidates[Math.floor(Math.random() * candidates.length)];
-        if (randomTrack) void playTrack(randomTrack);
-      }
-    }
-  }
-
   function cycleRepeatMode() {
     const nextMode = playMode === "off" ? "auto" : playMode === "auto" ? "repeat" : "off";
     setPlayMode(nextMode);
-    if (nextMode !== "off") setShuffleEnabled(false);
+    // Repetição é independente da fila e não ativa modos ocultos.
   }
 
   playTrackRef.current = playTrack;
   skipRef.current = skip;
-  toggleShuffleRef.current = toggleShuffle;
 
   const activeCover = activeTrack?.coverUri ? { uri: activeTrack.coverUri } : USER_LOGO;
-  const shuffleIconColor = wallpaperTheme.accentText;
   const repeatIconColor = wallpaperTheme.accentText;
   const progressDuration = status?.duration || activeTrack?.duration || 1;
   const displayedCurrentTime = seekPreviewTime ?? status?.currentTime ?? 0;
@@ -1333,18 +1292,18 @@ export default function HomeScreen() {
       <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => { if (playerDismissInProgress.current) return; playerDismissOffset.setValue(windowHeight); Animated.spring(playerDismissOffset, { toValue: 0, useNativeDriver: true, speed: 16, bounciness: 3 }).start(); }} onRequestClose={closePlayer}>
         <View {...playerDismissResponder.panHandlers} style={styles.playerModalRoot}><Animated.View style={[styles.playerScreen, { backgroundColor: "#09070b", paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20, transform: [{ translateY: playerDismissOffset }] }]}><AmbientLights color={wallpaperTheme.accent} /><View style={styles.playerColumn}><View style={styles.playerTopBar} />
           {activeTrack && <>
-            <Animated.View style={[styles.cover, { width: "100%", height: undefined, aspectRatio: 1, marginTop: 174 }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
+            <Animated.View style={[styles.cover, { width: "100%", height: undefined, aspectRatio: 1, marginTop: 34 }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
             <View style={styles.playerMetaRow}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text></View><Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text></View><View style={styles.playerMetaActions}><Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} style={styles.playerMetaAction}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={28} color="#fff" /></Pressable><Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={styles.playerMetaAction}><MaterialIcons name="more-vert" size={28} color="#fff" /></Pressable></View></View>
-            <View style={[styles.progressArea, isLandscape && styles.progressAreaLandscape]}><View style={styles.progressToolbar}><Pressable onPress={toggleShuffle} accessibilityLabel={shuffleEnabled ? "Desativar modo aleatório" : "Ativar modo aleatório"} style={[styles.progressModeButton, shuffleEnabled && { backgroundColor: wallpaperTheme.accentSurface }]}><ShuffleModeIcon color={shuffleIconColor} /></Pressable><View {...seekResponder.panHandlers} style={styles.progressTrackWrap}><View onLayout={(event) => { progressWidth.current = Math.max(1, event.nativeEvent.layout.width); }} style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
+            <View style={[styles.progressArea, isLandscape && styles.progressAreaLandscape]}><View style={styles.progressToolbar}><View {...seekResponder.panHandlers} style={styles.progressTrackWrap}><View onLayout={(event) => { progressWidth.current = Math.max(1, event.nativeEvent.layout.width); }} style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
 <View pointerEvents="none" style={[styles.progressThumb, seekActive && styles.progressThumbActive, { left: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
-</View></View><Pressable onPress={cycleRepeatMode} accessibilityLabel={playMode === "repeat" ? "Repetir música" : playMode === "auto" ? "Reproduzir próxima automaticamente" : "Ativar reprodução automática"} style={[styles.progressModeButton, playMode !== "off" && { backgroundColor: wallpaperTheme.accentSurface }]}><RepeatModeIcon once={playMode === "repeat"} color={repeatIconColor} /></Pressable></View><View style={styles.timeRow}><Text style={[styles.timeText, { color: wallpaperTheme.accentText }]}>{formatTime(displayedCurrentTime)}</Text><Text style={[styles.timeText, { color: wallpaperTheme.accentText }]}>{formatTime(progressDuration)}</Text></View></View>
+</View></View></View><View style={styles.timeRow}><Text style={[styles.timeText, { color: wallpaperTheme.accentText }]}>{formatTime(displayedCurrentTime)}</Text><Text style={[styles.timeText, { color: wallpaperTheme.accentText }]}>{formatTime(progressDuration)}</Text></View></View>
             <Animated.View pointerEvents={actionTrack || playerQueueVisible ? "none" : "auto"} style={[styles.primaryControls, { marginTop: 154, opacity: playerQueueVisible || actionTrack ? 0 : primaryControlsOpacity }]}>
               <Pressable onPress={() => skip(-1, false)} style={styles.skipButton} accessibilityLabel="Faixa anterior"><MaterialIcons name="skip-previous" size={32} color="#fff" /></Pressable>
               <Pressable onPress={togglePlay} style={styles.playButton} accessibilityLabel={status?.playing ? "Pausar" : "Reproduzir"}><MaterialIcons name={status?.playing ? "pause" : "play-arrow"} size={38} color="#000" /></Pressable>
               <Pressable onPress={() => skip(1, false)} style={styles.skipButton} accessibilityLabel="Próxima faixa"><MaterialIcons name="skip-next" size={32} color="#fff" /></Pressable>
             </Animated.View>
             <Animated.View pointerEvents={playerQueueVisible ? "auto" : "none"} style={{ position: "absolute", left: 0, right: 0, bottom: 58, opacity: playerQueueVisible ? 1 : 0 }}><View style={styles.playerQueue}><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.playerQueueRail}>{selectedFolder?.tracks.map((item) => <Pressable key={item.id} onPress={() => { void playTrack(item, { openPlayer: false }); }} style={[styles.playerQueueCard, item.id === activeTrack?.id && { borderColor: wallpaperTheme.accentText, backgroundColor: wallpaperTheme.accentSurface }]} accessibilityRole="button" accessibilityLabel={`Reproduzir ${item.title}`}><View style={styles.playerQueueThumb}>{item.coverUri ? <Image source={{ uri: item.coverUri }} style={styles.playerQueueImage} resizeMode="cover" /> : <MaterialIcons name="music-note" size={18} color="#fff" />}</View>{item.id === activeTrack?.id && <MaterialIcons name="equalizer" size={18} color={wallpaperTheme.accentText} />}</Pressable>)}</ScrollView></View></Animated.View>
-            <Animated.View pointerEvents={actionTrack ? "none" : "auto"} style={[styles.playerBottomActions, { opacity: primaryControlsOpacity }]}><Pressable onPress={() => setPlayerQueueVisible((visible) => !visible)} style={styles.playerBottomAction} accessibilityRole="button" accessibilityLabel={playerQueueVisible ? "Ocultar pastas e faixas" : "Mostrar pastas e faixas"}><MaterialIcons name="format-list-bulleted" size={28} color={wallpaperTheme.accentText} /></Pressable></Animated.View>
+            <Animated.View pointerEvents={actionTrack ? "none" : "auto"} style={[styles.playerBottomActions, { opacity: primaryControlsOpacity }]}><Pressable onPress={() => setPlayerQueueVisible((visible) => !visible)} style={styles.playerBottomAction} accessibilityRole="button" accessibilityLabel={playerQueueVisible ? "Ocultar pastas e faixas" : "Mostrar pastas e faixas"}><MaterialIcons name="format-list-bulleted" size={28} color={wallpaperTheme.accentText} /></Pressable><Pressable onPress={cycleRepeatMode} style={styles.playerBottomAction} accessibilityRole="button" accessibilityLabel={playMode === "repeat" ? "Desativar repetição" : "Ativar repetição"}><RepeatModeIcon once={playMode === "repeat"} color={repeatIconColor} /></Pressable></Animated.View>
             {infoExpanded && <View style={styles.playerInfoCard}><Text style={styles.infoEyebrow}>INFORMAÇÕES</Text><Text style={styles.infoTitle}>{activeTrack.title}</Text><Text style={styles.infoArtist}>{activeTrack.artist}</Text></View>}
           </>}
           </View>

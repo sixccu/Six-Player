@@ -230,24 +230,19 @@ function patchMediaControlService(projectRoot) {
     source = source.replace(oldValue, newValue);
     changed = true;
   };
+  const cleanShuffle = source
+    .replace(/\n\s+const val ACTION_SHUFFLE = "expo.modules.mediacontrol.SHUFFLE"/g, "")
+    .replace(/\n\s+ACTION_SHUFFLE -> sendEventToModule\("shuffle", null\)/g, "")
+    .replace(/\n\s+addAction\(ACTION_SHUFFLE\)/g, "")
+    .replace(/, "shuffle"/g, "")
+    .replace(/\n\s+"shuffle" -> \{[\s\S]*?\n\s+\},\n/g, "\n");
+  if (cleanShuffle !== source) {
+    source = cleanShuffle;
+    changed = true;
+  }
 
   // Keep this plugin idempotent: the same source is also represented by the
   // checked-in pnpm patch for package managers that apply patchedDependencies.
-  apply(
-    '    const val ACTION_PREVIOUS = "expo.modules.mediacontrol.PREVIOUS"\n',
-    '    const val ACTION_PREVIOUS = "expo.modules.mediacontrol.PREVIOUS"\n'
-      + '    const val ACTION_SHUFFLE = "expo.modules.mediacontrol.SHUFFLE"\n',
-  );
-  apply(
-    '        ACTION_PREVIOUS -> mediaSessionCallback.onSkipToPrevious()\n',
-    '        ACTION_PREVIOUS -> mediaSessionCallback.onSkipToPrevious()\n'
-      + '        ACTION_SHUFFLE -> sendEventToModule("shuffle", null)\n',
-  );
-  apply(
-    '      addAction(ACTION_PREVIOUS)\n',
-    '      addAction(ACTION_PREVIOUS)\n      addAction(ACTION_SHUFFLE)\n',
-  );
-
   const withoutTaskRemoval = source.replace(
     /\n\s+override fun onTaskRemoved\(rootIntent: Intent\?\) \{[\s\S]*?\n\s+\}\n(?=\s+override fun onDestroy)/,
     "\n",
@@ -306,40 +301,6 @@ function patchMediaControlService(projectRoot) {
       + '      .setContentText(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_ARTIST) ?: "Unknown Artist")\n',
     '      .setContentTitle(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE) ?: mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_TITLE) ?: "Unknown")\n'
       + '      .setContentText(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE) ?: mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_ARTIST) ?: "Unknown Artist")\n',
-  );
-  apply(
-    '            "playPause", "previousTrack", "nextTrack",\n            "skipForward", "skipBackward", "stop"\n',
-    '            "playPause", "previousTrack", "nextTrack", "shuffle", "stop"\n',
-  );
-  apply(
-    '      listOf("previousTrack", "playPause", "nextTrack")\n',
-    '      listOf("previousTrack", "playPause", "nextTrack", "shuffle")\n',
-  );
-  apply(
-    '        "nextTrack" -> {\n'
-      + '          builder.addAction(\n'
-      + '            android.R.drawable.ic_media_next,\n'
-      + '            "Next",\n'
-      + '            createPendingIntent(ACTION_NEXT)\n'
-      + '          )\n'
-      + '          addedCommands.add("nextTrack")\n'
-      + '        }\n',
-    '        "nextTrack" -> {\n'
-      + '          builder.addAction(\n'
-      + '            android.R.drawable.ic_media_next,\n'
-      + '            "Next",\n'
-      + '            createPendingIntent(ACTION_NEXT)\n'
-      + '          )\n'
-      + '          addedCommands.add("nextTrack")\n'
-      + '        }\n'
-      + '        "shuffle" -> {\n'
-      + '          builder.addAction(\n'
-      + '            android.R.drawable.ic_menu_rotate,\n'
-      + '            "Shuffle",\n'
-      + '            createPendingIntent(ACTION_SHUFFLE)\n'
-      + '          )\n'
-      + '          addedCommands.add("shuffle")\n'
-      + '        }\n',
   );
   apply(
     '            android.R.drawable.ic_media_pause,\n            "Stop",\n',

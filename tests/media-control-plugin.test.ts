@@ -42,7 +42,7 @@ describe("media control lifecycle", () => {
     expect(pluginSource).toContain("mediaSession.setMetadata(mediaMetadata)");
     expect(pluginSource).toContain("@react-native-async-storage/async-storage/android/src/main/AndroidManifest.xml");
     expect(pluginSource).toContain("expo-file-system/android/src/main/AndroidManifest.xml");
-    expect(pluginSource).toContain('const val ACTION_SHUFFLE = "expo.modules.mediacontrol.SHUFFLE"');
+    expect(pluginSource).toContain("cleanShuffle");
     expect(pluginSource).toContain("return START_STICKY");
     expect(pluginSource).toContain("one:queued-media-events");
   });
@@ -84,7 +84,7 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain("primaryControlsOpacity");
     expect(playerSource).toContain("toValue: actionTrack ? 0 : 1");
     expect(playerSource).toContain('pointerEvents={actionTrack ? "none" : "auto"}');
-    expect(playerSource).toContain('width: "100%", height: undefined, aspectRatio: 1, marginTop: 174');
+    expect(playerSource).toContain('width: "100%", height: undefined, aspectRatio: 1, marginTop: 34');
     expect(playerSource).toContain("marginTop: 154");
     expect(playerSource).toContain("playerQueueVisible || actionTrack ? 0 : primaryControlsOpacity");
     expect(playerSource).toContain("bottom: 58");

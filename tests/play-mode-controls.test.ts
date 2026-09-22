@@ -5,12 +5,15 @@ import { join } from "node:path";
 const playerSource = readFileSync(join(process.cwd(), "app", "(tabs)", "index.tsx"), "utf8");
 
 describe("play mode controls", () => {
-  it("disables repeat when shuffle is enabled", () => {
-    expect(playerSource).toContain("if (nextEnabled) {\n      setPlayMode(\"off\");");
+  it("does not expose shuffle in the player", () => {
+    expect(playerSource).not.toContain("shuffleEnabled");
+    expect(playerSource).not.toContain("toggleShuffle");
+    expect(playerSource).not.toContain("ShuffleModeIcon");
   });
 
-  it("disables shuffle when a repeat mode is enabled", () => {
-    expect(playerSource).toContain("if (nextMode !== \"off\") setShuffleEnabled(false);");
+  it("repeats the current track when there is no real queue", () => {
+    expect(playerSource).toContain("playbackQueue.length <= 1");
+    expect(playerSource).toContain("playTrackRef.current(activeTrack, { openPlayer: false, autoPlay: true })");
   });
 
   it("restores a saved position only during explicit session resume", () => {
@@ -20,10 +23,8 @@ describe("play mode controls", () => {
   });
 
   it("keeps repeat and automatic next on the clean track transition path", () => {
-    expect(playerSource).toContain("if (playMode === \"repeat\") {");
-    expect(playerSource).toContain("playTrackRef.current(activeTrack);");
-    expect(playerSource).toContain("if (hasNextTrack) skipRef.current(1);");
-    expect(playerSource).toContain("playTrack(tracks[nextIndex]);");
+    expect(playerSource).toContain("playMode === \"repeat\" || playbackQueue.length <= 1");
+    expect(playerSource).toContain("skipRef.current(1, false)");
   });
 
   it("uses rounded styling for active mode buttons", () => {
