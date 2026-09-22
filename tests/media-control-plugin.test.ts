@@ -79,4 +79,11 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain('name="format-list-bulleted"');
     expect(playerSource).toContain("playerQueueVisible && selectedFolder");
   });
+
+  it("fades the transport controls when the queue or options panel is open", () => {
+    expect(playerSource).toContain("primaryControlsOpacity");
+    expect(playerSource).toContain("toValue: actionTrack || playerQueueVisible ? 0 : 1");
+    expect(playerSource).toContain('pointerEvents={actionTrack || playerQueueVisible ? "none" : "auto"}');
+    expect(playerSource).toContain("width: 310, height: 310, marginTop: 140");
+  });
 });

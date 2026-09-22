@@ -474,6 +474,7 @@ export default function HomeScreen() {
   const [hiddenTrackIds, setHiddenTrackIds] = useState<string[]>([]);
   const [favoriteTrackIds, setFavoriteTrackIds] = useState<string[]>([]);
   const [selectedFolder, setSelectedFolder] = useState<TrackFolder | null>(null);
+  const primaryControlsOpacity = useRef(new Animated.Value(1)).current;
   const audioPlayer = useAudioPlayer();
   const status = useAudioPlayerStatus(audioPlayer);
   const tracksRef = useRef<Track[]>(tracks);
@@ -1256,6 +1257,14 @@ export default function HomeScreen() {
   const displayedCurrentTime = seekPreviewTime ?? status?.currentTime ?? 0;
   const progressPercent = Math.max(0, Math.min(100, (displayedCurrentTime / progressDuration) * 100));
 
+  useEffect(() => {
+    Animated.timing(primaryControlsOpacity, {
+      toValue: actionTrack || playerQueueVisible ? 0 : 1,
+      duration: 180,
+      useNativeDriver: true,
+    }).start();
+  }, [actionTrack, playerQueueVisible, primaryControlsOpacity]);
+
   return (
     <ScreenContainer edges={["bottom"]} containerClassName="bg-black">
         <View style={[styles.screen, isLandscape && styles.screenLandscape]}>
@@ -1318,12 +1327,12 @@ export default function HomeScreen() {
       <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => { if (playerDismissInProgress.current) return; playerDismissOffset.setValue(windowHeight); Animated.spring(playerDismissOffset, { toValue: 0, useNativeDriver: true, speed: 16, bounciness: 3 }).start(); }} onRequestClose={closePlayer}>
         <View {...playerDismissResponder.panHandlers} style={styles.playerModalRoot}><Animated.View style={[styles.playerScreen, { backgroundColor: "#09070b", paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20, transform: [{ translateY: playerDismissOffset }] }]}><AmbientLights color={wallpaperTheme.accent} /><View style={styles.playerColumn}><View style={styles.playerTopBar} />
           {activeTrack && <>
-            <Animated.View style={[styles.cover, { marginTop: 106 }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
+            <Animated.View style={[styles.cover, { width: 310, height: 310, marginTop: 140 }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
             <View style={styles.playerMetaRow}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text></View><Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text></View><View style={styles.playerMetaActions}><Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} style={styles.playerMetaAction}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={28} color="#fff" /></Pressable><Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={styles.playerMetaAction}><MaterialIcons name="more-vert" size={28} color="#fff" /></Pressable></View></View>
             <View style={[styles.progressArea, isLandscape && styles.progressAreaLandscape]}><View style={styles.progressToolbar}><Pressable onPress={toggleShuffle} accessibilityLabel={shuffleEnabled ? "Desativar modo aleatório" : "Ativar modo aleatório"} style={[styles.progressModeButton, shuffleEnabled && { backgroundColor: wallpaperTheme.accentSurface }]}><ShuffleModeIcon color={shuffleIconColor} /></Pressable><View {...seekResponder.panHandlers} style={styles.progressTrackWrap}><View onLayout={(event) => { progressWidth.current = Math.max(1, event.nativeEvent.layout.width); }} style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
 <View pointerEvents="none" style={[styles.progressThumb, seekActive && styles.progressThumbActive, { left: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
 </View></View><Pressable onPress={cycleRepeatMode} accessibilityLabel={playMode === "repeat" ? "Repetir música" : playMode === "auto" ? "Reproduzir próxima automaticamente" : "Ativar reprodução automática"} style={[styles.progressModeButton, playMode !== "off" && { backgroundColor: wallpaperTheme.accentSurface }]}><RepeatModeIcon once={playMode === "repeat"} color={repeatIconColor} /></Pressable></View><View style={styles.timeRow}><Text style={[styles.timeText, { color: wallpaperTheme.accentText }]}>{formatTime(displayedCurrentTime)}</Text><Text style={[styles.timeText, { color: wallpaperTheme.accentText }]}>{formatTime(progressDuration)}</Text></View></View>
-            <View style={styles.primaryControls}>
+            <Animated.View pointerEvents={actionTrack || playerQueueVisible ? "none" : "auto"} style={[styles.primaryControls, { opacity: primaryControlsOpacity }]}>
               <Pressable onPress={() => skip(-1, false)} style={styles.skipButton} accessibilityLabel="Faixa anterior">
                 <MaterialIcons name="skip-previous" size={32} color="#fff" />
               </Pressable>
@@ -1333,7 +1342,7 @@ export default function HomeScreen() {
               <Pressable onPress={() => skip(1, false)} style={styles.skipButton} accessibilityLabel="Próxima faixa">
                 <MaterialIcons name="skip-next" size={32} color="#fff" />
               </Pressable>
-            </View>
+            </Animated.View>
             {playerQueueVisible && selectedFolder && selectedFolder.tracks.length > 1 ? <View style={styles.playerQueue}><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.playerQueueRail}>{selectedFolder.tracks.map((item) => <Pressable key={item.id} onPress={() => { void playTrack(item, { openPlayer: false }); }} style={[styles.playerQueueCard, item.id === activeTrack.id && { borderColor: wallpaperTheme.accentText, backgroundColor: wallpaperTheme.accentSurface }]} accessibilityRole="button" accessibilityLabel={`Reproduzir ${item.title}`}><View style={styles.playerQueueThumb}>{item.coverUri ? <Image source={{ uri: item.coverUri }} style={styles.playerQueueImage} resizeMode="cover" /> : <MaterialIcons name="music-note" size={18} color="#fff" />}</View><Text numberOfLines={1} style={styles.playerQueueTrackTitle}>{item.title}</Text><Text numberOfLines={1} style={styles.playerQueueArtist}>{item.artist}</Text>{item.id === activeTrack.id && <MaterialIcons name="equalizer" size={18} color={wallpaperTheme.accentText} />}</Pressable>)}</ScrollView></View> : null}
             <View style={styles.playerBottomActions}><Pressable onPress={() => setPlayerQueueVisible((visible) => !visible)} style={styles.playerBottomAction} accessibilityRole="button" accessibilityLabel={playerQueueVisible ? "Ocultar pastas e faixas" : "Mostrar pastas e faixas"}><MaterialIcons name="format-list-bulleted" size={28} color={wallpaperTheme.accentText} /></Pressable></View>
             {infoExpanded && <View style={styles.playerInfoCard}><Text style={styles.infoEyebrow}>INFORMAÇÕES</Text><Text style={styles.infoTitle}>{activeTrack.title}</Text><Text style={styles.infoArtist}>{activeTrack.artist}</Text></View>}
