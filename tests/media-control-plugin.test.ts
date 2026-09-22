@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 const patchSource = readFileSync(join(process.cwd(), "patches", "expo-media-control@1.0.12.patch"), "utf8");
 const playerSource = readFileSync(join(process.cwd(), "app", "(tabs)", "index.tsx"), "utf8");
 const pluginSource = readFileSync(join(process.cwd(), "plugins", "with-one-audio-metadata.cjs"), "utf8");
+const configSource = readFileSync(join(process.cwd(), "app.config.ts"), "utf8");
 
 describe("media control lifecycle", () => {
   it("keeps the native patch compilable and background-safe", () => {
@@ -35,8 +36,24 @@ describe("media control lifecycle", () => {
   it("keeps the prebuild fallback idempotent for hoisted installs", () => {
     expect(pluginSource).toContain("function patchMediaControlService(projectRoot)");
     expect(pluginSource).toContain("function patchMediaControlModule(projectRoot)");
+    expect(pluginSource).toContain("function patchDependencyManifests(projectRoot)");
+    expect(pluginSource).toContain("@react-native-async-storage/async-storage/android/src/main/AndroidManifest.xml");
+    expect(pluginSource).toContain("expo-file-system/android/src/main/AndroidManifest.xml");
     expect(pluginSource).toContain('const val ACTION_SHUFFLE = "expo.modules.mediacontrol.SHUFFLE"');
     expect(pluginSource).toContain("return START_STICKY");
     expect(pluginSource).toContain("one:queued-media-events");
+  });
+
+  it("pushes remote track metadata immediately instead of waiting for a React render", () => {
+    expect(playerSource).toContain("activeTrackRef.current = nextTrack;");
+    expect(playerSource).toContain("syncMediaControlMetadata(nextTrack");
+    expect(playerSource).toContain("syncMediaControlMetadata(trackWithCover");
+    expect(playerSource).toContain("MediaControl.updateMetadata");
+  });
+
+  it("leaves foreground-service permissions to the media-control plugin", () => {
+    expect(configSource).not.toMatch(/\"FOREGROUND_SERVICE\"/);
+    expect(configSource).not.toMatch(/\"FOREGROUND_SERVICE_MEDIA_PLAYBACK\"/);
+    expect(configSource).not.toMatch(/\"WAKE_LOCK\"/);
   });
 });

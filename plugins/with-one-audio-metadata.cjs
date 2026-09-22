@@ -408,11 +408,37 @@ function patchMediaControlModule(projectRoot) {
   );
   if (changed) fs.writeFileSync(modulePath, source);
 }
+
+function patchDependencyManifests(projectRoot) {
+  const asyncStorageManifest = path.join(
+    projectRoot,
+    "node_modules/@react-native-async-storage/async-storage/android/src/main/AndroidManifest.xml",
+  );
+  if (fs.existsSync(asyncStorageManifest)) {
+    const source = fs.readFileSync(asyncStorageManifest, "utf8");
+    const cleaned = source.replace(/\s+package="[^"]+"/, "");
+    if (cleaned !== source) fs.writeFileSync(asyncStorageManifest, cleaned);
+  }
+
+  const fileSystemManifest = path.join(
+    projectRoot,
+    "node_modules/expo-file-system/android/src/main/AndroidManifest.xml",
+  );
+  if (fs.existsSync(fileSystemManifest)) {
+    const source = fs.readFileSync(fileSystemManifest, "utf8");
+    const cleaned = source
+      .replace(/\s+xmlns:tools="http:\/\/schemas\.android\.com\/tools"/, "")
+      .replace(/\s+tools:replace="android:authorities"/, "");
+    if (cleaned !== source) fs.writeFileSync(fileSystemManifest, cleaned);
+  }
+}
+
 function withOneAudioMetadata(config) {
   return withDangerousMod(config, ["android", async (config) => {
     const projectRoot = config.modRequest.projectRoot;
     patchMediaControlService(projectRoot);
     patchMediaControlModule(projectRoot);
+    patchDependencyManifests(projectRoot);
     const packageDir = path.join(config.modRequest.platformProjectRoot, "app/src/main/java/com/app/onemusicplayer");
     fs.mkdirSync(packageDir, { recursive: true });
     fs.writeFileSync(path.join(packageDir, "OneAudioMetadataModule.kt"), moduleSource);
@@ -436,3 +462,4 @@ function withOneAudioMetadata(config) {
 module.exports = withOneAudioMetadata;
 module.exports.patchMediaControlService = patchMediaControlService;
 module.exports.patchMediaControlModule = patchMediaControlModule;
+module.exports.patchDependencyManifests = patchDependencyManifests;

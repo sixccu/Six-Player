@@ -68,9 +68,6 @@ const config: ExpoConfig = {
     package: env.androidPackage,
     permissions: [
       "POST_NOTIFICATIONS",
-      "FOREGROUND_SERVICE",
-      "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
-      "WAKE_LOCK",
     ],
     intentFilters: [
       {

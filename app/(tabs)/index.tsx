@@ -1047,6 +1047,21 @@ export default function HomeScreen() {
     }
   }
 
+  const syncMediaControlMetadata = useCallback((track: Track, duration = 0) => {
+    if (Platform.OS === "web") return;
+    const mediaControl = mediaControlRef.current;
+    if (!mediaControl) return;
+    void mediaControl.MediaControl.updateMetadata({
+      title: track.title,
+      artist: track.artist,
+      album: "one",
+      artwork: { uri: track.coverUri ?? APP_LOGO_URI },
+      duration: duration || track.duration || 0,
+      color: "#28143f",
+      colorized: true,
+    }).catch(() => undefined);
+  }, []);
+
   async function playTrack(track: Track, options: PlayTrackOptions = {}) {
     const operationId = ++playOperationId.current;
     const isCurrentOperation = () => operationId === playOperationId.current;
@@ -1087,7 +1102,9 @@ export default function HomeScreen() {
       coverRotation.stopAnimation();
       coverRotation.setValue(0);
       setCoverRotationKey((value) => value + 1);
+      activeTrackRef.current = nextTrack;
       setActiveTrack(nextTrack);
+      syncMediaControlMetadata(nextTrack, audioPlayer.duration || nextTrack.duration || 0);
       endHandled.current = false;
       setPlaybackSpeed(targetSpeed);
       setPlaybackRateWithPitch(targetSpeed);
@@ -1104,13 +1121,18 @@ export default function HomeScreen() {
       const coverUri = await coverPromise;
       if (!isCurrentOperation()) return;
       if (coverUri) {
-        setActiveTrack((current) => current?.id === track.id ? { ...current, coverUri } : current);
+        const trackWithCover = { ...nextTrack, coverUri };
+        activeTrackRef.current = trackWithCover;
+        setActiveTrack((current) => current?.id === track.id ? trackWithCover : current);
         setTracks((current) => current.map((item) => item.id === track.id ? { ...item, coverUri } : item));
+        syncMediaControlMetadata(trackWithCover, audioPlayer.duration || trackWithCover.duration || 0);
       }
     } catch {
       if (!isCurrentOperation()) return;
       if (track.uri) {
+        activeTrackRef.current = track;
         setActiveTrack(track);
+        syncMediaControlMetadata(track, track.duration || 0);
         if (options.openPlayer !== false) openPlayer();
         if (options.autoPlay !== false) void playAudioWithRetry();
       }
@@ -1126,27 +1148,10 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!activeTrack || Platform.OS === "web" || !status?.isLoaded) return;
-    const artworkUrl = activeTrack.coverUri ?? APP_LOGO_URI;
-    try {
-      // expo-media-control é a única fonte da notificação de mídia. Não usamos
-      // setActiveForLockScreen/updateLockScreenMetadata do expo-audio aqui,
-      // pois eles podem criar uma segunda notificação no Android.
-      const mediaControl = mediaControlRef.current;
-      if (mediaControl) {
-        void mediaControl.MediaControl.updateMetadata({
-          title: activeTrack.title,
-          artist: activeTrack.artist,
-          album: "one",
-          artwork: { uri: artworkUrl },
-          duration: currentPlaybackDuration || activeTrack.duration || 0,
-          color: "#28143f",
-          colorized: true,
-        }).catch(() => undefined);
-      }
-    } catch {
-      // A sessão de mídia pode ainda não estar disponível no Web ou no Expo Go.
-    }
-  }, [activeTrack, activeTrack?.id, activeTrack?.title, activeTrack?.artist, activeTrack?.coverUri, currentPlaybackDuration, status?.isLoaded]);
+    // A notificação é atualizada tanto pelo efeito React quanto no instante da
+    // troca remota, evitando que o Android mantenha a capa da faixa anterior.
+    syncMediaControlMetadata(activeTrack, currentPlaybackDuration || activeTrack.duration || 0);
+  }, [activeTrack, activeTrack?.id, activeTrack?.title, activeTrack?.artist, activeTrack?.coverUri, currentPlaybackDuration, status?.isLoaded, syncMediaControlMetadata]);
 
   useEffect(() => {
     if (!activeTrack || Platform.OS === "web" || !status?.isLoaded) return;
