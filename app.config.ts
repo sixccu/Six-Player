@@ -68,9 +68,6 @@ const config: ExpoConfig = {
     package: env.androidPackage,
     permissions: [
       "POST_NOTIFICATIONS",
-      "FOREGROUND_SERVICE",
-      "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
-      "WAKE_LOCK",
     ],
     intentFilters: [
       {
@@ -148,12 +145,6 @@ const config: ExpoConfig = {
           minSdkVersion: 24,
           kotlinVersion: "2.2.20",
         },
-      },
-    ],
-    [
-      "react-native-google-mobile-ads",
-      {
-        androidAppId: "ca-app-pub-6142746615996556~9773888515",
       },
     ],
   ],

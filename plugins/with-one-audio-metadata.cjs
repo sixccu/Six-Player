@@ -224,116 +224,156 @@ function patchMediaControlService(projectRoot) {
 
   let source = fs.readFileSync(servicePath, "utf8");
   let changed = false;
-
-  const withoutTrailingBitwiseOr = source.replace(
-    /(PlaybackStateCompat\.ACTION_REWIND)\s+or\s*(\r?\n\s*\))/g,
-    "$1$2",
-  );
-  if (withoutTrailingBitwiseOr !== source) {
-    source = withoutTrailingBitwiseOr;
+  const apply = (oldValue, newValue) => {
+    if (source.includes(newValue)) return;
+    if (!source.includes(oldValue)) return;
+    source = source.replace(oldValue, newValue);
     changed = true;
-  }
-
-  const favoriteBlockRemoved = source
-    .replace(/\n\s+"setRating" -> \{[\s\S]*?\n\s+\}\n/g, "\n")
-    .replace(/^.*(?:ACTION_SET_RATING|setRating|Like).*(?:\r?\n|$)/gm, "")
-    .replace(/"shuffle",\s*,/g, '"shuffle",');
-  if (favoriteBlockRemoved !== source) {
-    source = favoriteBlockRemoved;
-    changed = true;
-  }
-  const apply = (pattern, replacement, marker) => {
-    if (source.includes(marker)) return;
-    const next = source.replace(pattern, replacement);
-    if (next !== source) {
-      source = next;
-      changed = true;
-    }
   };
 
+  // Keep this plugin idempotent: the same source is also represented by the
+  // checked-in pnpm patch for package managers that apply patchedDependencies.
   apply(
-    /(\s+const val ACTION_PREVIOUS = "[^"]+"\n)/,
-    '$1    const val ACTION_SHUFFLE = "expo.modules.mediacontrol.SHUFFLE"\n',
-    "ACTION_SHUFFLE",
-  );
-  apply(
-    /(\s+ACTION_PREVIOUS -> mediaSessionCallback\.onSkipToPrevious\(\)\n)/,
-    '$1        ACTION_SHUFFLE -> sendEventToModule("shuffle", null)\n',
-    "ACTION_SHUFFLE ->",
+    '    const val ACTION_PREVIOUS = "expo.modules.mediacontrol.PREVIOUS"\n',
+    '    const val ACTION_PREVIOUS = "expo.modules.mediacontrol.PREVIOUS"\n'
+      + '    const val ACTION_SHUFFLE = "expo.modules.mediacontrol.SHUFFLE"\n',
   );
   apply(
-    /(\s+ACTION_SKIP_BACKWARD -> mediaSessionCallback\.onRewind\(\)\n)/,
-    '$1        ACTION_SHUFFLE -> sendEventToModule("shuffle", null)\n',
-    "ACTION_SHUFFLE ->",
+    '        ACTION_PREVIOUS -> mediaSessionCallback.onSkipToPrevious()\n',
+    '        ACTION_PREVIOUS -> mediaSessionCallback.onSkipToPrevious()\n'
+      + '        ACTION_SHUFFLE -> sendEventToModule("shuffle", null)\n',
   );
   apply(
-    /(android\.R\.drawable\.ic_media_pause,\n\s+"Stop",\n\s+createPendingIntent\(ACTION_STOP\))/, 
-    'android.R.drawable.ic_menu_close_clear_cancel,\n            "Fechar",\n            createPendingIntent(ACTION_STOP)',
-    'android.R.drawable.ic_menu_close_clear_cancel',
+    '      addAction(ACTION_PREVIOUS)\n',
+    '      addAction(ACTION_PREVIOUS)\n      addAction(ACTION_SHUFFLE)\n',
+  );
+
+  const withoutTaskRemoval = source.replace(
+    /\n\s+override fun onTaskRemoved\(rootIntent: Intent\?\) \{[\s\S]*?\n\s+\}\n(?=\s+override fun onDestroy)/,
+    "\n",
+  );
+  if (withoutTaskRemoval !== source) {
+    source = withoutTaskRemoval;
+    changed = true;
+  }
+  const stickySource = source.replace(/return START_NOT_STICKY/g, "return START_STICKY");
+  if (stickySource !== source) {
+    source = stickySource;
+    changed = true;
+  }
+  const validFallback = source
+    .replace(/PlaybackStateCompat\.ACTION_REWIND\s+or\s+\n\s*PlaybackStateCompat\.ACTION_SET_RATING/g, "PlaybackStateCompat.ACTION_REWIND")
+    .replace(/PlaybackStateCompat\.ACTION_REWIND\s+or\s*\n\s*\)/g, "PlaybackStateCompat.ACTION_REWIND\n    )");
+  if (validFallback !== source) {
+    source = validFallback;
+    changed = true;
+  }
+  const cleanMalformedAction = source.replace(
+    /\n\s+builder\.addAction\(\s*\n\s+\)\n\s+\}\n(?=\s+"skipForward")/,
+    "\n",
+  );
+  if (cleanMalformedAction !== source) {
+    source = cleanMalformedAction;
+    changed = true;
+  }
+  const cleanSetRating = source.replace(
+    /\n\s+"setRating" -> PlaybackStateCompat\.ACTION_SET_RATING/g,
+    "",
+  );
+  if (cleanSetRating !== source) {
+    source = cleanSetRating;
+    changed = true;
+  }
+
+  apply(
+    '    metadata["album"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_ALBUM, it.toString()) }\n',
+    '    metadata["album"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_ALBUM, it.toString()) }\n'
+      + '    metadata["title"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, it.toString()) }\n'
+      + '    metadata["artist"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, it.toString()) }\n',
   );
   apply(
-    /("skipForward", "skipBackward", "stop")/,
-    '"shuffle", "stop"',
-    '"shuffle", "stop"',
+    '    // Handle artwork\n',
+    '    // Publish the new text immediately so next/previous from the background\n'
+      + '    // cannot leave the notification showing the previous track. The fresh\n'
+      + '    // builder also clears the previous album art before the async load.\n'
+      + '    mediaMetadata = builder.build()\n'
+      + '    mediaSession.setMetadata(mediaMetadata)\n'
+      + '    updateNotification()\n\n'
+      + '    // Handle artwork\n',
   );
   apply(
-    /(\s+"nextTrack" -> \{[\s\S]*?addedCommands\.add\("nextTrack"\)\n\s+\})/,
-    '$1\n        "shuffle" -> {\n          builder.addAction(\n            android.R.drawable.ic_menu_rotate,\n            "Shuffle",\n            createPendingIntent(ACTION_SHUFFLE)\n          )\n          addedCommands.add("shuffle")\n        }\n',
-    '"Shuffle"',
+    '      .setContentTitle(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_TITLE) ?: "Unknown")\n'
+      + '      .setContentText(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_ARTIST) ?: "Unknown Artist")\n',
+    '      .setContentTitle(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE) ?: mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_TITLE) ?: "Unknown")\n'
+      + '      .setContentText(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE) ?: mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_ARTIST) ?: "Unknown Artist")\n',
   );
   apply(
-    /(\s+addAction\(ACTION_SKIP_BACKWARD\)\s*\r?\n)/,
-    '$1      addAction(ACTION_SHUFFLE)\n',
-    'addAction(ACTION_SHUFFLE)',
+    '            "playPause", "previousTrack", "nextTrack",\n            "skipForward", "skipBackward", "stop"\n',
+    '            "playPause", "previousTrack", "nextTrack", "shuffle", "stop"\n',
   );
   apply(
-    /(override fun onSkipToNext\(\) \{\n\s+try \{\n)/,
-    '$1      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isForegroundService) {\n        try { startForeground(NOTIFICATION_ID, createNotification()); isForegroundService = true } catch (_: Exception) { }\n      }\n',
-    'one:foreground-next',
+    '      listOf("previousTrack", "playPause", "nextTrack")\n',
+    '      listOf("previousTrack", "playPause", "nextTrack", "shuffle")\n',
   );
   apply(
-    /(override fun onSkipToPrevious\(\) \{\n\s+try \{\n)/,
-    '$1      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isForegroundService) {\n        try { startForeground(NOTIFICATION_ID, createNotification()); isForegroundService = true } catch (_: Exception) { }\n      }\n',
-    'one:foreground-previous',
+    '        "nextTrack" -> {\n'
+      + '          builder.addAction(\n'
+      + '            android.R.drawable.ic_media_next,\n'
+      + '            "Next",\n'
+      + '            createPendingIntent(ACTION_NEXT)\n'
+      + '          )\n'
+      + '          addedCommands.add("nextTrack")\n'
+      + '        }\n',
+    '        "nextTrack" -> {\n'
+      + '          builder.addAction(\n'
+      + '            android.R.drawable.ic_media_next,\n'
+      + '            "Next",\n'
+      + '            createPendingIntent(ACTION_NEXT)\n'
+      + '          )\n'
+      + '          addedCommands.add("nextTrack")\n'
+      + '        }\n'
+      + '        "shuffle" -> {\n'
+      + '          builder.addAction(\n'
+      + '            android.R.drawable.ic_menu_rotate,\n'
+      + '            "Shuffle",\n'
+      + '            createPendingIntent(ACTION_SHUFFLE)\n'
+      + '          )\n'
+      + '          addedCommands.add("shuffle")\n'
+      + '        }\n',
   );
   apply(
-    /(android\.graphics\.BitmapFactory\.decodeStream\(connection\.getInputStream\(\)\)\s+\}\s+)else \{/,
-    '$1else if (uri.startsWith("file://")) {\n          android.graphics.BitmapFactory.decodeFile(android.net.Uri.parse(uri).path)\n        } else {',
-    'decodeFile(android.net.Uri.parse(uri).path)',
+    '            android.R.drawable.ic_media_pause,\n            "Stop",\n',
+    '            android.R.drawable.ic_menu_close_clear_cancel,\n            "Fechar",\n',
   );
   apply(
-    /(\n\s+private suspend fun loadArtwork\(uri: String\): Bitmap\? \{)/,
-    '\n  private fun fitNotificationArtwork(bitmap: Bitmap): Bitmap {\n    return try {\n      val side = minOf(bitmap.width, bitmap.height)\n      val left = (bitmap.width - side) / 2\n      val top = (bitmap.height - side) / 2\n      val square = Bitmap.createBitmap(bitmap, left, top, side, side)\n      if (square.width == 512) square else Bitmap.createScaledBitmap(square, 512, 512, true)\n    } catch (_: Exception) { bitmap }\n  }\n$1',
-    'fitNotificationArtwork',
+    '  private suspend fun loadArtwork(uri: String): Bitmap? {\n',
+    '  private fun fitNotificationArtwork(bitmap: Bitmap): Bitmap {\n'
+      + '    return try {\n'
+      + '      val side = minOf(bitmap.width, bitmap.height)\n'
+      + '      val left = (bitmap.width - side) / 2\n'
+      + '      val top = (bitmap.height - side) / 2\n'
+      + '      val square = Bitmap.createBitmap(bitmap, left, top, side, side)\n'
+      + '      if (square.width == 512) square else Bitmap.createScaledBitmap(square, 512, 512, true)\n'
+      + '    } catch (_: Exception) { bitmap }\n'
+      + '  }\n\n'
+      + '  private suspend fun loadArtwork(uri: String): Bitmap? {\n',
   );
-  apply(
-    /(builder\.putBitmap\(MediaMetadataCompat\.METADATA_KEY_ALBUM_ART, )bitmap(\))/,
-    '$1fitNotificationArtwork(bitmap)$2',
-    'fitNotificationArtwork-call',
+  const fittedArtwork = source.replace(
+    /builder\.putBitmap\(MediaMetadataCompat\.METADATA_KEY_ALBUM_ART, bitmap\)/g,
+    "builder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, fitNotificationArtwork(bitmap))",
   );
-  const normalizedActionWhitelist = source.replace(
-    /"playPause", "previousTrack", "nextTrack",[\s\S]*?"stop"\s*\n\s+\)\)/,
-    '"playPause", "previousTrack", "nextTrack", "shuffle", "stop"\n          ))',
-  );
-  if (normalizedActionWhitelist !== source) {
-    source = normalizedActionWhitelist;
+  if (fittedArtwork !== source) {
+    source = fittedArtwork;
     changed = true;
   }
   apply(
-    /"playPause", "previousTrack", "nextTrack",\s+\)\)/,
-    '"playPause", "previousTrack", "nextTrack", "shuffle", "stop"\n          ))',
-    '"playPause", "previousTrack", "nextTrack", "shuffle", "stop"',
+    '        } else {\n          // Load local artwork\n          contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { inputStream ->\n',
+    '        } else if (uri.startsWith("file://")) {\n'
+      + '          android.graphics.BitmapFactory.decodeFile(android.net.Uri.parse(uri).path)\n'
+      + '        } else {\n'
+      + '          // Load local artwork\n          contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { inputStream ->\n',
   );
-  apply(
-    /(metadata\["album"\]\?\.let \{ builder\.putString\(MediaMetadataCompat\.METADATA_KEY_ALBUM, it\.toString\(\) \}\n)/,
-    '$1    metadata["title"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, it.toString()) }\n    metadata["artist"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, it.toString()) }\n',
-    'METADATA_KEY_DISPLAY_TITLE',
-  );
-  apply(
-    /(\.setContentTitle\(mediaMetadata\?\.getString\(MediaMetadataCompat\.METADATA_KEY_TITLE\) \?: "Unknown"\)\n\s+\.setContentText\(mediaMetadata\?\.getString\(MediaMetadataCompat\.METADATA_KEY_ARTIST\) \?: "Unknown Artist"\))/,
-    '.setContentTitle(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE) ?: mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_TITLE) ?: "Unknown")\n      .setContentText(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE) ?: mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_ARTIST) ?: "Unknown Artist")',
-    'METADATA_KEY_DISPLAY_SUBTITLE',
-  );
+
   if (changed) fs.writeFileSync(servicePath, source);
 }
 
@@ -343,41 +383,72 @@ function patchMediaControlModule(projectRoot) {
     "node_modules/expo-media-control/android/src/main/java/expo/modules/mediacontrol/ExpoMediaControlModule.kt",
   );
   if (!fs.existsSync(modulePath)) return;
-  const source = fs.readFileSync(modulePath, "utf8");
-  const marker = "one:queued-media-events";
-  if (source.includes(marker)) return;
-  let next = source;
-  next = next.replace(
-    "import java.util.concurrent.ConcurrentHashMap",
-    "import java.util.concurrent.ConcurrentHashMap\nimport java.util.concurrent.ConcurrentLinkedQueue",
+
+  let source = fs.readFileSync(modulePath, "utf8");
+  let changed = false;
+  const apply = (oldValue, newValue) => {
+    if (source.includes(newValue)) return;
+    if (!source.includes(oldValue)) return;
+    source = source.replace(oldValue, newValue);
+    changed = true;
+  };
+  apply(
+    "import java.util.concurrent.ConcurrentHashMap\n",
+    "import java.util.concurrent.ConcurrentHashMap\nimport java.util.concurrent.ConcurrentLinkedQueue\n",
   );
-  next = next.replace(
-    "private var moduleInstance: ExpoMediaControlModule? = null",
-    "private var moduleInstance: ExpoMediaControlModule? = null\n    // " + marker + "\n    private val pendingMediaEvents = ConcurrentLinkedQueue<Pair<String, Map<String, Any>?>>()",
+  apply(
+    "    private var moduleInstance: ExpoMediaControlModule? = null\n",
+    "    private var moduleInstance: ExpoMediaControlModule? = null\n"
+      + "    // one:queued-media-events\n"
+      + "    private val pendingMediaEvents = ConcurrentLinkedQueue<Pair<String, Map<String, Any>?>>()\n",
   );
-  next = next.replace(
-    "moduleInstance = this@ExpoMediaControlModule\n        println(\"🤖 ExpoMediaControl module created\")",
-    "moduleInstance = this@ExpoMediaControlModule\n        while (true) {\n          val pending = pendingMediaEvents.poll() ?: break\n          moduleInstance?.handleMediaCommand(pending.first, pending.second)\n        }\n        println(\"🤖 ExpoMediaControl module created\")",
+  apply(
+    "        moduleInstance?.handleMediaCommand(command, data)\n",
+    "        val instance = moduleInstance\n"
+      + "        if (instance == null) pendingMediaEvents.offer(Pair(command, data)) else instance.handleMediaCommand(command, data)\n",
   );
-  next = next.replace(
-    "moduleInstance?.handleMediaCommand(command, data)",
-    "val instance = moduleInstance\n        if (instance == null) pendingMediaEvents.offer(Pair(command, data)) else instance.handleMediaCommand(command, data)",
+  apply(
+    '        moduleInstance = this@ExpoMediaControlModule\n        println("🤖 ExpoMediaControl module created")\n',
+    '        moduleInstance = this@ExpoMediaControlModule\n'
+      + '        while (true) {\n'
+      + '          val pending = pendingMediaEvents.poll() ?: break\n'
+      + '          moduleInstance?.handleMediaCommand(pending.first, pending.second)\n'
+      + '        }\n'
+      + '        println("🤖 ExpoMediaControl module created")\n',
   );
-  next = next.replace(
-    /moduleScope\.launch \{ moduleScope\.launch \{ sendEvent\("mediaControlEvent", event\) \} \}/g,
-    'moduleScope.launch { sendEvent("mediaControlEvent", event) }',
-  );
-  next = next.replace(
-    /(?<!moduleScope\.launch \{ )sendEvent\("mediaControlEvent", event\)/g,
-    'moduleScope.launch { sendEvent("mediaControlEvent", event) }',
-  );
-  if (next !== source) fs.writeFileSync(modulePath, next);
+  if (changed) fs.writeFileSync(modulePath, source);
 }
+
+function patchDependencyManifests(projectRoot) {
+  const asyncStorageManifest = path.join(
+    projectRoot,
+    "node_modules/@react-native-async-storage/async-storage/android/src/main/AndroidManifest.xml",
+  );
+  if (fs.existsSync(asyncStorageManifest)) {
+    const source = fs.readFileSync(asyncStorageManifest, "utf8");
+    const cleaned = source.replace(/\s+package="[^"]+"/, "");
+    if (cleaned !== source) fs.writeFileSync(asyncStorageManifest, cleaned);
+  }
+
+  const fileSystemManifest = path.join(
+    projectRoot,
+    "node_modules/expo-file-system/android/src/main/AndroidManifest.xml",
+  );
+  if (fs.existsSync(fileSystemManifest)) {
+    const source = fs.readFileSync(fileSystemManifest, "utf8");
+    const cleaned = source
+      .replace(/\s+xmlns:tools="http:\/\/schemas\.android\.com\/tools"/, "")
+      .replace(/\s+tools:replace="android:authorities"/, "");
+    if (cleaned !== source) fs.writeFileSync(fileSystemManifest, cleaned);
+  }
+}
+
 function withOneAudioMetadata(config) {
   return withDangerousMod(config, ["android", async (config) => {
     const projectRoot = config.modRequest.projectRoot;
     patchMediaControlService(projectRoot);
     patchMediaControlModule(projectRoot);
+    patchDependencyManifests(projectRoot);
     const packageDir = path.join(config.modRequest.platformProjectRoot, "app/src/main/java/com/app/onemusicplayer");
     fs.mkdirSync(packageDir, { recursive: true });
     fs.writeFileSync(path.join(packageDir, "OneAudioMetadataModule.kt"), moduleSource);
@@ -401,3 +472,4 @@ function withOneAudioMetadata(config) {
 module.exports = withOneAudioMetadata;
 module.exports.patchMediaControlService = patchMediaControlService;
 module.exports.patchMediaControlModule = patchMediaControlModule;
+module.exports.patchDependencyManifests = patchDependencyManifests;
