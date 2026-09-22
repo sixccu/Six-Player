@@ -77,15 +77,17 @@ describe("media control lifecycle", () => {
   it("keeps the player bottom rail to one queue button and hides the queue by default", () => {
     expect(playerSource).toContain("const [playerQueueVisible, setPlayerQueueVisible] = useState(false);");
     expect(playerSource).toContain('name="format-list-bulleted"');
-    expect(playerSource).toContain("playerQueueVisible && selectedFolder");
+    expect(playerSource).toContain("playerQueueVisible ? 1 : 0");
   });
 
   it("fades the transport controls when the queue or options panel is open", () => {
     expect(playerSource).toContain("primaryControlsOpacity");
     expect(playerSource).toContain("toValue: actionTrack ? 0 : 1");
     expect(playerSource).toContain('pointerEvents={actionTrack ? "none" : "auto"}');
-    expect(playerSource).toContain("width: 340, height: 340, marginTop: 150");
+    expect(playerSource).toContain("width: 360, height: 360, marginTop: 170");
     expect(playerSource).toContain("marginTop: 128");
+    expect(playerSource).toContain("playerQueueVisible ? 0 : primaryControlsOpacity");
+    expect(playerSource).toContain("marginTop: -64");
   });
 
   it("keeps the full-screen player surface touchable for vertical dismiss gestures", () => {
