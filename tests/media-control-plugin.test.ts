@@ -45,6 +45,7 @@ describe("media control lifecycle", () => {
     expect(pluginSource).toContain("cleanShuffle");
     expect(pluginSource).toContain("return START_STICKY");
     expect(pluginSource).toContain("one:queued-media-events");
+    expect(pluginSource).toContain("moduleInstance === this@ExpoMediaControlModule");
   });
 
   it("pushes remote track metadata immediately instead of waiting for a React render", () => {

@@ -387,6 +387,10 @@ function patchMediaControlModule(projectRoot) {
       + "        if (instance == null) pendingMediaEvents.offer(Pair(command, data)) else instance.handleMediaCommand(command, data)\n",
   );
   apply(
+    '    OnDestroy {\n      try {\n        if (isControlsEnabled) {\n          disableMediaControls()\n        }\n        moduleInstance = null\n        println("🤖 ExpoMediaControl module destroyed")\n',
+    '    OnDestroy {\n      try {\n        // A recreated React instance must not be cleared by the old instance\n        // during Android activity resume/reload.\n        if (moduleInstance === this@ExpoMediaControlModule) {\n          if (isControlsEnabled) {\n            disableMediaControls()\n          }\n          moduleInstance = null\n        }\n        println("🤖 ExpoMediaControl module destroyed")\n',
+  );
+  apply(
     '        moduleInstance = this@ExpoMediaControlModule\n        println("🤖 ExpoMediaControl module created")\n',
     '        moduleInstance = this@ExpoMediaControlModule\n'
       + '        while (true) {\n'
