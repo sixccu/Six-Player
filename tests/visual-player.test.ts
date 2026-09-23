@@ -33,4 +33,10 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("borderRadius: 0");
     expect(playerSource).toContain('overflow: "hidden"');
   });
+
+  it("uses the compact player layout in split-screen height", () => {
+    expect(playerSource).toContain("windowWidth < 520 || windowHeight < 760");
+    expect(playerSource).toContain("playerVerticalBudget");
+    expect(playerSource).toContain("Math.min(windowHeight * 0.42, playerVerticalBudget)");
+  });
 });

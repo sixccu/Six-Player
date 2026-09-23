@@ -466,9 +466,10 @@ export default function HomeScreen() {
   const playerDismissInProgress = useRef(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const isLandscape = false;
-  const isCompactWidth = windowWidth < 520;
+  const isCompactWidth = windowWidth < 520 || windowHeight < 760;
   const compactAvailableWidth = Math.max(160, windowWidth - insets.left - insets.right - 40);
-  const playerCoverSize = Math.min(compactAvailableWidth, Math.max(160, windowHeight * 0.42));
+  const playerVerticalBudget = Math.max(160, windowHeight - insets.top - insets.bottom - 360);
+  const playerCoverSize = Math.min(compactAvailableWidth, Math.max(160, Math.min(windowHeight * 0.42, playerVerticalBudget)));
   const [playMode, setPlayMode] = useState<PlaybackMode>("off");
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
