@@ -102,7 +102,7 @@ describe("media control lifecycle", () => {
 	    expect(playerSource).toContain('marginTop: isCompactWidth ? 28 : 116');
 	    expect(playerSource).toContain("marginTop: isCompactWidth ? 56 : 194");
 	    expect(playerSource).toContain('fontSize: 18, fontWeight: "800"');
-	    expect(playerSource).toContain('timeText: { color: "#777", fontSize: 8 }');
+    expect(playerSource).toContain('timeText: { color: "#777", fontSize: 10, fontWeight: "700" }');
 	    expect(playerSource).toContain("playButton: { width: 60");
 	    expect(playerSource).toContain("playerGlassButton");
 	    expect(playerSource).toContain('backgroundColor: "rgba(255,255,255,0.07)"');
@@ -117,7 +117,7 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain('playerModalRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.001)" }');
     expect(playerSource).toContain("onStartShouldSetPanResponderCapture: () => false");
     expect(playerSource).toContain("onMoveShouldSetPanResponderCapture");
-    expect(playerSource).toContain("Math.abs(gesture.dy) > 4");
+    expect(playerSource).toContain("gesture.dy > 3");
     expect(playerSource).toContain("onPanResponderGrant");
     expect(playerSource).toContain("onPanResponderTerminationRequest: () => false");
   });
