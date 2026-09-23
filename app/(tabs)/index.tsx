@@ -516,8 +516,14 @@ export default function HomeScreen() {
 
   const playerDismissResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
-    onMoveShouldSetPanResponderCapture: (_, gesture) => isPlayerDismissGesture(gesture.dx, gesture.dy),
+    // Capture a downward vertical movement before nested Pressables/Images can
+    // claim it, while leaving horizontal swipes and taps untouched.
+    onMoveShouldSetPanResponderCapture: (_, gesture) =>
+      gesture.dy > 3 && gesture.dy > Math.abs(gesture.dx) * 1.02,
     onMoveShouldSetPanResponder: (_, gesture) => isPlayerDismissGesture(gesture.dx, gesture.dy),
+    onPanResponderGrant: () => {
+      playerDismissOffset.stopAnimation();
+    },
     onPanResponderTerminationRequest: () => false,
     onShouldBlockNativeResponder: () => true,
     onPanResponderMove: (_, gesture) => {

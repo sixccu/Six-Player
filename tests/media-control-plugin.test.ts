@@ -62,10 +62,10 @@ describe("media control lifecycle", () => {
   });
 
   it("accepts a downward swipe from any player area but ignores taps and horizontal drags", () => {
-    expect(isPlayerDismissGesture(0, 8)).toBe(true);
+    expect(isPlayerDismissGesture(0, 4)).toBe(true);
     expect(isPlayerDismissGesture(24, 80)).toBe(true);
     expect(isPlayerDismissGesture(-18, 70)).toBe(true);
-    expect(isPlayerDismissGesture(0, 7)).toBe(false);
+    expect(isPlayerDismissGesture(0, 3)).toBe(false);
     expect(isPlayerDismissGesture(80, 24)).toBe(false);
     expect(isPlayerDismissGesture(-80, 24)).toBe(false);
   });
@@ -94,6 +94,7 @@ describe("media control lifecycle", () => {
   it("keeps the full-screen player surface touchable for vertical dismiss gestures", () => {
     expect(playerSource).toContain('playerModalRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.001)" }');
     expect(playerSource).toContain("onMoveShouldSetPanResponderCapture");
+    expect(playerSource).toContain("onPanResponderGrant");
     expect(playerSource).toContain("onPanResponderTerminationRequest: () => false");
   });
 
