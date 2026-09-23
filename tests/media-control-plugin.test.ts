@@ -93,18 +93,20 @@ describe("media control lifecycle", () => {
     expect(playerSource).not.toContain('name="format-list-bulleted"');
   });
 
-  it("keeps the transport controls visible while the options menu is open", () => {
-    expect(playerSource).toContain("primaryControlsOpacity");
-    expect(playerSource).toContain("toValue: 1");
-    expect(playerSource).toContain('pointerEvents="auto"');
-    expect(playerSource).toContain("isCompactWidth");
-    expect(playerSource).toContain("playerCoverSize");
-    expect(playerSource).toContain('marginTop: isCompactWidth ? 28 : 116');
-    expect(playerSource).toContain("marginTop: isCompactWidth ? 56 : 194");
-    expect(playerSource).toContain('fontSize: 18, fontWeight: "800"');
-    expect(playerSource).toContain('timeText: { color: "#777", fontSize: 9 }');
-    expect(playerSource).toContain("playButton: { width: 56");
-    expect(playerSource).toContain('name="skip-previous"');
+	  it("keeps the transport controls visible while the options menu is open", () => {
+	    expect(playerSource).toContain("primaryControlsOpacity");
+	    expect(playerSource).toContain("toValue: 1");
+	    expect(playerSource).toContain('pointerEvents="auto"');
+	    expect(playerSource).toContain("isCompactWidth");
+	    expect(playerSource).toContain("playerCoverSize");
+	    expect(playerSource).toContain('marginTop: isCompactWidth ? 28 : 116');
+	    expect(playerSource).toContain("marginTop: isCompactWidth ? 56 : 194");
+	    expect(playerSource).toContain('fontSize: 18, fontWeight: "800"');
+	    expect(playerSource).toContain('timeText: { color: "#777", fontSize: 8 }');
+	    expect(playerSource).toContain("playButton: { width: 60");
+	    expect(playerSource).toContain("playerGlassButton");
+	    expect(playerSource).toContain('backgroundColor: "rgba(255,255,255,0.07)"');
+	    expect(playerSource).toContain('name="skip-previous"');
     expect(playerSource).toContain('name={status?.playing ? "pause" : "play"}');
     expect(playerSource).toContain('name="skip-next"');
     expect(playerSource).not.toContain('backgroundColor: "rgba(255,255,255,0.10)"');
