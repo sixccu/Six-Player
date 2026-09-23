@@ -12,6 +12,7 @@ describe("play mode controls", () => {
   });
 
   it("repeats the current track when there is no real queue", () => {
+    expect(playerSource).toContain("status?.didJustFinish === true");
     expect(playerSource).toContain("playbackQueue.length <= 1");
     expect(playerSource).toContain("playTrackRef.current(activeTrack, { openPlayer: false, autoPlay: true })");
   });
@@ -24,7 +25,7 @@ describe("play mode controls", () => {
 
   it("keeps repeat and automatic next on the clean track transition path", () => {
     expect(playerSource).toContain("playMode === \"repeat\" || playbackQueue.length <= 1");
-    expect(playerSource).toContain("skipRef.current(1, false)");
+    expect(playerSource).toContain("void skipRef.current(1, false)");
   });
 
   it("uses rounded styling for active mode buttons", () => {

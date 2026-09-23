@@ -714,7 +714,10 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!activeTrack || !currentPlaybackDuration) return;
-    if (currentPlaybackTime >= currentPlaybackDuration - 0.25 && !endHandled.current) {
+    // didJustFinish is emitted by ExoPlayer even when the app is backgrounded;
+    // the position fallback keeps this compatible with older expo-audio builds.
+    const trackFinished = status?.didJustFinish === true || currentPlaybackTime >= currentPlaybackDuration - 0.25;
+    if (trackFinished && !endHandled.current) {
       endHandled.current = true;
       const playbackQueue = selectedFolderRef.current?.tracks.length ? selectedFolderRef.current.tracks : tracks;
       if (playMode === "repeat" || playbackQueue.length <= 1) {
@@ -722,12 +725,12 @@ export default function HomeScreen() {
       } else {
         const currentIndex = playbackQueue.findIndex((track) => track.id === activeTrack.id);
         const hasNextTrack = currentIndex >= 0 && currentIndex < playbackQueue.length - 1;
-        if (hasNextTrack) skipRef.current(1, false);
+        if (hasNextTrack) void skipRef.current(1, false);
         else audioPlayer.pause();
       }
     }
-    if (currentPlaybackTime < currentPlaybackDuration - 1) endHandled.current = false;
-  }, [currentPlaybackTime, currentPlaybackDuration, activeTrack, playMode, tracks, audioPlayer]);
+    if (!trackFinished && currentPlaybackTime < currentPlaybackDuration - 1) endHandled.current = false;
+  }, [currentPlaybackTime, currentPlaybackDuration, status?.didJustFinish, activeTrack, playMode, tracks, audioPlayer]);
 
   async function preloadCovers(items: Track[]) {
     const scanId = ++coverScanId.current;
@@ -1001,7 +1004,9 @@ export default function HomeScreen() {
   }
 
   async function playAudioWithRetry() {
-    for (let attempt = 0; attempt < 6; attempt += 1) {
+    // Background notification actions can arrive while React status updates are
+    // paused. Do not wait for statusRef to confirm playback before retrying.
+    for (let attempt = 0; attempt < 12; attempt += 1) {
       await Promise.resolve(audioPlayer.play()).catch(() => undefined);
       await new Promise<void>((resolve) => setTimeout(resolve, 100));
       if (statusRef.current?.playing) return;
@@ -1046,11 +1051,11 @@ export default function HomeScreen() {
       const coverPromise = track.coverUri ? Promise.resolve(track.coverUri) : readEmbeddedCover(uri);
       if (!isCurrentOperation()) return;
 
-      // Replace the source first, then explicitly start it. Do not seek before the
-      // native player has accepted the new source because that can leave Android paused.
+      // Replace the source while keeping the native audio session alive. Calling
+      // pause() immediately before replace races with Android's background service
+      // and leaves the next notification track paused.
       const shouldPlay = options.autoPlay !== false;
       if (shouldPlay) await setIsAudioActiveAsync(true).catch(() => undefined);
-      audioPlayer.pause();
       audioPlayer.replace({ uri });
       // `replace` is synchronous, but Android may need a short prepare window
       // before ExoPlayer can start the new source. Playing too early can leave it

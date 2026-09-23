@@ -52,6 +52,7 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain("syncMediaControlMetadata(nextTrack");
     expect(playerSource).toContain("syncMediaControlMetadata(trackWithCover");
     expect(playerSource).toContain("MediaControl.updateMetadata");
+    expect(playerSource).toContain("Background notification actions can arrive");
   });
 
   it("leaves foreground-service permissions to the media-control plugin", () => {
