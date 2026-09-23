@@ -117,7 +117,7 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain('playerModalRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.001)" }');
     expect(playerSource).toContain("onStartShouldSetPanResponderCapture: () => false");
     expect(playerSource).toContain("onMoveShouldSetPanResponderCapture");
-    expect(playerSource).toContain("Math.abs(gesture.dy) > 2");
+    expect(playerSource).toContain("Math.abs(gesture.dy) > 4");
     expect(playerSource).toContain("onPanResponderGrant");
     expect(playerSource).toContain("onPanResponderTerminationRequest: () => false");
   });

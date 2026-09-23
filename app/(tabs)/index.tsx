@@ -523,9 +523,9 @@ export default function HomeScreen() {
     // vertical. A small threshold preserves normal Pressable taps, while the
     // capture phase prevents Images and nested controls from winning a drag.
     onMoveShouldSetPanResponderCapture: (_, gesture) =>
-      Math.abs(gesture.dy) > 2 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 0.85,
+      Math.abs(gesture.dy) > 4 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 0.7,
     onMoveShouldSetPanResponder: (_, gesture) =>
-      Math.abs(gesture.dy) > 2 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 0.85,
+      Math.abs(gesture.dy) > 4 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 0.7,
     onPanResponderGrant: () => {
       playerDismissOffset.stopAnimation();
     },
@@ -1286,7 +1286,8 @@ export default function HomeScreen() {
 
   const activeCover = activeTrack?.coverUri ? { uri: activeTrack.coverUri } : USER_LOGO;
   const repeatIconColor = wallpaperTheme.accentText;
-  const playerGlassButton = { backgroundColor: "rgba(255,255,255,0.07)", borderColor: wallpaperTheme.accentBorder };
+  const playerGlassButton = { backgroundColor: "transparent", borderColor: "transparent", borderWidth: 0 };
+  const playerMetaGlassButton = { backgroundColor: wallpaperTheme.accentSurface, borderColor: "transparent", borderWidth: 0 };
   const progressDuration = status?.duration || activeTrack?.duration || 1;
   const displayedCurrentTime = seekPreviewTime ?? status?.currentTime ?? 0;
   const progressPercent = Math.max(0, Math.min(100, (displayedCurrentTime / progressDuration) * 100));
@@ -1359,10 +1360,10 @@ export default function HomeScreen() {
         )}
       </View>
       <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => { if (playerDismissInProgress.current) return; playerDismissOffset.setValue(windowHeight); Animated.spring(playerDismissOffset, { toValue: 0, useNativeDriver: true, speed: 16, bounciness: 3 }).start(); }} onRequestClose={closePlayer}>
-        <View pointerEvents="box-none" style={styles.playerModalRoot}><Animated.View {...playerDismissResponder.panHandlers} style={[styles.playerScreen, { backgroundColor: wallpaperTheme.accent, paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20, transform: [{ translateY: playerDismissOffset }] }]}><AmbientLights color={wallpaperTheme.accent} /><View style={styles.playerColumn}><View style={styles.playerTopBar} />
+        <View pointerEvents="box-none" style={styles.playerModalRoot}><Animated.View {...playerDismissResponder.panHandlers} style={[styles.playerScreen, { backgroundColor: wallpaperTheme.accent, paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20, transform: [{ translateY: playerDismissOffset }] }]}><AmbientLights color={wallpaperTheme.accent} colors={wallpaperTheme.colors} /><View style={styles.playerColumn}><View style={styles.playerTopBar} />
           {activeTrack && <>
             <Animated.View style={[styles.cover, { width: isCompactWidth ? playerCoverSize : "100%", height: isCompactWidth ? playerCoverSize : undefined, aspectRatio: 1, marginTop: isCompactWidth ? 28 : 116 }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
-            <View style={styles.playerMetaRow}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text></View><Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text></View><View style={styles.playerMetaActions}><Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} style={({ pressed }) => [styles.playerMetaAction, playerGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={28} color="#fff" /></Pressable><Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={({ pressed }) => [styles.playerMetaAction, playerGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name="more-vert" size={28} color="#fff" /></Pressable></View></View>
+            <View style={styles.playerMetaRow}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text></View><Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text></View><View style={styles.playerMetaActions}><Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={28} color="#fff" /></Pressable><Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name="more-vert" size={28} color="#fff" /></Pressable></View></View>
             <View style={[styles.progressArea, isLandscape && styles.progressAreaLandscape]}><View style={styles.progressToolbar}><View {...seekResponder.panHandlers} style={styles.progressTrackWrap}><View onLayout={(event) => { progressWidth.current = Math.max(1, event.nativeEvent.layout.width); }} style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
 <View pointerEvents="none" style={[styles.progressThumb, seekActive && styles.progressThumbActive, { left: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
 </View></View></View><View style={styles.timeRow}><Text style={[styles.timeText, { color: wallpaperTheme.accentText }]}>{formatTime(displayedCurrentTime)}</Text><Text style={[styles.timeText, { color: wallpaperTheme.accentText }]}>{formatTime(progressDuration)}</Text></View></View>
@@ -1379,7 +1380,7 @@ export default function HomeScreen() {
       <Modal visible={actionTrack !== null} transparent animationType="slide" onRequestClose={() => { setActionTrack(null); }}>
         <Pressable style={styles.actionSheetOverlay} onPress={() => { setActionTrack(null); }}>
           <Pressable style={styles.actionSheetTouchTarget} onPress={(event) => event.stopPropagation()}>
-            <Animated.View style={[styles.trackActionSheet, { paddingBottom: Math.max(insets.bottom + 18, 32), backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder, transform: [{ translateY: actionSheetOffset }] }]}>
+            <Animated.View style={[styles.trackActionSheet, { paddingBottom: Math.max(insets.bottom + 18, 32), backgroundColor: "#000", borderColor: "#161616", transform: [{ translateY: actionSheetOffset }] }]}>
             <View {...actionSheetResponder.panHandlers} style={styles.actionSheetHandleTouchTarget} accessibilityLabel="Arrastar para fechar">
               <View style={[styles.actionSheetHandle, { backgroundColor: "rgba(0,0,0,0.72)" }]} />
             </View>
@@ -1405,7 +1406,7 @@ export default function HomeScreen() {
             <View style={styles.actionSheetActions}>
               <Pressable
                 onPress={() => actionTrack && removeTrackFromLibrary(actionTrack)}
-                style={({ pressed }) => [styles.actionSheetAction, { backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }, pressed && { opacity: 0.72 }]}
+                style={({ pressed }) => [styles.actionSheetAction, { backgroundColor: "#111", borderColor: wallpaperTheme.accentBorder }, pressed && { opacity: 0.72 }]}
                 accessibilityRole="button"
                 accessibilityLabel="Excluir faixa"
               >
@@ -1423,7 +1424,7 @@ export default function HomeScreen() {
               </Pressable>
               <Pressable
                 onPress={() => actionTrack && toggleFavorite(actionTrack)}
-                style={({ pressed }) => [styles.actionSheetAction, { backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }, pressed && { opacity: 0.72 }]}
+                style={({ pressed }) => [styles.actionSheetAction, { backgroundColor: "#111", borderColor: wallpaperTheme.accentBorder }, pressed && { opacity: 0.72 }]}
                 accessibilityRole="button"
                 accessibilityLabel={actionTrack && favoriteTrackIds.includes(actionTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"}
                 accessibilityState={{ selected: actionTrack ? favoriteTrackIds.includes(actionTrack.id) : false }}
@@ -1434,7 +1435,7 @@ export default function HomeScreen() {
             </View>
             <Pressable
               onPress={() => setInfoExpanded((expanded) => !expanded)}
-              style={({ pressed }) => [styles.actionSheetInfoButton, { backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }, infoExpanded && { backgroundColor: wallpaperTheme.accent }, pressed && { opacity: 0.72 }]}
+              style={({ pressed }) => [styles.actionSheetInfoButton, { backgroundColor: "#111", borderColor: wallpaperTheme.accentBorder }, infoExpanded && { backgroundColor: wallpaperTheme.accent }, pressed && { opacity: 0.72 }]}
               accessibilityRole="button"
               accessibilityLabel="Ver informações da faixa"
               accessibilityState={{ expanded: infoExpanded }}
@@ -1443,7 +1444,7 @@ export default function HomeScreen() {
               <Text style={[styles.actionSheetDeleteText, { color: wallpaperTheme.accentText }]}>Informações</Text>
             </Pressable>
             {infoExpanded && actionTrack && (
-              <View style={[styles.metadataPanel, { borderColor: wallpaperTheme.accentBorder, backgroundColor: wallpaperTheme.accentSurface }]}>
+              <View style={[styles.metadataPanel, { borderColor: wallpaperTheme.accentBorder, backgroundColor: "#111" }]}>
                 <MetadataRow label="Título" value={actionTrack.title} />
                 <MetadataRow label="Artista" value={actionTrack.artist} />
                 <MetadataRow label="Álbum" value={actionTrack.album || "Não informado"} />
