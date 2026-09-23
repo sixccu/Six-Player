@@ -281,6 +281,24 @@ function patchMediaControlService(projectRoot) {
   }
 
   apply(
+    '  private var artworkLoadJob: Job? = null // Cancel stale artwork loads on track change\n',
+    '  private var artworkLoadJob: Job? = null // Cancel stale artwork loads on track change\n'
+      + '  private var metadataGeneration = 0L\n',
+  );
+  apply(
+    '  fun updateMetadata(metadata: Map<String, Any>) {\n',
+    '  fun updateMetadata(metadata: Map<String, Any>) {\n'
+      + '    val generation = ++metadataGeneration\n',
+  );
+  apply(
+    '            // Always update metadata, with or without artwork\n'
+      + '            mediaMetadata = builder.build()\n',
+    '            // Ignore artwork that finished loading after a newer track was selected.\n'
+      + '            if (generation != metadataGeneration) return@launch\n'
+      + '            // Always update metadata, with or without artwork\n'
+      + '            mediaMetadata = builder.build()\n',
+  );
+  apply(
     '    metadata["album"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_ALBUM, it.toString()) }\n',
     '    metadata["album"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_ALBUM, it.toString()) }\n'
       + '    metadata["title"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, it.toString()) }\n'

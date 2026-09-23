@@ -1215,7 +1215,11 @@ export default function HomeScreen() {
     const index = availableTracks.findIndex((track) => track.id === currentTrack.id);
     const safeIndex = index >= 0 ? index : 0;
     const nextIndex = (safeIndex + direction + availableTracks.length) % availableTracks.length;
-    void playTrack(availableTracks[nextIndex], { openPlayer, autoPlay: true });
+    const nextTrack = availableTracks[nextIndex];
+    // Advance the ref immediately so consecutive notification taps calculate
+    // from the latest requested track instead of the still-rendering old one.
+    activeTrackRef.current = nextTrack;
+    void playTrack(nextTrack, { openPlayer, autoPlay: true });
   }
   function cycleRepeatMode() {
     const nextMode = playMode === "off" ? "auto" : playMode === "auto" ? "repeat" : "off";

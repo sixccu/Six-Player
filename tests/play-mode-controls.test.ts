@@ -26,6 +26,7 @@ describe("play mode controls", () => {
   it("keeps repeat and automatic next on the clean track transition path", () => {
     expect(playerSource).toContain("playMode === \"repeat\" || playbackQueue.length <= 1");
     expect(playerSource).toContain("void skipRef.current(1, false)");
+    expect(playerSource).toContain("activeTrackRef.current = nextTrack;");
   });
 
   it("uses rounded styling for active mode buttons", () => {
