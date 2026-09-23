@@ -79,8 +79,8 @@ describe("media control lifecycle", () => {
   });
 
   it("attaches the dismiss responder to the full player root instead of only its content", () => {
-    expect(playerSource).toContain("<View {...playerDismissResponder.panHandlers} style={styles.playerModalRoot}>");
-    expect(playerSource).not.toContain("<Animated.View {...playerDismissResponder.panHandlers}");
+    expect(playerSource).toContain('<View pointerEvents="box-none" style={styles.playerModalRoot}>');
+    expect(playerSource).toContain("<Animated.View {...playerDismissResponder.panHandlers} style={[styles.playerScreen");
   });
 
   it("keeps the Apple Music player free of queue and repeat controls", () => {
