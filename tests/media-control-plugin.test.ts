@@ -61,6 +61,8 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain("syncMediaControlMetadata(trackWithCover");
     expect(playerSource).toContain("MediaControl.updateMetadata");
     expect(playerSource).toContain("Background notification actions can arrive");
+    expect(playerSource).toContain("stale React render from restoring the previous cover");
+    expect(playerSource).toContain("const mediaTrack = activeTrackRef.current");
   });
 
   it("leaves foreground-service permissions to the media-control plugin", () => {
@@ -99,7 +101,10 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain('fontSize: 18, fontWeight: "800"');
     expect(playerSource).toContain('timeText: { color: "#777", fontSize: 9 }');
     expect(playerSource).toContain("playButton: { width: 56");
-    expect(playerSource).toContain('borderRadius: 28, backgroundColor: "rgba(255,255,255,0.10)"');
+    expect(playerSource).toContain('name="skip-previous-circle-outline"');
+    expect(playerSource).toContain('name={status?.playing ? "pause-circle-outline" : "play-circle-outline"}');
+    expect(playerSource).toContain('name="skip-next-circle-outline"');
+    expect(playerSource).not.toContain('backgroundColor: "rgba(255,255,255,0.10)"');
     expect(playerSource).not.toContain("actionTrack ? 0 : primaryControlsOpacity");
   });
 
