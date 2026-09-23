@@ -92,8 +92,8 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain("primaryControlsOpacity");
     expect(playerSource).toContain("toValue: actionTrack ? 0 : 1");
     expect(playerSource).toContain('pointerEvents={actionTrack ? "none" : "auto"}');
-    expect(playerSource).toContain('width: "100%", height: undefined, aspectRatio: 1, marginTop: 76');
-    expect(playerSource).toContain("marginTop: 154");
+    expect(playerSource).toContain('width: "100%", height: undefined, aspectRatio: 1, marginTop: 96');
+    expect(playerSource).toContain("marginTop: 174");
     expect(playerSource).toContain("playButton: { width: 56");
     expect(playerSource).toContain("backgroundColor: \"transparent\"");
     expect(playerSource).toContain("actionTrack ? 0 : primaryControlsOpacity");
