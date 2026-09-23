@@ -48,6 +48,9 @@ describe("media control lifecycle", () => {
     expect(pluginSource).toContain("cleanShuffle");
     expect(pluginSource).toContain("return START_STICKY");
     expect(pluginSource).toContain("one:queued-media-events");
+    expect(pluginSource).toContain("pendingMediaEvents.offer(Pair(command, data))");
+    expect(pluginSource).toContain("!instance.isControlsEnabled");
+    expect(pluginSource).toContain("handleMediaCommand(pending.first, pending.second)");
     expect(pluginSource).toContain("moduleInstance === this@ExpoMediaControlModule");
     expect(pluginSource).toContain("metadataGeneration");
     expect(pluginSource).toContain("notificationGeneration");

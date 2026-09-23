@@ -456,7 +456,7 @@ function patchMediaControlModule(projectRoot) {
   apply(
     "        moduleInstance?.handleMediaCommand(command, data)\n",
     "        val instance = moduleInstance\n"
-      + "        if (instance == null) pendingMediaEvents.offer(Pair(command, data)) else instance.handleMediaCommand(command, data)\n",
+      + "        if (instance == null || !instance.isControlsEnabled) pendingMediaEvents.offer(Pair(command, data)) else instance.handleMediaCommand(command, data)\n",
   );
   apply(
     '    OnDestroy {\n      try {\n        if (isControlsEnabled) {\n          disableMediaControls()\n        }\n        moduleInstance = null\n        println("🤖 ExpoMediaControl module destroyed")\n',
@@ -465,11 +465,15 @@ function patchMediaControlModule(projectRoot) {
   apply(
     '        moduleInstance = this@ExpoMediaControlModule\n        println("🤖 ExpoMediaControl module created")\n',
     '        moduleInstance = this@ExpoMediaControlModule\n'
-      + '        while (true) {\n'
-      + '          val pending = pendingMediaEvents.poll() ?: break\n'
-      + '          moduleInstance?.handleMediaCommand(pending.first, pending.second)\n'
-      + '        }\n'
       + '        println("🤖 ExpoMediaControl module created")\n',
+  );
+  apply(
+    "        isControlsEnabled = true\n",
+    "        isControlsEnabled = true\n"
+      + "        while (true) {\n"
+      + "          val pending = pendingMediaEvents.poll() ?: break\n"
+      + "          handleMediaCommand(pending.first, pending.second)\n"
+      + "        }\n",
   );
   if (changed) fs.writeFileSync(modulePath, source);
 }
