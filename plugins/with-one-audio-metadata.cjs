@@ -279,11 +279,70 @@ function patchMediaControlService(projectRoot) {
     source = cleanSetRating;
     changed = true;
   }
+  apply(
+    '  private fun updateNotification() {\n',
+    '  private fun updateNotification() {\n'
+      + '    val notificationGeneration = ++this.notificationGeneration\n',
+  );
+  apply(
+    '            val notification = withContext(Dispatchers.IO) {\n              createNotification()\n            }\n',
+    '            val notification = withContext(Dispatchers.IO) {\n              createNotification()\n            }\n'
+      + '            if (notificationGeneration != this@MediaPlaybackService.notificationGeneration) return@launch\n',
+  );
+  apply(
+    '  override fun onCreate() {\n    super.onCreate()\n',
+    '  override fun onCreate() {\n    super.onCreate()\n    println("one: MediaPlaybackService MediaSession created")\n',
+  );
+  apply(
+    '  override fun onDestroy() {\n    super.onDestroy()\n',
+    '  override fun onDestroy() {\n    super.onDestroy()\n    println("one: MediaPlaybackService MediaSession destroying")\n',
+  );
+  apply(
+    '        sendEventToModule("nextTrack", null)\n',
+    '        println("one: MediaSession nextTrack")\n        sendEventToModule("nextTrack", null)\n',
+  );
+  apply(
+    '        sendEventToModule("previousTrack", null)\n',
+    '        println("one: MediaSession previousTrack")\n        sendEventToModule("previousTrack", null)\n',
+  );
+  apply(
+    '  fun updateMetadata(metadata: Map<String, Any>) {\n    val generation = ++metadataGeneration\n',
+    '  fun updateMetadata(metadata: Map<String, Any>) {\n    val generation = ++metadataGeneration\n'
+      + '    println("one: metadata title=${metadata["title"]} artist=${metadata["artist"]} artwork=${metadata.containsKey("artwork")} generation=$generation")\n',
+  );
+  apply(
+    '  fun updatePlaybackState(state: Int, position: Double?, playbackRate: Double?) {\n',
+    '  fun updatePlaybackState(state: Int, position: Double?, playbackRate: Double?) {\n'
+      + '    println("one: playback state=$state position=$position duration=${mediaMetadata?.getLong(MediaMetadataCompat.METADATA_KEY_DURATION)?.div(1000) ?: 0} rate=$playbackRate")\n',
+  );
+  apply(
+    '    mediaSession.setPlaybackState(stateBuilder.build())\n',
+    '    mediaSession.setPlaybackState(stateBuilder.build())\n'
+      + '    println("one: MediaSession state updated=$currentPlaybackState positionMs=$currentPosition rate=$currentPlaybackRate")\n',
+  );
 
+  apply(
+    '        currentPlaybackState = PlaybackStateCompat.STATE_PLAYING\n        updatePlaybackState()\n        sendEventToModule("play", null)\n',
+    '        // JavaScript controls the real expo-audio player; its status callback\n'
+      + '        // is the only source allowed to publish the resulting state.\n'
+      + '        println("one: MediaSession play requested")\n'
+      + '        sendEventToModule("play", null)\n',
+  );
+  apply(
+    '        currentPlaybackState = PlaybackStateCompat.STATE_PAUSED\n        updatePlaybackState()\n        sendEventToModule("pause", null)\n',
+    '        // Do not mark the session paused until expo-audio confirms it.\n'
+      + '        println("one: MediaSession pause requested")\n'
+      + '        sendEventToModule("pause", null)\n',
+  );
   apply(
     '  private var artworkLoadJob: Job? = null // Cancel stale artwork loads on track change\n',
     '  private var artworkLoadJob: Job? = null // Cancel stale artwork loads on track change\n'
       + '  private var metadataGeneration = 0L\n',
+  );
+  apply(
+    '  private var metadataGeneration = 0L\n',
+    '  private var metadataGeneration = 0L\n'
+      + '  private var notificationGeneration = 0L\n',
   );
   apply(
     '  fun updateMetadata(metadata: Map<String, Any>) {\n',
@@ -352,6 +411,19 @@ function patchMediaControlService(projectRoot) {
       + '        } else {\n'
       + '          // Load local artwork\n          contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { inputStream ->\n',
   );
+
+  const seenNativeFields = new Set();
+  const deduplicated = source.split("\n").filter((line) => {
+    if (line.trim() === "private var metadataGeneration = 0L" || line.trim() === "private var notificationGeneration = 0L") {
+      if (seenNativeFields.has(line.trim())) return false;
+      seenNativeFields.add(line.trim());
+    }
+    return true;
+  }).join("\n");
+  if (deduplicated !== source) {
+    source = deduplicated;
+    changed = true;
+  }
 
   if (changed) fs.writeFileSync(servicePath, source);
 }
