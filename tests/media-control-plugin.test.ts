@@ -32,6 +32,9 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain('event.command === mediaControl.Command.STOP || command === "stop"');
     expect(playerSource).toContain('debugMediaControl("initialized from clean notification state")');
     expect(playerSource).toContain('debugMediaControl("disabled")');
+    expect(playerSource).toContain("syncMediaSessionRef.current()");
+    expect(playerSource).toContain("command received=");
+    expect(playerSource).toContain("play/pause requested");
   });
 
   it("keeps the prebuild fallback idempotent for hoisted installs", () => {
@@ -46,6 +49,10 @@ describe("media control lifecycle", () => {
     expect(pluginSource).toContain("return START_STICKY");
     expect(pluginSource).toContain("one:queued-media-events");
     expect(pluginSource).toContain("moduleInstance === this@ExpoMediaControlModule");
+    expect(pluginSource).toContain("metadataGeneration");
+    expect(pluginSource).toContain("notificationGeneration");
+    expect(pluginSource).toContain("MediaSession play requested");
+    expect(pluginSource).toContain("MediaSession pause requested");
   });
 
   it("pushes remote track metadata immediately instead of waiting for a React render", () => {
@@ -94,7 +101,9 @@ describe("media control lifecycle", () => {
 
   it("keeps the full-screen player surface touchable for vertical dismiss gestures", () => {
     expect(playerSource).toContain('playerModalRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.001)" }');
+    expect(playerSource).toContain("onStartShouldSetPanResponderCapture: () => false");
     expect(playerSource).toContain("onMoveShouldSetPanResponderCapture");
+    expect(playerSource).toContain("Math.abs(gesture.dy) > 2");
     expect(playerSource).toContain("onPanResponderGrant");
     expect(playerSource).toContain("onPanResponderTerminationRequest: () => false");
   });

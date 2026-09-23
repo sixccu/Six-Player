@@ -35,7 +35,6 @@ import Svg, { Path } from "react-native-svg";
 import { getWallpaperTheme } from "@/lib/wallpaper-theme";
 import { formatPlaybackSpeed, normalizePlaybackSpeed, playbackSpeedFromOffset, playbackSpeedProgress } from "@/lib/playback-speed";
 import { applyPlaybackRateWithPitchShift } from "@/lib/playback-rate";
-import { isPlayerDismissGesture } from "@/lib/player-dismiss-gesture";
 
 const USER_LOGO = require("../../assets/images/icon.png");
 const APP_LOGO_ASSET = Asset.fromModule(USER_LOGO);
@@ -516,18 +515,22 @@ export default function HomeScreen() {
 
   const playerDismissResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
-    // Capture a downward vertical movement before nested Pressables/Images can
-    // claim it, while leaving horizontal swipes and taps untouched.
+    onStartShouldSetPanResponderCapture: () => false,
+    // Capture the gesture from the full-screen parent as soon as it is clearly
+    // vertical. A small threshold preserves normal Pressable taps, while the
+    // capture phase prevents Images and nested controls from winning a drag.
     onMoveShouldSetPanResponderCapture: (_, gesture) =>
-      gesture.dy > 3 && gesture.dy > Math.abs(gesture.dx) * 1.02,
-    onMoveShouldSetPanResponder: (_, gesture) => isPlayerDismissGesture(gesture.dx, gesture.dy),
+      Math.abs(gesture.dy) > 2 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 0.85,
+    onMoveShouldSetPanResponder: (_, gesture) =>
+      Math.abs(gesture.dy) > 2 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 0.85,
     onPanResponderGrant: () => {
       playerDismissOffset.stopAnimation();
     },
     onPanResponderTerminationRequest: () => false,
     onShouldBlockNativeResponder: () => true,
     onPanResponderMove: (_, gesture) => {
-      if (gesture.dy > 0) playerDismissOffset.setValue(gesture.dy);
+      // Down follows the finger; upward movement keeps the player expanded.
+      playerDismissOffset.setValue(Math.max(0, gesture.dy));
     },
     onPanResponderRelease: (_, gesture) => {
       if (gesture.dy > 120 || gesture.vy > 1.25) {
@@ -631,6 +634,7 @@ export default function HomeScreen() {
   const mediaControlEnabledRef = useRef(false);
   const mediaControlMountedRef = useRef(true);
   const lastMediaPositionRef = useRef<{ trackId: string; playing: boolean; position: number; rate: number } | null>(null);
+  const syncMediaSessionRef = useRef<() => void>(() => undefined);
   const skipRef = useRef<(direction: 1 | -1, openPlayer?: boolean) => void>(() => undefined);
   const seekFromMediaControlRef = useRef<(position: number) => void>(() => undefined);
 
@@ -695,10 +699,16 @@ export default function HomeScreen() {
   useEffect(() => {
     if (Platform.OS === "web") return;
     const subscription = AppState.addEventListener("change", (nextState) => {
-      debugMediaControl(`app state: ${nextState}`);
-      if (nextState === "background" || nextState === "inactive") void savePlaybackResume();
-      if (nextState === "background" && statusRef.current.playing) {
+      debugMediaControl(`app state: ${nextState} track=${activeTrackRef.current?.id ?? "none"} playing=${statusRef.current?.playing ?? false} position=${statusRef.current?.currentTime ?? 0} duration=${statusRef.current?.duration ?? 0}`);
+      if (nextState === "background" || nextState === "inactive") {
+        void savePlaybackResume();
+        syncMediaSessionRef.current();
+      }
+      if (nextState === "background" && statusRef.current?.playing) {
         void setIsAudioActiveAsync(true).catch(() => undefined);
+      }
+      if (nextState === "active") {
+        void setIsAudioActiveAsync(true).then(() => syncMediaSessionRef.current()).catch(() => syncMediaSessionRef.current());
       }
     });
     return () => {
@@ -891,6 +901,7 @@ export default function HomeScreen() {
           if (!removeMediaListenerRef.current) {
             removeMediaListenerRef.current = mediaControl.MediaControl.addListener((event) => {
               const command = String(event.command);
+              debugMediaControl(`command received=${command} track=${activeTrackRef.current?.id ?? "none"} playing=${statusRef.current?.playing ?? false}`);
               if (event.command === mediaControl.Command.NEXT_TRACK || command === "nextTrack" || command === "next") {
                 void skipRef.current(1, false);
               } else if (event.command === mediaControl.Command.PREVIOUS_TRACK || command === "previousTrack" || command === "previous") {
@@ -1023,6 +1034,7 @@ export default function HomeScreen() {
     if (Platform.OS === "web") return;
     const mediaControl = mediaControlRef.current;
     if (!mediaControl) return;
+    debugMediaControl(`metadata track=${track.id} title=${track.title} artwork=${track.coverUri ? "yes" : "fallback"} duration=${duration || track.duration || 0}`);
     void mediaControl.MediaControl.updateMetadata({
       title: track.title,
       artist: track.artist,
@@ -1034,7 +1046,25 @@ export default function HomeScreen() {
     }).catch(() => undefined);
   }, []);
 
+  syncMediaSessionRef.current = () => {
+    const track = activeTrackRef.current;
+    const currentStatus = statusRef.current;
+    const mediaControl = mediaControlRef.current;
+    if (!track || !currentStatus?.isLoaded || !mediaControl) return;
+    const position = currentStatus.currentTime || 0;
+    const playing = currentStatus.playing === true;
+    const duration = currentStatus.duration || track.duration || 0;
+    debugMediaControl(`sync session track=${track.id} playing=${playing} position=${position} duration=${duration}`);
+    syncMediaControlMetadata(track, duration);
+    void mediaControl.MediaControl.updatePlaybackState(
+      playing ? mediaControl.PlaybackState.PLAYING : mediaControl.PlaybackState.PAUSED,
+      position,
+      playing ? playbackSpeedRef.current : 0,
+    ).catch(() => undefined);
+  };
+
   async function playTrack(track: Track, options: PlayTrackOptions = {}) {
+    debugMediaControl(`track change requested id=${track.id} title=${track.title} autoPlay=${options.autoPlay !== false} openPlayer=${options.openPlayer !== false}`);
     const operationId = ++playOperationId.current;
     const isCurrentOperation = () => operationId === playOperationId.current;
     try {
@@ -1062,6 +1092,7 @@ export default function HomeScreen() {
       // and leaves the next notification track paused.
       const shouldPlay = options.autoPlay !== false;
       if (shouldPlay) await setIsAudioActiveAsync(true).catch(() => undefined);
+      debugMediaControl(`player replace id=${track.id} uri=${uri}`);
       audioPlayer.replace({ uri });
       // `replace` is synchronous, but Android may need a short prepare window
       // before ExoPlayer can start the new source. Playing too early can leave it
@@ -1086,6 +1117,7 @@ export default function HomeScreen() {
       if (!isCurrentOperation()) return;
       if (options.openPlayer !== false) openPlayer();
       if (shouldPlay) await playAudioWithRetry();
+      debugMediaControl(`track active id=${nextTrack.id} playing=${statusRef.current?.playing ?? false} position=${statusRef.current?.currentTime ?? 0} duration=${audioPlayer.duration || nextTrack.duration || 0}`);
 
       const coverUri = await coverPromise;
       if (!isCurrentOperation()) return;
@@ -1128,6 +1160,7 @@ export default function HomeScreen() {
     if (!mediaControl) return;
     const playing = status.playing;
     const position = currentPlaybackTime || 0;
+    debugMediaControl(`playback state track=${activeTrack.id} state=${playing ? "playing" : "paused"} position=${position} duration=${currentPlaybackDuration}`);
     const rate = playing ? playbackSpeedRef.current : 0;
     const previous = lastMediaPositionRef.current;
     if (previous && previous.trackId === activeTrack.id && previous.playing === playing && previous.rate === rate && Math.abs(position - previous.position) < 1) return;
@@ -1152,6 +1185,7 @@ export default function HomeScreen() {
 
   function togglePlay() {
     if (!activeTrack) return;
+    debugMediaControl(`play/pause requested track=${activeTrack.id} current=${status?.playing ? "playing" : "paused"}`);
     if (status?.playing) {
       audioPlayer.pause();
     } else {
@@ -1205,6 +1239,7 @@ export default function HomeScreen() {
 
   function skip(direction: 1 | -1, openPlayer = true) {
     const currentTrack = activeTrackRef.current;
+    debugMediaControl(`skip requested direction=${direction > 0 ? "next" : "previous"} from=${currentTrack?.id ?? "none"}`);
     const folderTracks = selectedFolderRef.current?.tracks ?? [];
     const availableTracks = folderTracks.length > 0 ? folderTracks : tracksRef.current;
     if (!currentTrack) return;
