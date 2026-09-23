@@ -104,11 +104,11 @@ describe("media control lifecycle", () => {
 	    expect(playerSource).toContain('fontSize: 18, fontWeight: "800"');
     expect(playerSource).toContain('timeText: { color: "#777", fontSize: 10, fontWeight: "700" }');
 	    expect(playerSource).toContain("playButton: { width: 60");
-	    expect(playerSource).toContain("playerGlassButton");
+    expect(playerSource).toContain("AppleTransportButton");
 	    expect(playerSource).toContain('backgroundColor: "rgba(255,255,255,0.07)"');
-	    expect(playerSource).toContain('name="skip-previous"');
-    expect(playerSource).toContain('name={status?.playing ? "pause" : "play"}');
-    expect(playerSource).toContain('name="skip-next"');
+    expect(playerSource).toContain('type="previous"');
+    expect(playerSource).toContain('type={status?.playing ? "pause" : "play"}');
+    expect(playerSource).toContain('type="next"');
     expect(playerSource).not.toContain('backgroundColor: "rgba(255,255,255,0.10)"');
     expect(playerSource).not.toContain("actionTrack ? 0 : primaryControlsOpacity");
   });

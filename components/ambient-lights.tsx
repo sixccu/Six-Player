@@ -22,7 +22,7 @@ export function AmbientLights({ color = "#303030", colors, audioPlayer, audioSam
   const drift = useRef(new Animated.Value(0)).current;
   const audioPulse = useRef(new Animated.Value(0)).current;
   const audioMotion = useRef(new Animated.Value(0)).current;
-  const palette = colors?.length ? colors : [color, color, color];
+  const palette = colors?.length ? colors : [color, color];
 
   useEffect(() => {
     const driftAnimation = Animated.loop(
@@ -74,21 +74,16 @@ export function AmbientLights({ color = "#303030", colors, audioPlayer, audioSam
   const translateY = drift.interpolate({ inputRange: [0, 1], outputRange: [50, -20] });
   const secondTranslateX = Animated.multiply(translateX, -0.55);
   const secondTranslateY = Animated.multiply(translateY, -0.4);
-  const thirdTranslateX = Animated.multiply(translateX, 0.35);
-  const thirdTranslateY = Animated.multiply(translateY, -0.8);
   const audioScale = audioPulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.18] });
   const firstAudioX = audioMotion.interpolate({ inputRange: [-1, 1], outputRange: [-18, 18] });
   const firstAudioY = audioMotion.interpolate({ inputRange: [-1, 1], outputRange: [8, -8] });
   const secondAudioX = audioMotion.interpolate({ inputRange: [-1, 1], outputRange: [14, -14] });
   const secondAudioY = audioMotion.interpolate({ inputRange: [-1, 1], outputRange: [-6, 6] });
-  const thirdAudioX = audioMotion.interpolate({ inputRange: [-1, 1], outputRange: [-10, 10] });
-  const thirdAudioY = audioMotion.interpolate({ inputRange: [-1, 1], outputRange: [10, -10] });
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Animated.View style={[styles.ambientOne, { backgroundColor: withAlpha(palette[0], 0.46) }, { transform: [{ translateX: Animated.add(translateX, firstAudioX) }, { translateY: Animated.add(translateY, firstAudioY) }, { scale: audioScale }] }]} />
       <Animated.View style={[styles.ambientTwo, { backgroundColor: withAlpha(palette[1] ?? palette[0], 0.42) }, { transform: [{ translateX: Animated.add(secondTranslateX, secondAudioX) }, { translateY: Animated.add(secondTranslateY, secondAudioY) }, { scale: audioScale }] }]} />
-      <Animated.View style={[styles.ambientThree, { backgroundColor: withAlpha(palette[2] ?? palette[0], 0.38) }, { transform: [{ translateX: Animated.add(thirdTranslateX, thirdAudioX) }, { translateY: Animated.add(thirdTranslateY, thirdAudioY) }, { scale: audioScale }] }]} />
     </View>
   );
 }
@@ -96,5 +91,4 @@ export function AmbientLights({ color = "#303030", colors, audioPlayer, audioSam
 const styles = StyleSheet.create({
   ambientOne: { position: "absolute", width: 560, height: 560, borderRadius: 280, top: -120, left: -250 },
   ambientTwo: { position: "absolute", width: 520, height: 520, borderRadius: 260, bottom: -150, right: -220 },
-  ambientThree: { position: "absolute", width: 420, height: 420, borderRadius: 210, top: "34%", right: -180 },
 });

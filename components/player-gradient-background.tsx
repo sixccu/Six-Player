@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, StyleSheet, View } from "react-native";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 
 type PlayerGradientBackgroundProps = {
   colors: string[];
@@ -17,11 +17,13 @@ function GradientLayer({ colors, opacity, drift, reverse = false }: GradientLaye
   const first = colors[0] ?? "#303030";
   const second = colors[1] ?? first;
   const third = colors[2] ?? first;
-  const translateX = drift.interpolate({ inputRange: [0, 1], outputRange: reverse ? [48, -34] : [-34, 48] });
-  const translateY = drift.interpolate({ inputRange: [0, 1], outputRange: reverse ? [-28, 42] : [42, -28] });
+  const translateX = drift.interpolate({ inputRange: [0, 1], outputRange: reverse ? [64, -52] : [-52, 64] });
+  const translateY = drift.interpolate({ inputRange: [0, 1], outputRange: reverse ? [-42, 58] : [58, -42] });
+  const rotate = drift.interpolate({ inputRange: [0, 1], outputRange: reverse ? ["-5deg", "6deg"] : ["6deg", "-5deg"] });
+  const scale = drift.interpolate({ inputRange: [0, 1], outputRange: [1.24, 1.34] });
 
   return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity, transform: [{ translateX }, { translateY }, { scale: 1.18 }] }]}>
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity, transform: [{ translateX }, { translateY }, { rotate }, { scale }] }]}>
       <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice">
         <Defs>
           <LinearGradient id="playerGradientA" x1="0" y1="0" x2="1" y2="1">
@@ -29,6 +31,16 @@ function GradientLayer({ colors, opacity, drift, reverse = false }: GradientLaye
             <Stop offset="0.48" stopColor={second} stopOpacity="0.78" />
             <Stop offset="1" stopColor={third} stopOpacity="0.92" />
           </LinearGradient>
+          <RadialGradient id="playerGlowA" cx="22%" cy="18%" rx="78%" ry="68%">
+            <Stop offset="0" stopColor={first} stopOpacity="0.72" />
+            <Stop offset="0.48" stopColor={second} stopOpacity="0.3" />
+            <Stop offset="1" stopColor={third} stopOpacity="0" />
+          </RadialGradient>
+          <RadialGradient id="playerGlowB" cx="84%" cy="78%" rx="84%" ry="72%">
+            <Stop offset="0" stopColor={third} stopOpacity="0.64" />
+            <Stop offset="0.54" stopColor={first} stopOpacity="0.24" />
+            <Stop offset="1" stopColor={second} stopOpacity="0" />
+          </RadialGradient>
           <LinearGradient id="playerGradientB" x1="1" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor={third} stopOpacity="0.56" />
             <Stop offset="0.52" stopColor={first} stopOpacity="0.2" />
@@ -37,6 +49,8 @@ function GradientLayer({ colors, opacity, drift, reverse = false }: GradientLaye
         </Defs>
         <Rect x="-20" y="-20" width="140" height="140" fill="url(#playerGradientA)" />
         <Rect x="-20" y="-20" width="140" height="140" fill="url(#playerGradientB)" opacity="0.72" />
+        <Rect x="-20" y="-20" width="140" height="140" fill="url(#playerGlowA)" opacity="0.9" />
+        <Rect x="-20" y="-20" width="140" height="140" fill="url(#playerGlowB)" opacity="0.82" />
       </Svg>
     </Animated.View>
   );
@@ -80,5 +94,5 @@ export function PlayerGradientBackground({ colors }: PlayerGradientBackgroundPro
 }
 
 const styles = StyleSheet.create({
-  readabilityOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.18)" },
+  readabilityOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.16)" },
 });

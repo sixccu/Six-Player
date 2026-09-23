@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+
+const ambientSource = readFileSync("components/ambient-lights.tsx", "utf8");
+const gradientSource = readFileSync("components/player-gradient-background.tsx", "utf8");
+const playerSource = readFileSync("app/(tabs)/index.tsx", "utf8");
+
+describe("player visual motion", () => {
+  it("keeps exactly two ambient lights outside the expanded player", () => {
+    expect(ambientSource).toContain("styles.ambientOne");
+    expect(ambientSource).toContain("styles.ambientTwo");
+    expect(ambientSource).not.toContain("styles.ambientThree");
+  });
+
+  it("uses layered radial gradients and continuous motion for the player background", () => {
+    expect(gradientSource).toContain("RadialGradient");
+    expect(gradientSource).toContain("playerGlowA");
+    expect(gradientSource).toContain("playerGlowB");
+    expect(gradientSource).toContain("rotate");
+    expect(gradientSource).toContain("Animated.loop");
+  });
+
+  it("uses custom Apple Music transport icons with press feedback", () => {
+    expect(playerSource).toContain("function AppleTransportIcon");
+    expect(playerSource).toContain("function AppleTransportButton");
+    expect(playerSource).toContain("onPressIn={() => animate(0.88)}");
+    expect(playerSource).toContain("type=\"previous\"");
+    expect(playerSource).toContain("type=\"next\"");
+    expect(playerSource).toContain("type={status?.playing ? \"pause\" : \"play\"}");
+  });
+
+  it("keeps the options sheet fully square so no corners leak at the edges", () => {
+    expect(playerSource).toContain("borderRadius: 0");
+    expect(playerSource).toContain('overflow: "hidden"');
+  });
+});
