@@ -88,15 +88,19 @@ describe("media control lifecycle", () => {
     expect(playerSource).not.toContain('name="format-list-bulleted"');
   });
 
-  it("fades the transport controls when the queue or options panel is open", () => {
+  it("keeps the transport controls visible while the options menu is open", () => {
     expect(playerSource).toContain("primaryControlsOpacity");
-    expect(playerSource).toContain("toValue: actionTrack ? 0 : 1");
-    expect(playerSource).toContain('pointerEvents={actionTrack ? "none" : "auto"}');
-    expect(playerSource).toContain('width: "100%", height: undefined, aspectRatio: 1, marginTop: 96');
-    expect(playerSource).toContain("marginTop: 174");
+    expect(playerSource).toContain("toValue: 1");
+    expect(playerSource).toContain('pointerEvents="auto"');
+    expect(playerSource).toContain("isCompactWidth");
+    expect(playerSource).toContain("playerCoverSize");
+    expect(playerSource).toContain('marginTop: isCompactWidth ? 28 : 116');
+    expect(playerSource).toContain("marginTop: isCompactWidth ? 56 : 194");
+    expect(playerSource).toContain('fontSize: 18, fontWeight: "800"');
+    expect(playerSource).toContain('timeText: { color: "#777", fontSize: 9 }');
     expect(playerSource).toContain("playButton: { width: 56");
-    expect(playerSource).toContain("backgroundColor: \"transparent\"");
-    expect(playerSource).toContain("actionTrack ? 0 : primaryControlsOpacity");
+    expect(playerSource).toContain('borderRadius: 28, backgroundColor: "rgba(255,255,255,0.10)"');
+    expect(playerSource).not.toContain("actionTrack ? 0 : primaryControlsOpacity");
   });
 
   it("keeps the full-screen player surface touchable for vertical dismiss gestures", () => {
