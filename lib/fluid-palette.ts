@@ -320,7 +320,7 @@ const BLUEPRINT: BlobBlueprint[] = [
     morph: 0.24,
     rotate: 3,
     coreSeed: 1.3,
-    coreCount: 5,
+    coreCount: 2,
   },
   {
     left: 0.44,
@@ -336,7 +336,7 @@ const BLUEPRINT: BlobBlueprint[] = [
     morph: 0.22,
     rotate: 2.6,
     coreSeed: 2.9,
-    coreCount: 5,
+    coreCount: 2,
   },
   {
     left: -0.4,
@@ -352,7 +352,7 @@ const BLUEPRINT: BlobBlueprint[] = [
     morph: 0.26,
     rotate: 2.8,
     coreSeed: 4.7,
-    coreCount: 5,
+    coreCount: 2,
   },
   {
     left: 0.4,
@@ -368,7 +368,7 @@ const BLUEPRINT: BlobBlueprint[] = [
     morph: 0.2,
     rotate: 3.2,
     coreSeed: 6.1,
-    coreCount: 5,
+    coreCount: 2,
   },
   {
     left: 0.02,
@@ -384,7 +384,7 @@ const BLUEPRINT: BlobBlueprint[] = [
     morph: 0.3,
     rotate: 3.6,
     coreSeed: 7.9,
-    coreCount: 4,
+    coreCount: 2,
   },
   {
     left: -0.22,
@@ -400,7 +400,7 @@ const BLUEPRINT: BlobBlueprint[] = [
     morph: 0.17,
     rotate: 2.2,
     coreSeed: 9.4,
-    coreCount: 4,
+    coreCount: 2,
   },
 ];
 

@@ -96,17 +96,17 @@ export function PlayerFluidBackground({ palette, baseColor, coverImage, isPlayin
         <Animated.Image
           source={coverImage}
           resizeMode="cover"
-          blurRadius={72}
+          blurRadius={46}
           fadeDuration={900}
-          style={[styles.coverWash, { width: width + 160, height: height + 160, left: -80, top: -80, opacity: 0.62, transform: [{ translateX: artworkTranslateX }, { translateY: artworkTranslateY }, { scale: artworkScale }] }]}
+          style={[styles.coverWash, { width: width + 160, height: height + 160, left: -80, top: -80, opacity: 0.68, transform: [{ translateX: artworkTranslateX }, { translateY: artworkTranslateY }, { scale: artworkScale }] }]}
         />
       ) : null}
       {previousLayer ? (
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: Animated.multiply(previousOpacity, 0.24) }]}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: Animated.multiply(previousOpacity, 0.1) }]}>
           <FluidColorField {...fieldStyle} palette={previousLayer.palette} baseColor={previousLayer.baseColor} layerId="fluid-previous" reduceMotion={reduceMotion} isPlaying={isPlaying} />
         </Animated.View>
       ) : null}
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: Animated.multiply(transition, 0.24) }]}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: Animated.multiply(transition, 0.1) }]}>
         <FluidColorField {...fieldStyle} palette={palette} baseColor={baseColor} layerId="fluid-active" reduceMotion={reduceMotion} isPlaying={isPlaying} />
       </Animated.View>
     </View>

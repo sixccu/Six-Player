@@ -90,7 +90,7 @@ describe("fluid blob choreography", () => {
       expect(blob.opacity).toBeGreaterThan(0.2);
       expect(blob.opacity).toBeLessThan(0.75);
       expect(blob.opacity * FLUID_CORE_PEAK_ALPHA).toBeLessThan(0.75);
-      expect(blob.cores.length).toBeGreaterThanOrEqual(3);
+      expect(blob.cores.length).toBeGreaterThanOrEqual(2);
       // Nor can the light or its strength be symmetric.
       expect(new Set(blob.cores.map((core) => core.cx)).size).toBeGreaterThan(1);
       for (const core of blob.cores) {

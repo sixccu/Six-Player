@@ -19,7 +19,7 @@ import { organicCorePath } from "@/lib/fluid-shape";
 export const FLUID_FIELD_CLOCK_DURATIONS = [FLUID_CLOCK_DURATIONS[0], FLUID_CLOCK_DURATIONS[1], 47000] as const;
 
 /** Sampling resolution of the movement curves. */
-const CURVE_SAMPLES = 30;
+const CURVE_SAMPLES = 18;
 
 /** Fixed, already-blended frame shown when reduced motion is requested. */
 const STATIC_FIELD_PHASE = 0.5;
@@ -37,7 +37,7 @@ const CORE_CONTOUR_RADIUS = 34;
 const CORE_CONTOUR_WOBBLE = 0.24;
 
 /** Gradient stops used by every light, at equal steps of its radius. */
-const GRADIENT_STEPS = [0.22, 0.4, 0.55, 0.7, 0.85, 1] as const;
+const GRADIENT_STEPS = [0.16, 0.38, 0.62, 0.82, 1] as const;
 
 /**
  * Builds the soft stops of a light. `react-native-svg` types gradient children as
@@ -157,7 +157,8 @@ type FluidBlobProps = {
 /**
  * One huge, extremely diffuse mass: an asymmetric cluster of soft lights that
  * drifts, deforms and rotates as a whole while each light also breathes on its
- * own, which is what produces the continuous "lava lamp" mixing.
+ * own. Per-core animation is intentionally avoided: the cover wash carries the
+ * fine-grained motion while these few parent transforms provide the fluid drift.
  */
 function FluidBlob({ blob, palette, layerId, index, width, height, clocks }: FluidBlobProps) {
   const massWidth = width * blob.width;
@@ -183,31 +184,6 @@ function FluidBlob({ blob, palette, layerId, index, width, height, clocks }: Flu
   const scaleY = secondClock.interpolate(wrapCurve(morphCurve(blob.morph * 0.86, 0.35), (blob.phase + 0.41) % 1));
   const rotate = blobClock.interpolate(degreesRange(rotateCurve(blob.rotate, 0.6), blob.phase));
 
-  const lights = useMemo(() => {
-    // The reference length keeps every light on the same scale while the field
-    // keeps its composition on any window size.
-    const reference = Math.hypot(massWidth, massHeight);
-    return blob.cores.map((core, coreIndex) => {
-      const clock = clocks[(blob.clock + coreIndex) % clockCount];
-      const second = clocks[(blob.clock + coreIndex + 1) % clockCount];
-      const swayX = massWidth * 0.07 * (coreIndex % 2 === 0 ? 1 : -1) * blob.direction;
-      const swayY = massHeight * 0.06 * (coreIndex % 2 === 0 ? -1 : 1);
-      const breathe = 0.12 + coreIndex * 0.015;
-      const corePhase = (blob.phase + coreIndex * 0.23) % 1;
-      return {
-        core,
-        coreIndex,
-        clock: clock,
-        second: second,
-        swayX,
-        swayY,
-        breathe,
-        corePhase,
-        size: reference * core.r,
-      };
-    });
-  }, [blob, clockCount, clocks, massHeight, massWidth]);
-
   return (
     <Animated.View
       pointerEvents="none"
@@ -222,32 +198,14 @@ function FluidBlob({ blob, palette, layerId, index, width, height, clocks }: Flu
         },
       ]}
     >
-      {lights.map((light) => {
-        const core = light.core;
-        const size = light.size;
-        const gradientId = `${layerId}-b${index}-c${light.coreIndex}`;
-        const color = palette[(blob.colorIndex + light.coreIndex * 2) % palette.length] ?? palette[0];
+      {blob.cores.map((core, coreIndex) => {
+        const reference = Math.hypot(massWidth, massHeight);
+        const size = reference * core.r;
+        const gradientId = `${layerId}-b${index}-c${coreIndex}`;
+        const color = palette[(blob.colorIndex + coreIndex * 2) % palette.length] ?? palette[0];
         const peak = FLUID_CORE_PEAK_ALPHA * core.strength * blob.opacity;
-        const translateXLight = light.clock.interpolate(
-          wrapCurve(travelCurve(light.swayX, 0.7 + light.coreIndex * 0.4), light.corePhase),
-        );
-        const translateYLight = light.second.interpolate(
-          wrapCurve(travelCurve(light.swayY, 1.6 + light.coreIndex * 0.5), (light.corePhase + 0.2) % 1),
-        );
-        const scaleXLight = light.clock.interpolate(
-          wrapCurve(morphCurve(light.breathe, 1.4 + light.coreIndex), (light.corePhase + 0.22) % 1),
-        );
-        const scaleYLight = light.second.interpolate(
-          wrapCurve(morphCurve(light.breathe * 0.8, 2.6 + light.coreIndex), (light.corePhase + 0.68) % 1),
-        );
-        const opacityLight = light.second.interpolate(
-          wrapCurve(
-            travelCurve(0.16, 1.9 + light.coreIndex * 0.6).map((sample) => ({ t: sample.t, value: 1 - sample.value })),
-            (light.corePhase + 0.31) % 1,
-          ),
-        );
         const path = organicCorePath(
-          index * 7.13 + light.coreIndex * 2.77 + 0.4,
+          index * 7.13 + coreIndex * 2.77 + 0.4,
           50,
           50,
           CORE_CONTOUR_RADIUS,
@@ -267,8 +225,7 @@ function FluidBlob({ blob, palette, layerId, index, width, height, clocks }: Flu
                 marginTop: -size / 2,
                 left: `${core.cx * 100}%` as PercentValue,
                 top: `${core.cy * 100}%` as PercentValue,
-                opacity: opacityLight,
-                transform: [{ translateX: translateXLight }, { translateY: translateYLight }, { scaleX: scaleXLight }, { scaleY: scaleYLight }],
+                opacity: 0.96,
               },
             ]}
           >
