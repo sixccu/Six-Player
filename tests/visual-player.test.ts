@@ -46,6 +46,9 @@ describe("player visual motion", () => {
   it("keeps the two initial ambient lights smaller", () => {
     expect(ambientSource).toContain("width: 420");
     expect(ambientSource).toContain("width: 390");
+    expect(ambientSource).toContain("runAcross");
+    expect(ambientSource).toContain("Easing.linear");
+    expect(ambientSource).not.toContain("translateY");
   });
 
   it("uses the compact player layout in split-screen height", () => {

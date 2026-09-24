@@ -119,6 +119,8 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain(".runOnJS(true)");
     expect(playerSource).toContain(".activeOffsetY(4)");
     expect(playerSource).toContain(".failOffsetX([-72, 72])");
+    expect(playerSource).toContain("onStartShouldSetPanResponder: () => false");
+    expect(playerSource).toContain("Math.abs(gesture.dx) > Math.abs(gesture.dy)");
     expect(playerSource).toContain("gesture.translationY >= 120");
     expect(playerSource).toContain("playerDismissOffset.setValue(Math.max(0, gesture.translationY))");
   });

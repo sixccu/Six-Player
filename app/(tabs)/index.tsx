@@ -1244,8 +1244,8 @@ export default function HomeScreen() {
   }
 
   const seekResponder = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: () => true,
+    onStartShouldSetPanResponder: () => false,
+    onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 4 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
     onPanResponderGrant: (event) => {
       const duration = statusRef.current?.duration || activeTrack?.duration || 0;
       const locationX = event.nativeEvent.locationX ?? 0;
