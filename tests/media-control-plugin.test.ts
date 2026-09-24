@@ -85,7 +85,7 @@ describe("media control lifecycle", () => {
 
   it("attaches the dismiss responder to the full player root instead of only its content", () => {
     expect(playerSource).toContain('<View pointerEvents="box-none" style={styles.playerModalRoot}>');
-    expect(playerSource).toContain("<GestureDetector gesture={playerDismissGesture}><Animated.View style={[styles.playerScreen");
+    expect(playerSource).toContain("<GestureDetector gesture={playerDismissGesture}><ReanimatedAnimated.View style={[styles.playerScreen");
   });
 
   it("keeps the Apple Music player free of queue and repeat controls", () => {
@@ -116,13 +116,17 @@ describe("media control lifecycle", () => {
   it("keeps the full-screen player surface touchable for vertical dismiss gestures", () => {
     expect(playerSource).toContain('playerModalRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.001)" }');
     expect(playerSource).toContain("Gesture.Pan()");
-    expect(playerSource).toContain(".runOnJS(true)");
+    expect(playerSource).not.toContain(".runOnJS(true)");
+    expect(playerSource).toContain("useSharedValue(0)");
+    expect(playerSource).toContain("useAnimatedStyle");
+    expect(playerSource).toContain("runOnJS(finishPlayerClose)()");
     expect(playerSource).toContain(".activeOffsetY(4)");
-    expect(playerSource).toContain(".failOffsetX([-72, 72])");
+    expect(playerSource).toContain(".failOffsetX([-28, 28])");
     expect(playerSource).toContain("onStartShouldSetPanResponder: () => false");
     expect(playerSource).toContain("Math.abs(gesture.dx) > Math.abs(gesture.dy)");
-    expect(playerSource).toContain("gesture.translationY >= 120");
-    expect(playerSource).toContain("playerDismissOffset.setValue(Math.max(0, gesture.translationY))");
+    expect(playerSource).toContain("const distanceThreshold = Math.max(120, windowHeight * 0.18)");
+    expect(playerSource).toContain("playerDismissOffset.value = Math.max(0, gesture.translationY)");
+    expect(playerSource).not.toContain("playerDismissOffset.setValue(Math.max(0, gesture.translationY))");
   });
 
   it("recreates the media notification from a clean session on initialization", () => {

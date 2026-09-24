@@ -254,6 +254,7 @@ type FluidColorFieldProps = {
   y: number;
   width: number;
   height: number;
+  quality?: "high" | "medium" | "low";
 };
 
 /**
@@ -274,8 +275,12 @@ export function FluidColorField({
   y,
   width,
   height,
+  quality = "high",
 }: FluidColorFieldProps) {
-  const blobSpecs = useMemo(() => buildFluidBlobs(palette.length), [palette.length]);
+  const blobSpecs = useMemo(() => {
+    const limit = quality === "low" ? 3 : quality === "medium" ? 4 : 6;
+    return buildFluidBlobs(palette.length).slice(0, limit);
+  }, [palette.length, quality]);
   const clockA = useRef(new Animated.Value(0)).current;
   const clockB = useRef(new Animated.Value(0)).current;
   const clockC = useRef(new Animated.Value(0)).current;

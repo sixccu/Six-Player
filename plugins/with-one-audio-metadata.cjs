@@ -72,7 +72,19 @@ class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) 
           val cover = File(reactContext.filesDir, "one-cover-\${stableHash(uriString)}.\$extension")
           if (!cover.exists() || cover.length() != picture.size.toLong()) FileOutputStream(cover).use { it.write(picture) }
           result.putString("coverUri", Uri.fromFile(cover).toString())
-          val bitmap = BitmapFactory.decodeByteArray(picture, 0, picture.size)
+          // Do not decode a full-resolution embedded artwork just to extract
+          // colours. A small sampled bitmap is enough and avoids large heap
+          // spikes/OOMs on album art exported at 4K or higher.
+          val bounds = BitmapFactory.Options()
+          bounds.inJustDecodeBounds = true
+          BitmapFactory.decodeByteArray(picture, 0, picture.size, bounds)
+          val maxDimension = maxOf(bounds.outWidth, bounds.outHeight)
+          var sampleSize = 1
+          while (maxDimension / sampleSize > 768) sampleSize *= 2
+          val options = BitmapFactory.Options()
+          options.inSampleSize = sampleSize
+          options.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+          val bitmap = BitmapFactory.decodeByteArray(picture, 0, picture.size, options)
           if (bitmap != null) {
             val step = maxOf(1, maxOf(bitmap.width, bitmap.height) / 48)
             var red = 0L

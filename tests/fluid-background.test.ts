@@ -16,6 +16,8 @@ import { closedCurvePath, organicCorePath, organicPoints } from "../lib/fluid-sh
 
 const pluginSource = readFileSync("plugins/with-one-audio-metadata.cjs", "utf8");
 const playerSource = readFileSync("app/(tabs)/index.tsx", "utf8");
+const fieldSource = readFileSync("components/fluid-color-field.tsx", "utf8");
+const backgroundSource = readFileSync("components/player-fluid-background.tsx", "utf8");
 
 describe("fluid background palette", () => {
   it("derives a harmonious family from the cover dominant colour", () => {
@@ -156,9 +158,20 @@ describe("native cover palette extraction", () => {
 
   it("carries the extracted palette from the native reader into the player", () => {
     expect(playerSource).toContain("coverColors?: string[]");
-    expect(playerSource).toContain("nativeMetadata?.coverColors?.length");
+    expect(playerSource).toContain("return nativeMetadata;");
     expect(playerSource).toContain("coverColors: embedded?.coverColors");
     expect(playerSource).toContain("coverColors: enrichedTrack.coverColors");
     expect(playerSource).toContain("coverPalette: activeCoverColors");
+  });
+
+  it("samples large native artwork and adapts visual complexity without touching audio", () => {
+    expect(pluginSource).toContain("inJustDecodeBounds = true");
+    expect(pluginSource).toContain("options.inSampleSize = sampleSize");
+    expect(pluginSource).toContain("inPreferredConfig = android.graphics.Bitmap.Config.RGB_565");
+    expect(fieldSource).toContain('quality === "low" ? 3 : quality === "medium" ? 4 : 6');
+    expect(backgroundSource).toContain('width * height < 280000 ? "low"');
+    expect(backgroundSource).toContain('width * height < 500000 ? "medium"');
+    expect(backgroundSource).toContain("blurRadius={20}");
+    expect(backgroundSource).toContain("opacity: 0.18");
   });
 });

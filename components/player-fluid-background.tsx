@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, StyleSheet, useWindowDimensions, View, type ImageSourcePropType } from "react-native";
 import { FluidColorField } from "@/components/fluid-color-field";
 
@@ -24,7 +24,7 @@ function paletteKey(palette: string[], baseColor: string) {
  * slow breathing transform. A deliberately faint irregular field sits over it
  * to keep the colour mixture alive without exposing blobs, circles or shapes.
  */
-export function PlayerFluidBackground({ palette, baseColor, coverImage, isPlaying = true }: PlayerFluidBackgroundProps) {
+function PlayerFluidBackgroundImpl({ palette, baseColor, coverImage, isPlaying = true }: PlayerFluidBackgroundProps) {
   const { width, height } = useWindowDimensions();
   const transition = useRef(new Animated.Value(1)).current;
   const artworkMotion = useRef(new Animated.Value(0)).current;
@@ -84,6 +84,7 @@ export function PlayerFluidBackground({ palette, baseColor, coverImage, isPlayin
   }, [artworkMotion, isPlaying, reduceMotion]);
 
   const previousOpacity = transition.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
+  const quality = reduceMotion ? "low" : width * height < 280000 ? "low" : width * height < 500000 ? "medium" : "high";
   const artworkScale = artworkMotion.interpolate({ inputRange: [0, 1], outputRange: [1.08, 1.16] });
   const artworkTranslateX = artworkMotion.interpolate({ inputRange: [0, 1], outputRange: [-18, 14] });
   const artworkTranslateY = artworkMotion.interpolate({ inputRange: [0, 1], outputRange: [12, -16] });
@@ -96,23 +97,24 @@ export function PlayerFluidBackground({ palette, baseColor, coverImage, isPlayin
         <Animated.Image
           source={coverImage}
           resizeMode="cover"
-          blurRadius={46}
+          blurRadius={20}
           fadeDuration={900}
-          style={[styles.coverWash, { width: width + 160, height: height + 160, left: -80, top: -80, opacity: 0.68, transform: [{ translateX: artworkTranslateX }, { translateY: artworkTranslateY }, { scale: artworkScale }] }]}
+          style={[styles.coverWash, { width: width + 160, height: height + 160, left: -80, top: -80, opacity: 0.18, transform: [{ translateX: artworkTranslateX }, { translateY: artworkTranslateY }, { scale: artworkScale }] }]}
         />
       ) : null}
       {previousLayer ? (
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: Animated.multiply(previousOpacity, 0.1) }]}>
-          <FluidColorField {...fieldStyle} palette={previousLayer.palette} baseColor={previousLayer.baseColor} layerId="fluid-previous" reduceMotion={reduceMotion} isPlaying={isPlaying} />
+          <FluidColorField {...fieldStyle} palette={previousLayer.palette} baseColor={previousLayer.baseColor} layerId="fluid-previous" reduceMotion={reduceMotion} isPlaying={isPlaying} quality={quality} />
         </Animated.View>
       ) : null}
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: Animated.multiply(transition, 0.1) }]}>
-        <FluidColorField {...fieldStyle} palette={palette} baseColor={baseColor} layerId="fluid-active" reduceMotion={reduceMotion} isPlaying={isPlaying} />
+        <FluidColorField {...fieldStyle} palette={palette} baseColor={baseColor} layerId="fluid-active" reduceMotion={reduceMotion} isPlaying={isPlaying} quality={quality} />
       </Animated.View>
     </View>
   );
 }
 
+export const PlayerFluidBackground = memo(PlayerFluidBackgroundImpl);
 export type { PlayerFluidBackgroundProps };
 
 const styles = StyleSheet.create({

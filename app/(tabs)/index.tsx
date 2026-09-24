@@ -29,6 +29,14 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import ReanimatedAnimated, {
+  cancelAnimation,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import { ScreenContainer } from "@/components/screen-container";
 import { AmbientLights } from "@/components/ambient-lights";
 import { PlayerFluidBackground } from "@/components/player-fluid-background";
@@ -99,6 +107,16 @@ function parseStoredJson<T>(value: string | null, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+function parseStoredStringArray(value: string | null): string[] {
+  const parsed = parseStoredJson<unknown>(value, []);
+  return Array.isArray(parsed) && parsed.every((item) => typeof item === "string") ? parsed : [];
+}
+
+function parseStoredRecord<T extends Record<string, unknown>>(value: string | null): T {
+  const parsed = parseStoredJson<unknown>(value, {});
+  return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as T : {} as T;
 }
 
 function debugMediaControl(message: string) {
@@ -222,6 +240,21 @@ function bytesToBase64(bytes: Uint8Array) {
 
 async function readEmbeddedCover(uri?: string) {
   if (!uri || Platform.OS === "web") return undefined;
+  if (Platform.OS === "android") {
+    const nativeReader = NativeModules.OneAudioMetadata as {
+      getMetadata?: (sourceUri: string) => Promise<EmbeddedAudioMetadata>;
+    } | undefined;
+    if (nativeReader?.getMetadata) {
+      try {
+        // Native extraction writes a cached artwork file without copying the
+        // complete audio into the JS heap. Do not fall back to Base64 on Android
+        // when the native module is present.
+        return (await nativeReader.getMetadata(uri))?.coverUri;
+      } catch {
+        return undefined;
+      }
+    }
+  }
   try {
     const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
     const bytes = base64ToBytes(base64);
@@ -327,7 +360,10 @@ async function readEmbeddedAudioMetadata(uri?: string): Promise<EmbeddedAudioMet
       } | undefined;
       if (nativeReader?.getMetadata) {
         nativeMetadata = (await nativeReader.getMetadata(uri)) ?? undefined;
-        if (nativeMetadata?.artist || nativeMetadata?.title || nativeMetadata?.album || nativeMetadata?.coverUri || nativeMetadata?.dominantColor || nativeMetadata?.coverColors?.length || nativeMetadata?.bitrate) return nativeMetadata;
+        // A native result is authoritative even when the file has no embedded
+        // fields. This prevents the Android fallback from reading the whole
+        // audio file into a Base64 string.
+        return nativeMetadata;
       }
     } catch {
       // Expo Go e builds antigas podem não conter o módulo nativo.
@@ -468,7 +504,8 @@ export default function HomeScreen() {
   const [activeTrack, setActiveTrack] = useState<Track | null>(null);
   const [actionTrack, setActionTrack] = useState<Track | null>(null);
   const actionSheetOffset = useRef(new Animated.Value(0)).current;
-  const playerDismissOffset = useRef(new Animated.Value(0)).current;
+  const playerDismissOffset = useSharedValue(0);
+  const playerDismissInProgressValue = useSharedValue(0);
   const playerDismissInProgress = useRef(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const isLandscape = windowWidth > windowHeight;
@@ -509,23 +546,33 @@ export default function HomeScreen() {
     [activeTrackColor, activeCoverColors],
   );
 
+  const finishPlayerClose = useCallback(() => {
+    setIsExpanded(false);
+    playerDismissInProgress.current = false;
+    playerDismissInProgressValue.value = 0;
+  }, [playerDismissInProgressValue]);
+
   function openPlayer() {
     if (playerDismissInProgress.current) return;
-    playerDismissOffset.stopAnimation();
-    playerDismissOffset.setValue(windowHeight);
+    cancelAnimation(playerDismissOffset);
+    playerDismissInProgressValue.value = 0;
+    playerDismissOffset.value = windowHeight;
     setIsExpanded(true);
   }
 
   function closePlayer() {
+    if (playerDismissInProgress.current || playerDismissInProgressValue.value === 1) return;
     playerDismissInProgress.current = true;
-    playerDismissOffset.stopAnimation();
-    Animated.timing(playerDismissOffset, { toValue: windowHeight, duration: 260, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }).start(({ finished }) => {
-      if (finished) {
-        setIsExpanded(false);
-        setTimeout(() => { playerDismissInProgress.current = false; }, 300);
-      }
+    playerDismissInProgressValue.value = 1;
+    cancelAnimation(playerDismissOffset);
+    playerDismissOffset.value = withTiming(windowHeight, { duration: 260, easing: Easing.inOut(Easing.cubic) }, (finished) => {
+      if (finished) runOnJS(finishPlayerClose)();
     });
   }
+
+  const playerDismissAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: playerDismissOffset.value }],
+  }));
 
   useEffect(() => {
     setSpeedOptionsOpen(false);
@@ -554,33 +601,39 @@ export default function HomeScreen() {
   }), [actionSheetOffset]);
 
   const playerDismissGesture = useMemo(() => Gesture.Pan()
-    .runOnJS(true)
     .activeOffsetY(4)
-    .failOffsetX([-72, 72])
+    .failOffsetX([-28, 28])
     .shouldCancelWhenOutside(false)
     .onBegin(() => {
-      playerDismissOffset.stopAnimation();
+      cancelAnimation(playerDismissOffset);
     })
     .onUpdate((gesture) => {
       // Down follows the finger; upward movement keeps the player expanded.
-      playerDismissOffset.setValue(Math.max(0, gesture.translationY));
+      playerDismissOffset.value = Math.max(0, gesture.translationY);
     })
     .onEnd((gesture) => {
-      if (gesture.translationY >= 120) {
-        playerDismissInProgress.current = true;
-        Animated.timing(playerDismissOffset, { toValue: windowHeight, duration: 180, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(({ finished }) => {
-          if (finished) {
-            setIsExpanded(false);
-            setTimeout(() => { playerDismissInProgress.current = false; }, 450);
-          }
+      const distanceThreshold = Math.max(120, windowHeight * 0.18);
+      const shouldDismiss = gesture.translationY >= distanceThreshold || (gesture.velocityY >= 1.1 && gesture.translationY > 32);
+      if (shouldDismiss && playerDismissInProgressValue.value === 0) {
+        playerDismissInProgressValue.value = 1;
+        playerDismissOffset.value = withTiming(windowHeight, { duration: 220, easing: Easing.in(Easing.cubic) }, (finished) => {
+          if (finished) runOnJS(finishPlayerClose)();
         });
       } else {
-        Animated.spring(playerDismissOffset, { toValue: 0, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
+        playerDismissOffset.value = withSpring(0, { damping: 22, stiffness: 220, mass: 0.8 });
       }
-    }), [playerDismissOffset, windowHeight]);
+    })
+    .onFinalize((_gesture, success) => {
+      if (!success && playerDismissInProgressValue.value === 0) {
+        playerDismissOffset.value = withSpring(0, { damping: 22, stiffness: 220, mass: 0.8 });
+      }
+    }), [finishPlayerClose, playerDismissInProgressValue, playerDismissOffset, windowHeight]);
 
   const endHandled = useRef(false);
   const coverScanId = useRef(0);
+  const libraryRefreshId = useRef(0);
+  const libraryRefreshInFlight = useRef(false);
+  const screenMountedRef = useRef(true);
   const playOperationId = useRef(0);
   const statusRef = useRef(status);
   const activeTrackRef = useRef(activeTrack);
@@ -600,9 +653,17 @@ export default function HomeScreen() {
   hiddenTrackIdsRef.current = hiddenTrackIds;
 
   useEffect(() => {
+    screenMountedRef.current = true;
+    return () => {
+      screenMountedRef.current = false;
+      coverScanId.current += 1;
+      libraryRefreshId.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
     AsyncStorage.getItem("one.hiddenTrackIds.v1").then((stored) => {
-      if (!stored) return;
-      try { setHiddenTrackIds(JSON.parse(stored) as string[]); } catch { /* cache inválido é ignorado */ }
+      if (stored) setHiddenTrackIds(parseStoredStringArray(stored));
     }).catch(() => undefined);
   }, []);
 
@@ -612,8 +673,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     AsyncStorage.getItem("one.favoriteTrackIds.v1").then((stored) => {
-      if (!stored) return;
-      try { setFavoriteTrackIds(JSON.parse(stored) as string[]); } catch { /* cache inválido é ignorado */ }
+      if (stored) setFavoriteTrackIds(parseStoredStringArray(stored));
     }).catch(() => undefined);
   }, []);
 
@@ -785,28 +845,45 @@ export default function HomeScreen() {
     const pending = items.filter((track) => !track.coverUri && track.assetId && Platform.OS !== "web");
     const stored = await AsyncStorage.getItem("one.coverCache.v2").catch(() => null);
     let cache: Record<string, string> = {};
-    try { cache = stored ? JSON.parse(stored) as Record<string, string> : {}; } catch { cache = {}; }
+    cache = parseStoredRecord<Record<string, string>>(stored);
 
     for (let start = 0; start < pending.length; start += 3) {
       if (scanId !== coverScanId.current) return;
       const batch = pending.slice(start, start + 3);
-      await Promise.all(batch.map(async (track) => {
+      const resolvedCovers = await Promise.all(batch.map(async (track) => {
         try {
           const coverUri = cache[track.id] ?? await readEmbeddedCover(track.uri);
           if (!coverUri || scanId !== coverScanId.current) return;
           cache[track.id] = coverUri;
-          setTracks((current) => current.map((item) => item.id === track.id ? { ...item, coverUri } : item));
-          setActiveTrack((current) => current?.id === track.id ? { ...current, coverUri } : current);
+          return { id: track.id, coverUri };
         } catch {
           // Uma faixa sem capa não interrompe o pré-carregamento das demais.
         }
       }));
+      if (scanId !== coverScanId.current) return;
+      const coverMap = new Map(resolvedCovers.filter((item): item is { id: string; coverUri: string } => Boolean(item)).map((item) => [item.id, item.coverUri]));
+      if (coverMap.size > 0) {
+        setTracks((current) => current.map((item) => {
+          const coverUri = coverMap.get(item.id);
+          return coverUri ? { ...item, coverUri } : item;
+        }));
+        setActiveTrack((current) => {
+          if (!current) return current;
+          const coverUri = coverMap.get(current.id);
+          return coverUri ? { ...current, coverUri } : current;
+        });
+      }
       await AsyncStorage.setItem("one.coverCache.v2", JSON.stringify(cache)).catch(() => undefined);
       await new Promise<void>((resolve) => setTimeout(resolve, 24));
     }
   }
 
   const refreshLibrary = useCallback(async (manual = false) => {
+    if (libraryRefreshInFlight.current) return;
+    const refreshId = ++libraryRefreshId.current;
+    libraryRefreshInFlight.current = true;
+    coverScanId.current += 1;
+    const isCurrentRefresh = () => screenMountedRef.current && refreshId === libraryRefreshId.current;
     if (manual) setRefreshing(true);
     else setLoading(true);
     try {
@@ -832,12 +909,13 @@ export default function HomeScreen() {
         audioPage = await MediaLibrary.getAssetsAsync({ after: audioPage.endCursor, first: 100, mediaType: ["audio"], sortBy: ["modificationTime"] });
         audioAssets.push(...audioPage.assets);
       }
+      if (!isCurrentRefresh()) return;
       const storedCovers = await AsyncStorage.getItem("one.coverCache.v2").catch(() => null);
       let coverCache: Record<string, string> = {};
-      try { coverCache = storedCovers ? JSON.parse(storedCovers) : {}; } catch { coverCache = {}; }
+      coverCache = parseStoredRecord<Record<string, string>>(storedCovers);
       const storedMetadata = await AsyncStorage.getItem("one.metadataCache.v2").catch(() => null);
       let metadataCache: Record<string, { uri: string; title: string; artist: string; album?: string; coverUri?: string; dominantColor?: string; coverColors?: string[]; bitrateMbps?: number }> = {};
-      try { metadataCache = storedMetadata ? JSON.parse(storedMetadata) : {}; } catch { metadataCache = {}; }
+      metadataCache = parseStoredRecord<typeof metadataCache>(storedMetadata);
       const baseTracks: Track[] = audioAssets.map((asset) => {
         const cached = metadataCache[asset.id];
         const metadata = parseTrackMetadata(asset.filename, cached?.artist || (asset as unknown as { artist?: string }).artist, cached?.title);
@@ -860,6 +938,7 @@ export default function HomeScreen() {
       for (let start = 0; start < audioAssets.length; start += 8) {
         const batch = audioAssets.slice(start, start + 8);
         const enriched = await Promise.all(batch.map(async (asset) => {
+          if (!isCurrentRefresh()) return null;
           const info = await MediaLibrary.getAssetInfoAsync(asset.id).catch(() => undefined);
           const localUri = info?.localUri ?? asset.uri;
           const cached = metadataCache[asset.id];
@@ -872,11 +951,13 @@ export default function HomeScreen() {
           metadataCache[asset.id] = { uri: localUri, title: enrichedTrack.title, artist: enrichedTrack.artist, album: enrichedTrack.album, coverUri: enrichedTrack.coverUri, dominantColor: enrichedTrack.dominantColor, coverColors: enrichedTrack.coverColors, bitrateMbps: enrichedTrack.bitrateMbps };
           return enrichedTrack;
         }));
-        enrichedTracks.push(...enriched);
-        setTracks((current) => current.map((track) => enriched.find((item) => item.id === track.id) ?? track));
+        if (!isCurrentRefresh()) return;
+        const validEnriched = enriched.filter((item): item is Exclude<typeof item, null> => item !== null) as Track[];
+        enrichedTracks.push(...validEnriched);
+        setTracks((current) => current.map((track) => validEnriched.find((item) => item.id === track.id) ?? track));
         setActiveTrack((current) => {
           if (!current) return current;
-          const updated = enriched.find((item) => item.id === current.id);
+          const updated = validEnriched.find((item) => item.id === current.id);
           return updated ? { ...current, ...updated } : current;
         });
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -886,6 +967,8 @@ export default function HomeScreen() {
     } catch {
       if (!manual) setTracks([]);
     } finally {
+      libraryRefreshInFlight.current = false;
+      if (!screenMountedRef.current) return;
       setLoading(false);
       setRefreshing(false);
     }
@@ -1331,7 +1414,10 @@ export default function HomeScreen() {
   playTrackRef.current = playTrack;
   skipRef.current = skip;
 
-  const activeCover = activeTrack?.coverUri ? { uri: activeTrack.coverUri } : USER_LOGO;
+  const activeCover = useMemo(
+    () => activeTrack?.coverUri ? { uri: activeTrack.coverUri } : USER_LOGO,
+    [activeTrack?.coverUri],
+  );
   const playerMetaGlassButton = { backgroundColor: "transparent", borderColor: "transparent", borderWidth: 0 };
   const progressDuration = status?.duration || activeTrack?.duration || 1;
   const displayedCurrentTime = seekPreviewTime ?? status?.currentTime ?? 0;
@@ -1413,8 +1499,8 @@ export default function HomeScreen() {
           </ScrollView>
         )}
       </View>
-      <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => { if (playerDismissInProgress.current) return; playerDismissOffset.setValue(windowHeight); Animated.spring(playerDismissOffset, { toValue: 0, useNativeDriver: true, speed: 16, bounciness: 3 }).start(); }} onRequestClose={closePlayer}>
-        <View pointerEvents="box-none" style={styles.playerModalRoot}><GestureDetector gesture={playerDismissGesture}><Animated.View style={[styles.playerScreen, isLandscape && styles.playerScreenLandscape, { backgroundColor: fluidBaseColor, paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20, transform: [{ translateY: playerDismissOffset }] }]}>{activeTrack && <PlayerFluidBackground palette={fluidPalette} baseColor={fluidBaseColor} coverImage={activeCover} isPlaying={Boolean(status?.playing)} />}<View style={[styles.playerColumn, isLandscape && styles.playerColumnLandscape]}><View style={styles.playerTopBar} />
+      <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => { if (playerDismissInProgress.current) return; playerDismissInProgressValue.value = 0; playerDismissOffset.value = windowHeight; playerDismissOffset.value = withSpring(0, { damping: 20, stiffness: 180, mass: 0.85 }); }} onRequestClose={closePlayer}>
+        <View pointerEvents="box-none" style={styles.playerModalRoot}><GestureDetector gesture={playerDismissGesture}><ReanimatedAnimated.View style={[styles.playerScreen, isLandscape && styles.playerScreenLandscape, { backgroundColor: fluidBaseColor, paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }, playerDismissAnimatedStyle]}>{activeTrack && <PlayerFluidBackground palette={fluidPalette} baseColor={fluidBaseColor} coverImage={activeCover} isPlaying={Boolean(status?.playing)} />}<View style={[styles.playerColumn, isLandscape && styles.playerColumnLandscape]}><View style={styles.playerTopBar} />
           {activeTrack && <>
             <Animated.View pointerEvents="none" style={[styles.cover, { width: isCompactWidth ? playerCoverSize : "100%", height: isCompactWidth ? playerCoverSize : undefined, aspectRatio: 1, marginTop: isCompactWidth ? 28 : 116, transform: [{ scale: coverScale }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
             <View style={styles.playerMetaRow}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text></View><Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text></View><View style={styles.playerMetaActions}><Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={28} color="#fff" /></Pressable><Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name="more-vert" size={28} color="#fff" /></Pressable></View></View>
@@ -1429,7 +1515,7 @@ export default function HomeScreen() {
             {infoExpanded && <View style={styles.playerInfoCard}><Text style={styles.infoEyebrow}>INFORMAÇÕES</Text><Text style={styles.infoTitle}>{activeTrack.title}</Text><Text style={styles.infoArtist}>{activeTrack.artist}</Text></View>}
           </>}
           </View>
-        </Animated.View></GestureDetector></View>
+        </ReanimatedAnimated.View></GestureDetector></View>
       </Modal>
       <Modal visible={actionTrack !== null} transparent animationType="slide" onRequestClose={() => { setActionTrack(null); }}>
         <Pressable style={styles.actionSheetOverlay} onPress={() => { setActionTrack(null); }}>
