@@ -16,11 +16,14 @@ describe("player visual motion", () => {
     expect(gradientSource).toContain("RadialGradient");
     expect(gradientSource).toContain("<Stop offset=\"0\"");
     expect(gradientSource).toContain("Animated.loop");
-    expect(gradientSource).toContain("duration: 10500");
+    expect(gradientSource).toContain("duration: 12500");
+    expect(gradientSource).toContain("Ellipse");
+    expect(gradientSource).toContain("outputRange: [initialX");
+    expect(gradientSource).toContain("resetBeforeIteration: true");
     expect(gradientSource).toContain("scaleX");
     expect(gradientSource).toContain("scaleY");
     expect(gradientSource).toContain("pointerEvents=\"none\"");
-    expect(gradientSource).toContain("resetBeforeIteration: false");
+    expect(gradientSource).toContain("resetBeforeIteration: true");
     expect(gradientSource).toContain("reduceMotion");
     expect(gradientSource).toContain("oldOpacity");
     expect(gradientSource).toContain("isPlaying");
