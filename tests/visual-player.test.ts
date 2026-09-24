@@ -12,20 +12,18 @@ describe("player visual motion", () => {
     expect(ambientSource).not.toContain("styles.ambientThree");
   });
 
-  it("uses a fluid radial-gradient background with crossfade and GPU transforms", () => {
-    expect(gradientSource).toContain("RadialGradient");
-    expect(gradientSource).toContain("<Stop offset=\"0\"");
-    expect(gradientSource).toContain("Animated.loop");
-    expect(gradientSource).toContain("duration: 12500");
-    expect(gradientSource).toContain("Ellipse");
-    expect(gradientSource).toContain("outputRange: [initialX");
-    expect(gradientSource).toContain("resetBeforeIteration: true");
+  it("keeps the reference blurred-cover visual with stronger motion", () => {
+    expect(gradientSource).toContain("Animated.Image");
+    expect(gradientSource).toContain("blurRadius={54}");
+    expect(gradientSource).toContain("duration: 820");
+    expect(gradientSource).toContain("Animated.sequence");
+    expect(gradientSource).toContain("resetBeforeIteration: false");
     expect(gradientSource).toContain("scaleX");
     expect(gradientSource).toContain("scaleY");
-    expect(gradientSource).toContain("pointerEvents=\"none\"");
-    expect(gradientSource).toContain("resetBeforeIteration: true");
     expect(gradientSource).toContain("reduceMotion");
+    expect(gradientSource).toContain("previousImage");
     expect(gradientSource).toContain("oldOpacity");
+    expect(gradientSource).toContain("Animated.loop");
     expect(gradientSource).toContain("isPlaying");
     expect(gradientSource).toContain("if (reduceMotion || !isPlaying) return");
   });
@@ -34,9 +32,9 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("function AppleTransportIcon");
     expect(playerSource).toContain("function AppleTransportButton");
     expect(playerSource).toContain("onPressIn={() => animate(0.88)}");
-    expect(playerSource).toContain("type=\"previous\"");
-    expect(playerSource).toContain("type=\"next\"");
-    expect(playerSource).toContain("type={status?.playing ? \"pause\" : \"play\"}");
+    expect(playerSource).toContain('type="previous"');
+    expect(playerSource).toContain('type="next"');
+    expect(playerSource).toContain('type={status?.playing ? "pause" : "play"}');
   });
 
   it("keeps the options sheet fully square so no corners leak at the edges", () => {
