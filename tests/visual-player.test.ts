@@ -12,11 +12,12 @@ describe("player visual motion", () => {
     expect(ambientSource).not.toContain("styles.ambientThree");
   });
 
-  it("uses layered radial gradients and continuous motion for the player background", () => {
-    expect(gradientSource).toContain("RadialGradient");
-    expect(gradientSource).toContain("playerGlowA");
-    expect(gradientSource).toContain("playerGlowB");
-    expect(gradientSource).toContain("rotate");
+  it("uses a strongly blurred cover image with slow motion and crossfade", () => {
+    expect(gradientSource).toContain("Animated.Image");
+    expect(gradientSource).toContain("blurRadius={54}");
+    expect(gradientSource).toContain("duration: 22000");
+    expect(gradientSource).toContain("previousImage");
+    expect(gradientSource).toContain("oldOpacity");
     expect(gradientSource).toContain("Animated.loop");
   });
 
