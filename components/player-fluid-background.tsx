@@ -103,11 +103,11 @@ function PlayerFluidBackgroundImpl({ palette, baseColor, coverImage, isPlaying =
         />
       ) : null}
       {previousLayer ? (
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: Animated.multiply(previousOpacity, 0.1) }]}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: Animated.multiply(previousOpacity, 0.25) }]}>
           <FluidColorField {...fieldStyle} palette={previousLayer.palette} baseColor={previousLayer.baseColor} layerId="fluid-previous" reduceMotion={reduceMotion} isPlaying={isPlaying} quality={quality} />
         </Animated.View>
       ) : null}
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: Animated.multiply(transition, 0.1) }]}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: Animated.multiply(transition, 0.72) }]}>
         <FluidColorField {...fieldStyle} palette={palette} baseColor={baseColor} layerId="fluid-active" reduceMotion={reduceMotion} isPlaying={isPlaying} quality={quality} />
       </Animated.View>
     </View>

@@ -214,6 +214,19 @@ function findBytes(source: Uint8Array, pattern: number[], start = 0) {
   return -1;
 }
 
+// Native extraction is preferred. The JS fallback can otherwise create several
+// full-size copies of a large audio file in memory while converting to Base64.
+const MAX_JS_AUDIO_FALLBACK_BYTES = 32 * 1024 * 1024;
+
+async function canUseJsAudioFallback(uri: string) {
+  try {
+    const info = await FileSystem.getInfoAsync(uri) as FileSystem.FileInfo & { size?: number };
+    return info.exists && (info.size === undefined || info.size <= MAX_JS_AUDIO_FALLBACK_BYTES);
+  } catch {
+    return false;
+  }
+}
+
 function coverCacheKey(uri: string) {
   let hash = 2166136261;
   for (let index = 0; index < uri.length; index += 1) {
@@ -256,19 +269,22 @@ async function readEmbeddedCover(uri?: string) {
     }
   }
   try {
+    if (!(await canUseJsAudioFallback(uri))) return undefined;
     const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
     const bytes = base64ToBytes(base64);
     const tagStart = findBytes(bytes, [0x49, 0x44, 0x33], 0);
     if (tagStart < 0 || bytes.length < tagStart + 10) return undefined;
     const version = bytes[tagStart + 3];
     if (version < 2 || version > 4) return undefined;
-    const headerSize = version === 2 ? 6 : 10;
-    let offset = tagStart + headerSize;
-    const tagSize = version === 4
-      ? ((bytes[tagStart + 6] & 0x7f) << 21) | ((bytes[tagStart + 7] & 0x7f) << 14) | ((bytes[tagStart + 8] & 0x7f) << 7) | (bytes[tagStart + 9] & 0x7f)
-      : ((bytes[tagStart + 6] & 0x7f) << 21) | ((bytes[tagStart + 7] & 0x7f) << 14) | ((bytes[tagStart + 8] & 0x7f) << 7) | (bytes[tagStart + 9] & 0x7f);
+    const frameHeaderSize = version === 2 ? 6 : 10;
+    let offset = tagStart + 10;
+    const tagSize = version === 2
+      ? (bytes[tagStart + 6] << 16) | (bytes[tagStart + 7] << 8) | bytes[tagStart + 8]
+      : version === 4
+        ? ((bytes[tagStart + 6] & 0x7f) << 21) | ((bytes[tagStart + 7] & 0x7f) << 14) | ((bytes[tagStart + 8] & 0x7f) << 7) | (bytes[tagStart + 9] & 0x7f)
+        : ((bytes[tagStart + 6] & 0x7f) << 21) | ((bytes[tagStart + 7] & 0x7f) << 14) | ((bytes[tagStart + 8] & 0x7f) << 7) | (bytes[tagStart + 9] & 0x7f);
     const tagEnd = Math.min(bytes.length, tagStart + 10 + tagSize);
-    while (offset + headerSize < tagEnd) {
+    while (offset + frameHeaderSize < tagEnd) {
       const idLength = version === 2 ? 3 : 4;
       const frameId = String.fromCharCode(...bytes.slice(offset, offset + idLength));
       const frameSize = version === 2
@@ -277,7 +293,7 @@ async function readEmbeddedCover(uri?: string) {
           ? ((bytes[offset + 4] & 0x7f) << 21) | ((bytes[offset + 5] & 0x7f) << 14) | ((bytes[offset + 6] & 0x7f) << 7) | (bytes[offset + 7] & 0x7f)
           : (bytes[offset + 4] << 24) | (bytes[offset + 5] << 16) | (bytes[offset + 6] << 8) | bytes[offset + 7];
       if (!frameId.trim() || frameSize <= 0) break;
-      const frameStart = offset + headerSize;
+      const frameStart = offset + frameHeaderSize;
       const frameEnd = Math.min(tagEnd, frameStart + frameSize);
       const isPicture = frameId === "APIC" || frameId === "PIC";
       if (isPicture && frameEnd > frameStart + 5) {
@@ -370,20 +386,23 @@ async function readEmbeddedAudioMetadata(uri?: string): Promise<EmbeddedAudioMet
     }
   }
   try {
+    if (!(await canUseJsAudioFallback(uri))) return nativeMetadata;
     const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
     const bytes = base64ToBytes(base64);
     const tagStart = findBytes(bytes, [0x49, 0x44, 0x33], 0);
     if (tagStart < 0 || bytes.length < tagStart + 10) return undefined;
     const version = bytes[tagStart + 3];
     if (version < 2 || version > 4) return undefined;
-    const headerSize = version === 2 ? 6 : 10;
-    const tagSize = ((bytes[tagStart + 6] & 0x7f) << 21) | ((bytes[tagStart + 7] & 0x7f) << 14) | ((bytes[tagStart + 8] & 0x7f) << 7) | (bytes[tagStart + 9] & 0x7f);
+    const frameHeaderSize = version === 2 ? 6 : 10;
+    const tagSize = version === 2
+      ? (bytes[tagStart + 6] << 16) | (bytes[tagStart + 7] << 8) | bytes[tagStart + 8]
+      : ((bytes[tagStart + 6] & 0x7f) << 21) | ((bytes[tagStart + 7] & 0x7f) << 14) | ((bytes[tagStart + 8] & 0x7f) << 7) | (bytes[tagStart + 9] & 0x7f);
     const tagEnd = Math.min(bytes.length, tagStart + 10 + tagSize);
     let artist = "";
     let title = "";
     let album = "";
-    let offset = tagStart + headerSize;
-    while (offset + headerSize <= tagEnd) {
+    let offset = tagStart + 10;
+    while (offset + frameHeaderSize <= tagEnd) {
       const idLength = version === 2 ? 3 : 4;
       const frameId = String.fromCharCode(...bytes.slice(offset, offset + idLength));
       const frameSize = version === 2
@@ -392,7 +411,7 @@ async function readEmbeddedAudioMetadata(uri?: string): Promise<EmbeddedAudioMet
           ? ((bytes[offset + 4] & 0x7f) << 21) | ((bytes[offset + 5] & 0x7f) << 14) | ((bytes[offset + 6] & 0x7f) << 7) | (bytes[offset + 7] & 0x7f)
           : (bytes[offset + 4] << 24) | (bytes[offset + 5] << 16) | (bytes[offset + 6] << 8) | bytes[offset + 7];
       if (!frameId.trim() || frameSize <= 0) break;
-      const frameStart = offset + headerSize;
+      const frameStart = offset + frameHeaderSize;
       const frameEnd = Math.min(tagEnd, frameStart + frameSize);
       if (frameEnd > frameStart && (frameId === "TPE1" || frameId === "TP1" || frameId === "TIT2" || frameId === "TT2" || frameId === "TALB" || frameId === "TAL")) {
         const value = decodeId3Text(bytes.slice(frameStart, frameEnd));
@@ -480,19 +499,6 @@ function AppleTransportButton({ type, onPress, accessibilityLabel, size = 52 }: 
   const scale = useRef(new Animated.Value(1)).current;
   const animate = (toValue: number) => Animated.spring(scale, { toValue, useNativeDriver: true, speed: 28, bounciness: 0 }).start();
   return <Pressable onPress={onPress} onPressIn={() => animate(0.88)} onPressOut={() => animate(1)} style={styles.appleTransportButton} accessibilityRole="button" accessibilityLabel={accessibilityLabel}><Animated.View style={{ transform: [{ scale }] }}><AppleTransportIcon type={type} size={size} /></Animated.View></Pressable>;
-}
-
-function RepeatModeIcon({ once, color }: { once: boolean; color: string }) {
-  return (
-    <View style={styles.repeatIcon} pointerEvents="none">
-      <Svg width={30} height={30} viewBox="0 0 42 42" fill="none">
-        <Path d="M15 8H28.5C33.8 8 37.5 11.8 37.5 17V25C37.5 30.2 33.8 34 28.5 34H14" stroke={color} strokeWidth={2.7} strokeLinecap="round" strokeLinejoin="round" />
-        <Path d="M14 27.5L7.5 34L14 40.5" stroke={color} strokeWidth={2.7} strokeLinecap="round" strokeLinejoin="round" />
-        <Path d="M15 8C11.1 8 8.5 10.8 8.5 14.5V20" stroke={color} strokeWidth={2.7} strokeLinecap="round" strokeLinejoin="round" />
-      </Svg>
-      {once && <Text style={[styles.repeatOneBadge, { color }]}>1</Text>}
-    </View>
-  );
 }
 
 export default function HomeScreen() {
@@ -658,6 +664,8 @@ export default function HomeScreen() {
       screenMountedRef.current = false;
       coverScanId.current += 1;
       libraryRefreshId.current += 1;
+      if (seekPreviewFrameRef.current !== null) cancelAnimationFrame(seekPreviewFrameRef.current);
+      seekPreviewFrameRef.current = null;
     };
   }, []);
 
@@ -717,6 +725,7 @@ export default function HomeScreen() {
   const progressWidth = useRef(1);
   const seekStartTime = useRef(0);
   const seekPreviewRef = useRef<number | null>(null);
+  const seekPreviewFrameRef = useRef<number | null>(null);
   const mediaControlRef = useRef<typeof import("expo-media-control") | null>(null);
   const removeMediaListenerRef = useRef<(() => void) | null>(null);
   const mediaControlInitRef = useRef<Promise<void> | null>(null);
@@ -935,8 +944,10 @@ export default function HomeScreen() {
       });
       setTracks(baseTracks);
       const enrichedTracks: Track[] = [];
-      for (let start = 0; start < audioAssets.length; start += 8) {
-        const batch = audioAssets.slice(start, start + 8);
+      // Keep metadata work concurrent in small groups, but publish to React in
+      // larger batches so a large library does not trigger one render per file.
+      for (let start = 0; start < audioAssets.length; start += 24) {
+        const batch = audioAssets.slice(start, start + 24);
         const enriched = await Promise.all(batch.map(async (asset) => {
           if (!isCurrentRefresh()) return null;
           const info = await MediaLibrary.getAssetInfoAsync(asset.id).catch(() => undefined);
@@ -1316,7 +1327,7 @@ export default function HomeScreen() {
         rate,
       ))
       .catch(() => undefined);
-  }, [activeTrack, activeTrack?.id, currentPlaybackTime, playbackSpeed, status?.isLoaded, status?.playing]);
+  }, [activeTrack, activeTrack?.id, currentPlaybackDuration, currentPlaybackTime, playbackSpeed, status?.isLoaded, status?.playing]);
 
   useEffect(() => {
     seekFromMediaControlRef.current = (position) => {
@@ -1342,6 +1353,15 @@ export default function HomeScreen() {
     }
   }
 
+  function publishSeekPreview(value: number | null) {
+    seekPreviewRef.current = value;
+    if (seekPreviewFrameRef.current !== null) return;
+    seekPreviewFrameRef.current = requestAnimationFrame(() => {
+      seekPreviewFrameRef.current = null;
+      setSeekPreviewTime(seekPreviewRef.current);
+    });
+  }
+
   const seekResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
     onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 4 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
@@ -1350,16 +1370,14 @@ export default function HomeScreen() {
       const locationX = event.nativeEvent.locationX ?? 0;
       const tappedTime = duration && progressWidth.current ? Math.max(0, Math.min(duration, (locationX / progressWidth.current) * duration)) : 0;
       seekStartTime.current = tappedTime;
-      seekPreviewRef.current = tappedTime;
       setSeekActive(true);
-      setSeekPreviewTime(tappedTime);
+      publishSeekPreview(tappedTime);
     },
     onPanResponderMove: (_, gesture) => {
       const duration = statusRef.current?.duration || activeTrack?.duration || 0;
       if (!duration || !progressWidth.current) return;
       const nextTime = Math.max(0, Math.min(duration, seekStartTime.current + (gesture.dx / progressWidth.current) * duration));
-      seekPreviewRef.current = nextTime;
-      setSeekPreviewTime(nextTime);
+      publishSeekPreview(nextTime);
     },
     onPanResponderRelease: () => {
       const finalTime = seekPreviewRef.current;
@@ -1367,8 +1385,7 @@ export default function HomeScreen() {
         audioPlayer.seekTo(finalTime);
       }
       seekStartTime.current = finalTime ?? statusRef.current?.currentTime ?? seekStartTime.current;
-      seekPreviewRef.current = null;
-      setSeekPreviewTime(null);
+      publishSeekPreview(null);
       setSeekActive(false);
     },
     onPanResponderTerminate: () => {
@@ -1377,8 +1394,7 @@ export default function HomeScreen() {
         audioPlayer.seekTo(finalTime);
       }
       seekStartTime.current = finalTime ?? statusRef.current?.currentTime ?? seekStartTime.current;
-      seekPreviewRef.current = null;
-      setSeekPreviewTime(null);
+      publishSeekPreview(null);
       setSeekActive(false);
     },
   }), [activeTrack?.duration, audioPlayer]);
@@ -1405,12 +1421,6 @@ export default function HomeScreen() {
     syncMediaControlMetadata(nextTrack, nextTrack.duration || 0);
     void playTrack(nextTrack, { openPlayer, autoPlay: true });
   }
-  function cycleRepeatMode() {
-    const nextMode = playMode === "off" ? "auto" : playMode === "auto" ? "repeat" : "off";
-    setPlayMode(nextMode);
-    // Repetição é independente da fila e não ativa modos ocultos.
-  }
-
   playTrackRef.current = playTrack;
   skipRef.current = skip;
 

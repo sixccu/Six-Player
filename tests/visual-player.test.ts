@@ -44,6 +44,11 @@ describe("player visual motion", () => {
     expect(backgroundSource).toContain("reduceMotion");
     expect(backgroundSource).toContain("OVERSCAN_X");
     expect(backgroundSource).toContain("OVERSCAN_Y");
+    expect(backgroundSource).toContain("blurRadius={20}");
+    expect(backgroundSource).toContain("opacity: 0.18");
+    expect(backgroundSource).toContain('quality = reduceMotion ? "low"');
+    expect(fieldSource).toContain('quality === "low" ? 3 : quality === "medium" ? 4 : 6');
+    expect(fieldSource).toContain("quality?: \"high\" | \"medium\" | \"low\"");
     expect(playerSource).toContain("PlayerFluidBackground");
     expect(playerSource).toContain("buildFluidPalette");
     expect(playerSource).toContain("buildFluidBaseColor");

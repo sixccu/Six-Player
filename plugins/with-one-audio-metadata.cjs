@@ -69,9 +69,15 @@ class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) 
         val picture = retriever.embeddedPicture
         if (picture != null && picture.isNotEmpty()) {
           val extension = if (picture.size >= 8 && picture[0] == 0x89.toByte() && picture[1] == 0x50.toByte() && picture[2] == 0x4e.toByte() && picture[3] == 0x47.toByte()) "png" else "jpg"
-          val cover = File(reactContext.filesDir, "one-cover-\${stableHash(uriString)}.\$extension")
-          if (!cover.exists() || cover.length() != picture.size.toLong()) FileOutputStream(cover).use { it.write(picture) }
-          result.putString("coverUri", Uri.fromFile(cover).toString())
+          // Keep artwork files bounded: notification/player artwork does not
+          // need a multi-megapixel original and large embedded images can cause
+          // storage and decode spikes during a library scan.
+          val maxArtworkBytes = 8L * 1024L * 1024L
+          if (picture.size.toLong() <= maxArtworkBytes) {
+            val cover = File(reactContext.filesDir, "one-cover-\${stableHash(uriString)}.\$extension")
+            if (!cover.exists() || cover.length() != picture.size.toLong()) FileOutputStream(cover).use { it.write(picture) }
+            result.putString("coverUri", Uri.fromFile(cover).toString())
+          }
           // Do not decode a full-resolution embedded artwork just to extract
           // colours. A small sampled bitmap is enough and avoids large heap
           // spikes/OOMs on album art exported at 4K or higher.

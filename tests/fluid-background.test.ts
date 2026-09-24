@@ -154,6 +154,9 @@ describe("native cover palette extraction", () => {
     expect(pluginSource).toContain("RGBToHSV");
     expect(pluginSource).toContain('result.putArray("coverColors", coverColors)');
     expect(pluginSource).toContain("selectedHues");
+    expect(pluginSource).toContain("inJustDecodeBounds = true");
+    expect(pluginSource).toContain("options.inSampleSize = sampleSize");
+    expect(pluginSource).toContain("Bitmap.Config.RGB_565");
   });
 
   it("carries the extracted palette from the native reader into the player", () => {
