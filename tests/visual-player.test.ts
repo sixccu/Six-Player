@@ -12,20 +12,17 @@ describe("player visual motion", () => {
     expect(ambientSource).not.toContain("styles.ambientThree");
   });
 
-  it("uses a strongly blurred cover image with slow motion and crossfade", () => {
-    expect(gradientSource).toContain("Animated.Image");
-    expect(gradientSource).toContain("blurRadius={54}");
-    expect(gradientSource).toContain("duration: 1200");
-    expect(gradientSource).toContain("duration: 900");
-    expect(gradientSource).toContain("Animated.sequence");
-    expect(gradientSource).toContain("toValue: 0");
-    expect(gradientSource).toContain("resetBeforeIteration: false");
+  it("uses a fluid radial-gradient background with crossfade and GPU transforms", () => {
+    expect(gradientSource).toContain("RadialGradient");
+    expect(gradientSource).toContain("<Stop offset=\"0\"");
+    expect(gradientSource).toContain("Animated.loop");
+    expect(gradientSource).toContain("duration: 10500");
     expect(gradientSource).toContain("scaleX");
     expect(gradientSource).toContain("scaleY");
+    expect(gradientSource).toContain("pointerEvents=\"none\"");
+    expect(gradientSource).toContain("resetBeforeIteration: false");
     expect(gradientSource).toContain("reduceMotion");
-    expect(gradientSource).toContain("previousImage");
     expect(gradientSource).toContain("oldOpacity");
-    expect(gradientSource).toContain("Animated.loop");
     expect(gradientSource).toContain("isPlaying");
     expect(gradientSource).toContain("if (reduceMotion || !isPlaying) return");
   });
@@ -44,7 +41,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('overflow: "hidden"');
   });
 
-  it("keeps the two initial ambient lights smaller", () => {
+  it("keeps the two initial ambient lights unchanged", () => {
     expect(ambientSource).toContain("width: 420");
     expect(ambientSource).toContain("width: 390");
     expect(ambientSource).toContain("duration: 18000");

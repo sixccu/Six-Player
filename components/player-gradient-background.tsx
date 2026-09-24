@@ -1,18 +1,74 @@
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, ImageSourcePropType, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Animated, Easing, ImageSourcePropType, StyleSheet, useWindowDimensions, View } from "react-native";
+import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
 
 type PlayerGradientBackgroundProps = {
   image: ImageSourcePropType;
+  colors?: string[];
   isPlaying?: boolean;
 };
 
-export function PlayerGradientBackground({ image, isPlaying = true }: PlayerGradientBackgroundProps) {
+type FluidBlobProps = {
+  color: string;
+  phase: Animated.Value;
+  index: number;
+  width: number;
+  height: number;
+  opacity: Animated.AnimatedInterpolation<number>;
+};
+
+function FluidBlob({ color, phase, index, width, height, opacity }: FluidBlobProps) {
+  const size = Math.max(width * 0.92, height * 0.48, 430);
+  const gradientId = `fluid-${index}-${color.replace(/[^a-zA-Z0-9]/g, "")}`;
+  const startX = width + size * (0.35 + index * 0.18);
+  const endX = -size * (1.05 + index * 0.12);
+  const yCenter = height * (0.16 + (index % 4) * 0.24);
+  const x = phase.interpolate({
+    inputRange: [0, 0.22, 0.48, 0.74, 1],
+    outputRange: [startX, startX * 0.48, width * 0.18 - index * 22, -width * 0.28 - index * 18, endX],
+  });
+  const y = phase.interpolate({
+    inputRange: [0, 0.24, 0.5, 0.76, 1],
+    outputRange: [yCenter + 26, yCenter - 34 - index * 7, yCenter + 22, yCenter - 24, yCenter + 18],
+  });
+  const scale = phase.interpolate({
+    inputRange: [0, 0.3, 0.58, 0.82, 1],
+    outputRange: [0.98 + index * 0.03, 1.08, 0.94 + index * 0.04, 1.1, 1.02],
+  });
+  const skewScaleX = phase.interpolate({
+    inputRange: [0, 0.28, 0.56, 0.8, 1],
+    outputRange: [1, 1.12, 0.92, 1.08, 1],
+  });
+  const skewScaleY = phase.interpolate({
+    inputRange: [0, 0.28, 0.56, 0.8, 1],
+    outputRange: [1, 0.9, 1.14, 0.94, 1],
+  });
+
+  return (
+    <Animated.View pointerEvents="none" style={[styles.blob, { width: size, height: size, opacity, transform: [{ translateX: x }, { translateY: y }, { scale }, { scaleX: skewScaleX }, { scaleY: skewScaleY }] }]}>
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        <Defs>
+          <RadialGradient id={gradientId} cx="50%" cy="50%" rx="52%" ry="52%">
+            <Stop offset="0" stopColor={color} stopOpacity="0.92" />
+            <Stop offset="0.46" stopColor={color} stopOpacity="0.62" />
+            <Stop offset="0.78" stopColor={color} stopOpacity="0.22" />
+            <Stop offset="1" stopColor={color} stopOpacity="0" />
+          </RadialGradient>
+        </Defs>
+        <Circle cx="50" cy="50" r="50" fill={`url(#${gradientId})`} />
+      </Svg>
+    </Animated.View>
+  );
+}
+
+export function PlayerGradientBackground({ image: _image, colors = ["#7b1fa2", "#4a148c", "#ad1457", "#1a237e"], isPlaying = true }: PlayerGradientBackgroundProps) {
+  const { width, height } = useWindowDimensions();
   const phase = useRef(new Animated.Value(0)).current;
   const transition = useRef(new Animated.Value(1)).current;
-  const previousImageRef = useRef(image);
-  const animationRef = useRef<Animated.CompositeAnimation | null>(null);
-  const [previousImage, setPreviousImage] = useState(image);
+  const previousColorsRef = useRef(colors);
+  const [previousColors, setPreviousColors] = useState(colors);
   const [reduceMotion, setReduceMotion] = useState(false);
+  const palette = (colors.length ? colors : ["#7b1fa2", "#4a148c", "#ad1457", "#1a237e"]).slice(0, 4);
 
   useEffect(() => {
     let mounted = true;
@@ -27,70 +83,47 @@ export function PlayerGradientBackground({ image, isPlaying = true }: PlayerGrad
   }, []);
 
   useEffect(() => {
-    animationRef.current?.stop();
-    animationRef.current = null;
     if (reduceMotion || !isPlaying) return;
-
-    // The final keyframe returns to the starting phase; resetBeforeIteration=false
-    // lets the next loop continue naturally instead of snapping back.
     const animation = Animated.loop(
-      Animated.sequence([
-        Animated.timing(phase, { toValue: 0.18, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(phase, { toValue: 0.42, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(phase, { toValue: 0.68, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(phase, { toValue: 0.86, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(phase, { toValue: 1, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(phase, { toValue: 0.82, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(phase, { toValue: 0.56, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(phase, { toValue: 0.28, duration: 600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(phase, { toValue: 0, duration: 600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      ]),
+      Animated.timing(phase, {
+        toValue: 1,
+        duration: 10500,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
       { resetBeforeIteration: false },
     );
-    animationRef.current = animation;
     animation.start();
-    return () => {
-      animation.stop();
-      if (animationRef.current === animation) animationRef.current = null;
-    };
+    return () => animation.stop();
   }, [isPlaying, phase, reduceMotion]);
 
   useEffect(() => {
-    const previous = previousImageRef.current;
-    if (JSON.stringify(previous) === JSON.stringify(image)) return;
-
-    setPreviousImage(previous);
-    previousImageRef.current = image;
+    const nextColors = colors.slice(0, 4);
+    const previous = previousColorsRef.current;
+    if (JSON.stringify(previous) === JSON.stringify(nextColors)) return;
+    setPreviousColors(previous);
+    previousColorsRef.current = nextColors;
     transition.stopAnimation();
     transition.setValue(0);
-    Animated.timing(transition, {
-      toValue: 1,
-      duration: 1200,
-      easing: Easing.inOut(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
-  }, [image, transition]);
+    Animated.timing(transition, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }).start();
+  }, [colors, transition]);
 
   const oldOpacity = transition.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
-  const scale = phase.interpolate({ inputRange: [0, 0.18, 0.42, 0.68, 0.86, 1], outputRange: [1.06, 1.1, 1.14, 1.12, 1.08, 1.06] });
-  const scaleX = phase.interpolate({ inputRange: [0, 0.25, 0.52, 0.78, 1], outputRange: [1, 1.024, 0.98, 1.02, 1] });
-  const scaleY = phase.interpolate({ inputRange: [0, 0.25, 0.52, 0.78, 1], outputRange: [1, 0.98, 1.025, 0.99, 1] });
-  const translateX = phase.interpolate({ inputRange: [0, 0.2, 0.45, 0.7, 0.9, 1], outputRange: [-16, -3, 12, 5, -10, -16] });
-  const translateY = phase.interpolate({ inputRange: [0, 0.2, 0.45, 0.7, 0.9, 1], outputRange: [10, 2, -9, 7, 2, 10] });
-  const imageTransform = [{ translateX }, { translateY }, { scale }, { scaleX }, { scaleY }];
+  const activeOpacity = transition.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Animated.Image source={previousImage} blurRadius={54} resizeMode="cover" style={[styles.cover, { opacity: oldOpacity, transform: imageTransform }]} />
-      <Animated.Image source={image} blurRadius={54} resizeMode="cover" style={[styles.cover, { opacity: transition, transform: imageTransform }]} />
-      <View pointerEvents="none" style={styles.colorWash} />
+      <View pointerEvents="none" style={styles.layers}>
+        {previousColors.slice(0, 4).map((color, index) => <FluidBlob key={`old-${index}-${color}`} color={color} phase={phase} index={index} width={width} height={height} opacity={oldOpacity} />)}
+        {palette.map((color, index) => <FluidBlob key={`active-${index}-${color}`} color={color} phase={phase} index={index} width={width} height={height} opacity={activeOpacity} />)}
+      </View>
       <View pointerEvents="none" style={styles.readabilityOverlay} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  cover: { ...StyleSheet.absoluteFillObject },
-  colorWash: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(255,255,255,0.045)" },
-  readabilityOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.25)" },
+  layers: { ...StyleSheet.absoluteFillObject, overflow: "hidden", backgroundColor: "#120b1d" },
+  blob: { position: "absolute", left: 0, top: 0 },
+  readabilityOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.23)" },
 });
