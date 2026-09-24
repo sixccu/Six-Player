@@ -15,8 +15,12 @@ describe("player visual motion", () => {
   it("uses a strongly blurred cover image with slow motion and crossfade", () => {
     expect(gradientSource).toContain("Animated.Image");
     expect(gradientSource).toContain("blurRadius={54}");
-    expect(gradientSource).toContain("duration: 2600");
-    expect(gradientSource).toContain("toValue: 0.46");
+    expect(gradientSource).toContain("duration: 2400");
+    expect(gradientSource).toContain("Animated.sequence");
+    expect(gradientSource).toContain("toValue: 0");
+    expect(gradientSource).toContain("resetBeforeIteration: false");
+    expect(gradientSource).toContain("scaleX");
+    expect(gradientSource).toContain("scaleY");
     expect(gradientSource).toContain("reduceMotion");
     expect(gradientSource).toContain("previousImage");
     expect(gradientSource).toContain("oldOpacity");
@@ -46,6 +50,9 @@ describe("player visual motion", () => {
 
   it("uses the compact player layout in split-screen height", () => {
     expect(playerSource).toContain("windowWidth < 520 || windowHeight < 760");
+    expect(playerSource).toContain("const isLandscape = windowWidth > windowHeight");
+    expect(playerSource).toContain("styles.playerScreenLandscape");
+    expect(playerSource).toContain("styles.playerColumnLandscape");
     expect(playerSource).toContain("playerVerticalBudget");
     expect(playerSource).toContain("Math.min(windowHeight * 0.42, playerVerticalBudget)");
   });

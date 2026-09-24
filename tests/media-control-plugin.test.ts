@@ -117,6 +117,8 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain('playerModalRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.001)" }');
     expect(playerSource).toContain("Gesture.Pan()");
     expect(playerSource).toContain(".runOnJS(true)");
+    expect(playerSource).toContain(".activeOffsetY(4)");
+    expect(playerSource).toContain(".failOffsetX([-72, 72])");
     expect(playerSource).toContain("gesture.translationY >= 120");
     expect(playerSource).toContain("playerDismissOffset.setValue(Math.max(0, gesture.translationY))");
   });

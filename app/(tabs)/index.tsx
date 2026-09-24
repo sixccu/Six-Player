@@ -466,7 +466,7 @@ export default function HomeScreen() {
   const playerDismissOffset = useRef(new Animated.Value(0)).current;
   const playerDismissInProgress = useRef(false);
   const [isExpanded, setIsExpanded] = useState(false);
-  const isLandscape = false;
+  const isLandscape = windowWidth > windowHeight;
   const isCompactWidth = windowWidth < 520 || windowHeight < 760;
   const compactAvailableWidth = Math.max(160, windowWidth - insets.left - insets.right - 40);
   const playerVerticalBudget = Math.max(160, windowHeight - insets.top - insets.bottom - 360);
@@ -540,8 +540,8 @@ export default function HomeScreen() {
 
   const playerDismissGesture = useMemo(() => Gesture.Pan()
     .runOnJS(true)
-    .activeOffsetY(8)
-    .failOffsetX([-24, 24])
+    .activeOffsetY(4)
+    .failOffsetX([-72, 72])
     .shouldCancelWhenOutside(false)
     .onBegin(() => {
       playerDismissOffset.stopAnimation();
@@ -1398,7 +1398,7 @@ export default function HomeScreen() {
         )}
       </View>
       <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => { if (playerDismissInProgress.current) return; playerDismissOffset.setValue(windowHeight); Animated.spring(playerDismissOffset, { toValue: 0, useNativeDriver: true, speed: 16, bounciness: 3 }).start(); }} onRequestClose={closePlayer}>
-        <View pointerEvents="box-none" style={styles.playerModalRoot}><GestureDetector gesture={playerDismissGesture}><Animated.View style={[styles.playerScreen, { backgroundColor: wallpaperTheme.accent, paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20, transform: [{ translateY: playerDismissOffset }] }]}>{activeTrack && <PlayerGradientBackground image={activeCover} isPlaying={Boolean(status?.playing)} />}<View style={styles.playerColumn}><View style={styles.playerTopBar} />
+        <View pointerEvents="box-none" style={styles.playerModalRoot}><GestureDetector gesture={playerDismissGesture}><Animated.View style={[styles.playerScreen, isLandscape && styles.playerScreenLandscape, { backgroundColor: wallpaperTheme.accent, paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20, transform: [{ translateY: playerDismissOffset }] }]}>{activeTrack && <PlayerGradientBackground image={activeCover} isPlaying={Boolean(status?.playing)} />}<View style={[styles.playerColumn, isLandscape && styles.playerColumnLandscape]}><View style={styles.playerTopBar} />
           {activeTrack && <>
             <Animated.View pointerEvents="none" style={[styles.cover, { width: isCompactWidth ? playerCoverSize : "100%", height: isCompactWidth ? playerCoverSize : undefined, aspectRatio: 1, marginTop: isCompactWidth ? 28 : 116, transform: [{ scale: coverScale }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
             <View style={styles.playerMetaRow}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text></View><Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text></View><View style={styles.playerMetaActions}><Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={28} color="#fff" /></Pressable><Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name="more-vert" size={28} color="#fff" /></Pressable></View></View>

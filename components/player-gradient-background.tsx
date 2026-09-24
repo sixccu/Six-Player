@@ -7,7 +7,7 @@ type PlayerGradientBackgroundProps = {
 };
 
 export function PlayerGradientBackground({ image, isPlaying = true }: PlayerGradientBackgroundProps) {
-  const drift = useRef(new Animated.Value(0)).current;
+  const phase = useRef(new Animated.Value(0)).current;
   const transition = useRef(new Animated.Value(1)).current;
   const previousImageRef = useRef(image);
   const animationRef = useRef<Animated.CompositeAnimation | null>(null);
@@ -31,17 +31,21 @@ export function PlayerGradientBackground({ image, isPlaying = true }: PlayerGrad
     animationRef.current = null;
     if (reduceMotion || !isPlaying) return;
 
+    // The final keyframe returns to the starting phase; resetBeforeIteration=false
+    // lets the next loop continue naturally instead of snapping back.
     const animation = Animated.loop(
       Animated.sequence([
-        Animated.timing(drift, { toValue: 0.18, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(drift, { toValue: 0.46, duration: 2600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(drift, { toValue: 0.72, duration: 2500, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(drift, { toValue: 0.94, duration: 2300, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(drift, { toValue: 0.78, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(drift, { toValue: 0.5, duration: 2500, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(drift, { toValue: 0.22, duration: 2500, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(drift, { toValue: 0, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(phase, { toValue: 0.18, duration: 2000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(phase, { toValue: 0.42, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(phase, { toValue: 0.68, duration: 2400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(phase, { toValue: 0.86, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(phase, { toValue: 1, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(phase, { toValue: 0.82, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(phase, { toValue: 0.56, duration: 2400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(phase, { toValue: 0.28, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(phase, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ]),
+      { resetBeforeIteration: false },
     );
     animationRef.current = animation;
     animation.start();
@@ -49,7 +53,7 @@ export function PlayerGradientBackground({ image, isPlaying = true }: PlayerGrad
       animation.stop();
       if (animationRef.current === animation) animationRef.current = null;
     };
-  }, [drift, isPlaying, reduceMotion]);
+  }, [isPlaying, phase, reduceMotion]);
 
   useEffect(() => {
     const previous = previousImageRef.current;
@@ -68,10 +72,12 @@ export function PlayerGradientBackground({ image, isPlaying = true }: PlayerGrad
   }, [image, transition]);
 
   const oldOpacity = transition.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
-  const scale = drift.interpolate({ inputRange: [0, 0.46, 0.94, 1], outputRange: [1.08, 1.095, 1.11, 1.08] });
-  const translateX = drift.interpolate({ inputRange: [0, 0.46, 0.94, 1], outputRange: [-7, 3, 7, -7] });
-  const translateY = drift.interpolate({ inputRange: [0, 0.46, 0.94, 1], outputRange: [5, -3, 4, 5] });
-  const imageTransform = [{ translateX }, { translateY }, { scale }];
+  const scale = phase.interpolate({ inputRange: [0, 0.18, 0.42, 0.68, 0.86, 1], outputRange: [1.08, 1.092, 1.105, 1.095, 1.085, 1.08] });
+  const scaleX = phase.interpolate({ inputRange: [0, 0.25, 0.52, 0.78, 1], outputRange: [1, 1.012, 0.995, 1.01, 1] });
+  const scaleY = phase.interpolate({ inputRange: [0, 0.25, 0.52, 0.78, 1], outputRange: [1, 0.995, 1.012, 1.002, 1] });
+  const translateX = phase.interpolate({ inputRange: [0, 0.2, 0.45, 0.7, 0.9, 1], outputRange: [-7, -1, 5, 2, -4, -7] });
+  const translateY = phase.interpolate({ inputRange: [0, 0.2, 0.45, 0.7, 0.9, 1], outputRange: [5, 1, -4, 3, 1, 5] });
+  const imageTransform = [{ translateX }, { translateY }, { scale }, { scaleX }, { scaleY }];
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
