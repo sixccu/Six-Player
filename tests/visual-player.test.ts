@@ -15,9 +15,15 @@ describe("player visual motion", () => {
   it("keeps the reference blurred-cover visual with stronger motion", () => {
     expect(gradientSource).toContain("Animated.Image");
     expect(gradientSource).toContain("blurRadius={54}");
-    expect(gradientSource).toContain("duration: 1500");
+    expect(gradientSource).toContain("FluidRegion");
+    expect(gradientSource).toContain("phaseA");
+    expect(gradientSource).toContain("phaseB");
+    expect(gradientSource).toContain("phaseC");
+    expect(gradientSource).toContain("makeMotion(phaseA, 14500");
+    expect(gradientSource).toContain("makeMotion(phaseB, 17100");
+    expect(gradientSource).toContain("makeMotion(phaseC, 21300");
     expect(gradientSource).toContain("Animated.sequence");
-    expect(gradientSource).toContain("resetBeforeIteration: false");
+    expect(gradientSource).toContain("rotate");
     expect(gradientSource).toContain("scaleX");
     expect(gradientSource).toContain("scaleY");
     expect(gradientSource).toContain("reduceMotion");
@@ -26,9 +32,8 @@ describe("player visual motion", () => {
     expect(gradientSource).toContain("Animated.loop");
     expect(gradientSource).toContain("isPlaying");
     expect(gradientSource).toContain("if (reduceMotion || !isPlaying) return");
-    expect(gradientSource).toContain("fluidTransformA");
-    expect(gradientSource).toContain("fluidTransformB");
-    expect(gradientSource).toContain("fluidOpacityA");
+    expect(gradientSource).toContain("widthRatio");
+    expect(gradientSource).toContain("heightRatio");
     expect(playerSource).toContain("min: 0.65, max: 1.5");
     expect(playerSource).not.toContain("styles.speedSliderThumb");
   });
