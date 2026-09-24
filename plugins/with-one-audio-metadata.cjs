@@ -20,6 +20,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.WritableArray
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import java.io.File
@@ -73,7 +74,7 @@ class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) 
           result.putString("coverUri", Uri.fromFile(cover).toString())
           val bitmap = BitmapFactory.decodeByteArray(picture, 0, picture.size)
           if (bitmap != null) {
-            val step = maxOf(1, maxOf(bitmap.width, bitmap.height) / 24)
+            val step = maxOf(1, maxOf(bitmap.width, bitmap.height) / 48)
             var red = 0L
             var green = 0L
             var blue = 0L
@@ -82,6 +83,13 @@ class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) 
             var fallbackGreen = 0L
             var fallbackBlue = 0L
             var fallbackCount = 0L
+            // Coarse hue/saturation/value histogram used to recover a small
+            // palette from the artwork instead of a single averaged colour.
+            val bucketCounts = LongArray(144)
+            val bucketRed = LongArray(144)
+            val bucketGreen = LongArray(144)
+            val bucketBlue = LongArray(144)
+            val hsv = FloatArray(3)
             var y = 0
             while (y < bitmap.height) {
               var x = 0
@@ -105,6 +113,17 @@ class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) 
                     blue += sampleBlue
                     count += 1
                   }
+                  android.graphics.Color.RGBToHSV(sampleRed, sampleGreen, sampleBlue, hsv)
+                  if (hsv[2] >= 0.12f && hsv[1] >= 0.12f) {
+                    val hueBucket = minOf(11, (hsv[0] / 30f).toInt())
+                    val saturationBucket = minOf(2, (hsv[1] * 3f).toInt())
+                    val valueBucket = minOf(2, (hsv[2] * 3f).toInt())
+                    val bucket = (hueBucket * 12) + (saturationBucket * 3) + valueBucket
+                    bucketCounts[bucket] += 1L
+                    bucketRed[bucket] += sampleRed
+                    bucketGreen[bucket] += sampleGreen
+                    bucketBlue[bucket] += sampleBlue
+                  }
                 }
                 x += step
               }
@@ -119,6 +138,38 @@ class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) 
             if (count > 0) {
               result.putString("dominantColor", "#%02x%02x%02x".format((red / count).toInt(), (green / count).toInt(), (blue / count).toInt()))
             }
+            val ranked = ArrayList<Int>()
+            for (bucket in 0 until 144) if (bucketCounts[bucket] > 0L) ranked.add(bucket)
+            ranked.sortWith(Comparator { first, second ->
+              val firstScore = bucketCounts[first] * (10L + (first % 3) * 4L)
+              val secondScore = bucketCounts[second] * (10L + (second % 3) * 4L)
+              secondScore.compareTo(firstScore)
+            })
+            val coverColors: WritableArray = Arguments.createArray()
+            val selectedHues = ArrayList<Float>()
+            val minimumSamples = maxOf(2L, fallbackCount / 400L)
+            for (bucket in ranked) {
+              if (selectedHues.size >= 5) break
+              if (bucketCounts[bucket] < minimumSamples) continue
+              val averageRed = (bucketRed[bucket] / bucketCounts[bucket]).toInt()
+              val averageGreen = (bucketGreen[bucket] / bucketCounts[bucket]).toInt()
+              val averageBlue = (bucketBlue[bucket] / bucketCounts[bucket]).toInt()
+              android.graphics.Color.RGBToHSV(averageRed, averageGreen, averageBlue, hsv)
+              val bucketHue = hsv[0]
+              var tooClose = false
+              for (existing in selectedHues) {
+                val difference = if (existing > bucketHue) existing - bucketHue else bucketHue - existing
+                val separation = if (difference < 180f) difference else 360f - difference
+                if (separation < 32f) {
+                  tooClose = true
+                  break
+                }
+              }
+              if (tooClose) continue
+              selectedHues.add(bucketHue)
+              coverColors.pushString("#%02x%02x%02x".format(averageRed, averageGreen, averageBlue))
+            }
+            if (coverColors.size() > 0) result.putArray("coverColors", coverColors)
             bitmap.recycle()
           }
         }

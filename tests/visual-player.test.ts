@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
 const ambientSource = readFileSync("components/ambient-lights.tsx", "utf8");
-const gradientSource = readFileSync("components/player-gradient-background.tsx", "utf8");
+const backgroundSource = readFileSync("components/player-fluid-background.tsx", "utf8");
+const fieldSource = readFileSync("components/fluid-color-field.tsx", "utf8");
+const paletteSource = readFileSync("lib/fluid-palette.ts", "utf8");
+const shapeSource = readFileSync("lib/fluid-shape.ts", "utf8");
 const playerSource = readFileSync("app/(tabs)/index.tsx", "utf8");
 
 describe("player visual motion", () => {
@@ -12,28 +15,39 @@ describe("player visual motion", () => {
     expect(ambientSource).not.toContain("styles.ambientThree");
   });
 
-  it("keeps the reference blurred-cover visual with stronger motion", () => {
-    expect(gradientSource).toContain("Animated.Image");
-    expect(gradientSource).toContain("blurRadius={54}");
-    expect(gradientSource).toContain("FluidRegion");
-    expect(gradientSource).toContain("phaseA");
-    expect(gradientSource).toContain("phaseB");
-    expect(gradientSource).toContain("phaseC");
-    expect(gradientSource).toContain("makeMotion(phaseA, 14500");
-    expect(gradientSource).toContain("makeMotion(phaseB, 17100");
-    expect(gradientSource).toContain("makeMotion(phaseC, 21300");
-    expect(gradientSource).toContain("Animated.sequence");
-    expect(gradientSource).toContain("rotate");
-    expect(gradientSource).toContain("scaleX");
-    expect(gradientSource).toContain("scaleY");
-    expect(gradientSource).toContain("reduceMotion");
-    expect(gradientSource).toContain("previousImage");
-    expect(gradientSource).toContain("oldOpacity");
-    expect(gradientSource).toContain("Animated.loop");
-    expect(gradientSource).toContain("isPlaying");
-    expect(gradientSource).toContain("if (reduceMotion || !isPlaying) return");
-    expect(gradientSource).toContain("widthRatio");
-    expect(gradientSource).toContain("heightRatio");
+  it("draws an animated fluid field instead of a static linear gradient", () => {
+    expect(backgroundSource).toContain("FluidColorField");
+    expect(fieldSource).toContain("FluidBlob");
+    expect(fieldSource).toContain("RadialGradient");
+    expect(fieldSource).toContain("buildFluidBlobs");
+    expect(fieldSource).toContain("Animated.loop");
+    expect(fieldSource).toContain("useNativeDriver: true");
+    expect(fieldSource).toContain("translateX");
+    expect(fieldSource).toContain("translateY");
+    expect(fieldSource).toContain("scaleX");
+    expect(fieldSource).toContain("scaleY");
+    expect(fieldSource).toContain("rotate");
+    expect(fieldSource).toContain("reduceMotion");
+    expect(fieldSource).toContain("isPlaying");
+    expect(fieldSource).not.toContain("LinearGradient");
+    expect(fieldSource).not.toContain("borderRadius");
+    expect(paletteSource).toContain("buildFluidPalette");
+    expect(paletteSource).toContain("buildFluidBaseColor");
+    expect(paletteSource).toContain("buildFluidBlobs");
+    expect(paletteSource).toContain("HUE_OFFSETS");
+    expect(paletteSource).toContain("dominantColor");
+    expect(shapeSource).toContain("organicCorePath");
+    expect(shapeSource).toContain("closedCurvePath");
+    expect(backgroundSource).toContain("previousLayer");
+    expect(backgroundSource).toContain("previousOpacity");
+    expect(backgroundSource).toContain("Animated.timing");
+    expect(backgroundSource).toContain("reduceMotion");
+    expect(backgroundSource).toContain("OVERSCAN_X");
+    expect(backgroundSource).toContain("OVERSCAN_Y");
+    expect(playerSource).toContain("PlayerFluidBackground");
+    expect(playerSource).toContain("buildFluidPalette");
+    expect(playerSource).toContain("buildFluidBaseColor");
+    expect(playerSource).not.toContain("PlayerGradientBackground");
     expect(playerSource).toContain("min: 0.65, max: 1.5");
     expect(playerSource).not.toContain("styles.speedSliderThumb");
   });

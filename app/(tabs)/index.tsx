@@ -31,10 +31,14 @@ import {
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { ScreenContainer } from "@/components/screen-container";
 import { AmbientLights } from "@/components/ambient-lights";
-import { PlayerGradientBackground } from "@/components/player-gradient-background";
+import { PlayerFluidBackground } from "@/components/player-fluid-background";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { getWallpaperTheme } from "@/lib/wallpaper-theme";
+import {
+  buildFluidBaseColor,
+  buildFluidPalette,
+} from "@/lib/fluid-palette";
 import { formatPlaybackSpeed, normalizePlaybackSpeed, playbackSpeedFromOffset, playbackSpeedProgress } from "@/lib/playback-speed";
 import { applyPlaybackRateWithPitchShift } from "@/lib/playback-rate";
 
@@ -51,6 +55,7 @@ type Track = {
   duration?: number;
   coverUri?: string;
   dominantColor?: string;
+  coverColors?: string[];
   assetId?: string;
   bitrateMbps?: number;
 };
@@ -295,6 +300,7 @@ type EmbeddedAudioMetadata = {
   album?: string;
   coverUri?: string;
   dominantColor?: string;
+  coverColors?: string[];
   bitrate?: string | number;
 };
 
@@ -321,7 +327,7 @@ async function readEmbeddedAudioMetadata(uri?: string): Promise<EmbeddedAudioMet
       } | undefined;
       if (nativeReader?.getMetadata) {
         nativeMetadata = (await nativeReader.getMetadata(uri)) ?? undefined;
-        if (nativeMetadata?.artist || nativeMetadata?.title || nativeMetadata?.album || nativeMetadata?.coverUri || nativeMetadata?.dominantColor || nativeMetadata?.bitrate) return nativeMetadata;
+        if (nativeMetadata?.artist || nativeMetadata?.title || nativeMetadata?.album || nativeMetadata?.coverUri || nativeMetadata?.dominantColor || nativeMetadata?.coverColors?.length || nativeMetadata?.bitrate) return nativeMetadata;
       }
     } catch {
       // Expo Go e builds antigas podem não conter o módulo nativo.
@@ -491,7 +497,17 @@ export default function HomeScreen() {
   const selectedFolderRef = useRef<TrackFolder | null>(selectedFolder);
   const activeTrackColor = activeTrack?.dominantColor
     ?? tracks.find((track) => track.id === activeTrack?.id)?.dominantColor;
+  const activeCoverColors = activeTrack?.coverColors
+    ?? tracks.find((track) => track.id === activeTrack?.id)?.coverColors;
   const wallpaperTheme = useMemo(() => getWallpaperTheme(activeTrackColor), [activeTrackColor]);
+  const fluidPalette = useMemo(
+    () => buildFluidPalette({ dominantColor: activeTrackColor, coverPalette: activeCoverColors }),
+    [activeTrackColor, activeCoverColors],
+  );
+  const fluidBaseColor = useMemo(
+    () => buildFluidBaseColor({ dominantColor: activeTrackColor, coverPalette: activeCoverColors }),
+    [activeTrackColor, activeCoverColors],
+  );
 
   function openPlayer() {
     if (playerDismissInProgress.current) return;
@@ -820,7 +836,7 @@ export default function HomeScreen() {
       let coverCache: Record<string, string> = {};
       try { coverCache = storedCovers ? JSON.parse(storedCovers) : {}; } catch { coverCache = {}; }
       const storedMetadata = await AsyncStorage.getItem("one.metadataCache.v2").catch(() => null);
-      let metadataCache: Record<string, { uri: string; title: string; artist: string; album?: string; coverUri?: string; dominantColor?: string; bitrateMbps?: number }> = {};
+      let metadataCache: Record<string, { uri: string; title: string; artist: string; album?: string; coverUri?: string; dominantColor?: string; coverColors?: string[]; bitrateMbps?: number }> = {};
       try { metadataCache = storedMetadata ? JSON.parse(storedMetadata) : {}; } catch { metadataCache = {}; }
       const baseTracks: Track[] = audioAssets.map((asset) => {
         const cached = metadataCache[asset.id];
@@ -835,6 +851,7 @@ export default function HomeScreen() {
           assetId: asset.id,
           coverUri: cached?.coverUri ?? coverCache[asset.id],
           dominantColor: cached?.dominantColor,
+          coverColors: cached?.coverColors,
           bitrateMbps: cached?.bitrateMbps,
         };
       });
@@ -847,12 +864,12 @@ export default function HomeScreen() {
           const localUri = info?.localUri ?? asset.uri;
           const cached = metadataCache[asset.id];
           if (cached?.uri === localUri && cached.bitrateMbps !== undefined) {
-            return { id: asset.id, title: cached.title, artist: cached.artist, album: cached.album, uri: localUri, duration: asset.duration, assetId: asset.id, coverUri: cached.coverUri ?? coverCache[asset.id], dominantColor: cached.dominantColor, bitrateMbps: cached.bitrateMbps } satisfies Track;
+            return { id: asset.id, title: cached.title, artist: cached.artist, album: cached.album, uri: localUri, duration: asset.duration, assetId: asset.id, coverUri: cached.coverUri ?? coverCache[asset.id], dominantColor: cached.dominantColor, coverColors: cached.coverColors, bitrateMbps: cached.bitrateMbps } satisfies Track;
           }
           const embedded = await readEmbeddedAudioMetadata(localUri);
           const metadata = parseTrackMetadata(asset.filename, embedded?.artist || (asset as unknown as { artist?: string }).artist, embedded?.title);
-          const enrichedTrack = { id: asset.id, title: metadata.title, artist: metadata.artist, album: embedded?.album, uri: localUri, duration: asset.duration, assetId: asset.id, coverUri: embedded?.coverUri ?? coverCache[asset.id], dominantColor: embedded?.dominantColor, bitrateMbps: bitrateToMbps(embedded?.bitrate) } satisfies Track;
-          metadataCache[asset.id] = { uri: localUri, title: enrichedTrack.title, artist: enrichedTrack.artist, album: enrichedTrack.album, coverUri: enrichedTrack.coverUri, dominantColor: enrichedTrack.dominantColor, bitrateMbps: enrichedTrack.bitrateMbps };
+          const enrichedTrack = { id: asset.id, title: metadata.title, artist: metadata.artist, album: embedded?.album, uri: localUri, duration: asset.duration, assetId: asset.id, coverUri: embedded?.coverUri ?? coverCache[asset.id], dominantColor: embedded?.dominantColor, coverColors: embedded?.coverColors, bitrateMbps: bitrateToMbps(embedded?.bitrate) } satisfies Track;
+          metadataCache[asset.id] = { uri: localUri, title: enrichedTrack.title, artist: enrichedTrack.artist, album: enrichedTrack.album, coverUri: enrichedTrack.coverUri, dominantColor: enrichedTrack.dominantColor, coverColors: enrichedTrack.coverColors, bitrateMbps: enrichedTrack.bitrateMbps };
           return enrichedTrack;
         }));
         enrichedTracks.push(...enriched);
@@ -1397,7 +1414,7 @@ export default function HomeScreen() {
         )}
       </View>
       <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => { if (playerDismissInProgress.current) return; playerDismissOffset.setValue(windowHeight); Animated.spring(playerDismissOffset, { toValue: 0, useNativeDriver: true, speed: 16, bounciness: 3 }).start(); }} onRequestClose={closePlayer}>
-        <View pointerEvents="box-none" style={styles.playerModalRoot}><GestureDetector gesture={playerDismissGesture}><Animated.View style={[styles.playerScreen, isLandscape && styles.playerScreenLandscape, { backgroundColor: wallpaperTheme.accent, paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20, transform: [{ translateY: playerDismissOffset }] }]}>{activeTrack && <PlayerGradientBackground image={activeCover} isPlaying={Boolean(status?.playing)} />}<View style={[styles.playerColumn, isLandscape && styles.playerColumnLandscape]}><View style={styles.playerTopBar} />
+        <View pointerEvents="box-none" style={styles.playerModalRoot}><GestureDetector gesture={playerDismissGesture}><Animated.View style={[styles.playerScreen, isLandscape && styles.playerScreenLandscape, { backgroundColor: fluidBaseColor, paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20, transform: [{ translateY: playerDismissOffset }] }]}>{activeTrack && <PlayerFluidBackground palette={fluidPalette} baseColor={fluidBaseColor} coverImage={activeCover} isPlaying={Boolean(status?.playing)} />}<View style={[styles.playerColumn, isLandscape && styles.playerColumnLandscape]}><View style={styles.playerTopBar} />
           {activeTrack && <>
             <Animated.View pointerEvents="none" style={[styles.cover, { width: isCompactWidth ? playerCoverSize : "100%", height: isCompactWidth ? playerCoverSize : undefined, aspectRatio: 1, marginTop: isCompactWidth ? 28 : 116, transform: [{ scale: coverScale }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
             <View style={styles.playerMetaRow}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text></View><Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text></View><View style={styles.playerMetaActions}><Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={28} color="#fff" /></Pressable><Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name="more-vert" size={28} color="#fff" /></Pressable></View></View>
