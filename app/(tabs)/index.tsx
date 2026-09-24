@@ -426,13 +426,13 @@ function ShareExternalIcon({ color }: { color: string }) {
 
 function AppleTransportIcon({ type, color = "#fff", size = 52 }: { type: "previous" | "play" | "pause" | "next"; color?: string; size?: number }) {
   if (type === "pause") {
-    return <Svg width={size} height={size} viewBox="0 0 52 52" fill="none" pointerEvents="none"><Path d="M16 12V40M36 12V40" stroke={color} strokeWidth={8} strokeLinecap="round" /></Svg>;
+    return <Svg width={size} height={size} viewBox="0 0 52 52" fill={color} pointerEvents="none"><Path d="M15 12.5C15 11.12 16.12 10 17.5 10H21.5C22.88 10 24 11.12 24 12.5V39.5C24 40.88 22.88 42 21.5 42H17.5C16.12 42 15 40.88 15 39.5V12.5Z" /><Path d="M28 12.5C28 11.12 29.12 10 30.5 10H34.5C35.88 10 37 11.12 37 12.5V39.5C37 40.88 35.88 42 34.5 42H30.5C29.12 42 28 40.88 28 39.5V12.5Z" /></Svg>;
   }
   if (type === "play") {
-    return <Svg width={size} height={size} viewBox="0 0 52 52" fill={color} pointerEvents="none"><Path d="M18 10.5C15.8 9.1 13 10.7 13 13.3V38.7C13 41.3 15.8 42.9 18 41.5L40 27.8C42 26.5 42 23.5 40 22.2L18 10.5Z" /></Svg>;
+    return <Svg width={size} height={size} viewBox="0 0 52 52" fill={color} pointerEvents="none"><Path d="M16.5 10.8C14.28 9.45 11.5 11.04 11.5 13.65V38.35C11.5 40.96 14.28 42.55 16.5 41.2L39.5 27.2C41.61 25.92 41.61 24.08 39.5 22.8L16.5 10.8Z" /></Svg>;
   }
   const previous = type === "previous";
-  return <Svg width={size} height={size} viewBox="0 0 60 52" fill={color} pointerEvents="none"><Path d={previous ? "M10 26L36 10V42L10 26Z" : "M50 26L24 10V42L50 26Z"} /><Path d={previous ? "M41 10V42" : "M19 10V42"} stroke={color} strokeWidth={7} strokeLinecap="round" /></Svg>;
+  return <Svg width={size} height={size} viewBox="0 0 60 52" fill={color} pointerEvents="none"><Path d={previous ? "M6 26L24 13V39L6 26ZM22 26L43 11V41L22 26ZM46 11H53V41H46V11Z" : "M54 26L36 13V39L54 26ZM38 26L17 11V41L38 26ZM14 11H7V41H14V11Z"} /></Svg>;
 }
 
 function AppleTransportButton({ type, onPress, accessibilityLabel, size = 52 }: { type: "previous" | "play" | "pause" | "next"; onPress: () => void; accessibilityLabel: string; size?: number }) {
@@ -540,8 +540,8 @@ export default function HomeScreen() {
 
   const playerDismissGesture = useMemo(() => Gesture.Pan()
     .runOnJS(true)
-    .activeOffsetY(4)
-    .failOffsetX([-80, 80])
+    .activeOffsetY(8)
+    .failOffsetX([-24, 24])
     .shouldCancelWhenOutside(false)
     .onBegin(() => {
       playerDismissOffset.stopAnimation();
@@ -1398,7 +1398,7 @@ export default function HomeScreen() {
         )}
       </View>
       <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => { if (playerDismissInProgress.current) return; playerDismissOffset.setValue(windowHeight); Animated.spring(playerDismissOffset, { toValue: 0, useNativeDriver: true, speed: 16, bounciness: 3 }).start(); }} onRequestClose={closePlayer}>
-        <View pointerEvents="box-none" style={styles.playerModalRoot}><GestureDetector gesture={playerDismissGesture}><Animated.View style={[styles.playerScreen, { backgroundColor: wallpaperTheme.accent, paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20, transform: [{ translateY: playerDismissOffset }] }]}>{activeTrack && <PlayerGradientBackground image={activeCover} />}<View style={styles.playerColumn}><View style={styles.playerTopBar} />
+        <View pointerEvents="box-none" style={styles.playerModalRoot}><GestureDetector gesture={playerDismissGesture}><Animated.View style={[styles.playerScreen, { backgroundColor: wallpaperTheme.accent, paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20, transform: [{ translateY: playerDismissOffset }] }]}>{activeTrack && <PlayerGradientBackground image={activeCover} isPlaying={Boolean(status?.playing)} />}<View style={styles.playerColumn}><View style={styles.playerTopBar} />
           {activeTrack && <>
             <Animated.View pointerEvents="none" style={[styles.cover, { width: isCompactWidth ? playerCoverSize : "100%", height: isCompactWidth ? playerCoverSize : undefined, aspectRatio: 1, marginTop: isCompactWidth ? 28 : 116, transform: [{ scale: coverScale }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
             <View style={styles.playerMetaRow}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text></View><Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text></View><View style={styles.playerMetaActions}><Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={28} color="#fff" /></Pressable><Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name="more-vert" size={28} color="#fff" /></Pressable></View></View>

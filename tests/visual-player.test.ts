@@ -21,6 +21,8 @@ describe("player visual motion", () => {
     expect(gradientSource).toContain("previousImage");
     expect(gradientSource).toContain("oldOpacity");
     expect(gradientSource).toContain("Animated.loop");
+    expect(gradientSource).toContain("isPlaying");
+    expect(gradientSource).toContain("if (reduceMotion || !isPlaying) return");
   });
 
   it("uses custom Apple Music transport icons with press feedback", () => {

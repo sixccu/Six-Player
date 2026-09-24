@@ -3,12 +3,14 @@ import { AccessibilityInfo, Animated, Easing, ImageSourcePropType, StyleSheet, V
 
 type PlayerGradientBackgroundProps = {
   image: ImageSourcePropType;
+  isPlaying?: boolean;
 };
 
-export function PlayerGradientBackground({ image }: PlayerGradientBackgroundProps) {
+export function PlayerGradientBackground({ image, isPlaying = true }: PlayerGradientBackgroundProps) {
   const drift = useRef(new Animated.Value(0)).current;
   const transition = useRef(new Animated.Value(1)).current;
   const previousImageRef = useRef(image);
+  const animationRef = useRef<Animated.CompositeAnimation | null>(null);
   const [previousImage, setPreviousImage] = useState(image);
   const [reduceMotion, setReduceMotion] = useState(false);
 
@@ -25,9 +27,9 @@ export function PlayerGradientBackground({ image }: PlayerGradientBackgroundProp
   }, []);
 
   useEffect(() => {
-    drift.stopAnimation();
-    drift.setValue(0);
-    if (reduceMotion) return;
+    animationRef.current?.stop();
+    animationRef.current = null;
+    if (reduceMotion || !isPlaying) return;
 
     const animation = Animated.loop(
       Animated.sequence([
@@ -41,9 +43,13 @@ export function PlayerGradientBackground({ image }: PlayerGradientBackgroundProp
         Animated.timing(drift, { toValue: 0, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ]),
     );
+    animationRef.current = animation;
     animation.start();
-    return () => animation.stop();
-  }, [drift, reduceMotion]);
+    return () => {
+      animation.stop();
+      if (animationRef.current === animation) animationRef.current = null;
+    };
+  }, [drift, isPlaying, reduceMotion]);
 
   useEffect(() => {
     const previous = previousImageRef.current;
