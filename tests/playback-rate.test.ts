@@ -11,9 +11,9 @@ describe("applyPlaybackRateWithPitchShift", () => {
 
     const appliedRate = applyPlaybackRateWithPitchShift(player, 1.756);
 
-    expect(appliedRate).toBe(1.76);
+    expect(appliedRate).toBe(1.5);
     expect(player.shouldCorrectPitch).toBe(false);
-    expect(player.setPlaybackRate).toHaveBeenCalledWith(1.76);
+    expect(player.setPlaybackRate).toHaveBeenCalledWith(1.5);
   });
 
   it("clamps unsupported values before applying them", () => {
@@ -22,7 +22,7 @@ describe("applyPlaybackRateWithPitchShift", () => {
       setPlaybackRate: vi.fn(),
     };
 
-    expect(applyPlaybackRateWithPitchShift(player, 4)).toBe(2);
-    expect(player.setPlaybackRate).toHaveBeenCalledWith(2);
+    expect(applyPlaybackRateWithPitchShift(player, 4)).toBe(1.5);
+    expect(player.setPlaybackRate).toHaveBeenCalledWith(1.5);
   });
 });

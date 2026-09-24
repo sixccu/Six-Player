@@ -1,8 +1,7 @@
-export const MIN_PLAYBACK_SPEED = 0.5;
-// expo-audio/ExoPlayer suporta velocidades de até 2x no Android.
-export const MAX_PLAYBACK_SPEED = 2;
+export const MIN_PLAYBACK_SPEED = 0.65;
+export const MAX_PLAYBACK_SPEED = 1.5;
 export const PLAYBACK_SPEED_STEP = 0.01;
-export const PLAYBACK_SPEED_OPTIONS = [1.5, 1.75, 2] as const;
+export const PLAYBACK_SPEED_OPTIONS = [0.75, 1.25, 1.5] as const;
 
 export type PlaybackSpeed = number;
 

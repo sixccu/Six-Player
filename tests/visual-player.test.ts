@@ -15,7 +15,7 @@ describe("player visual motion", () => {
   it("keeps the reference blurred-cover visual with stronger motion", () => {
     expect(gradientSource).toContain("Animated.Image");
     expect(gradientSource).toContain("blurRadius={54}");
-    expect(gradientSource).toContain("duration: 820");
+    expect(gradientSource).toContain("duration: 1500");
     expect(gradientSource).toContain("Animated.sequence");
     expect(gradientSource).toContain("resetBeforeIteration: false");
     expect(gradientSource).toContain("scaleX");
@@ -26,6 +26,11 @@ describe("player visual motion", () => {
     expect(gradientSource).toContain("Animated.loop");
     expect(gradientSource).toContain("isPlaying");
     expect(gradientSource).toContain("if (reduceMotion || !isPlaying) return");
+    expect(gradientSource).toContain("fluidTransformA");
+    expect(gradientSource).toContain("fluidTransformB");
+    expect(gradientSource).toContain("fluidOpacityA");
+    expect(playerSource).toContain("min: 0.65, max: 1.5");
+    expect(playerSource).not.toContain("styles.speedSliderThumb");
   });
 
   it("uses custom Apple Music transport icons with press feedback", () => {
