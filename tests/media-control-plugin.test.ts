@@ -85,7 +85,7 @@ describe("media control lifecycle", () => {
 
   it("attaches the dismiss responder to the full player root instead of only its content", () => {
     expect(playerSource).toContain('<View pointerEvents="box-none" style={styles.playerModalRoot}>');
-    expect(playerSource).toContain("<Animated.View {...playerDismissResponder.panHandlers} style={[styles.playerScreen");
+    expect(playerSource).toContain("<GestureDetector gesture={playerDismissGesture}><Animated.View style={[styles.playerScreen");
   });
 
   it("keeps the Apple Music player free of queue and repeat controls", () => {
@@ -115,11 +115,10 @@ describe("media control lifecycle", () => {
 
   it("keeps the full-screen player surface touchable for vertical dismiss gestures", () => {
     expect(playerSource).toContain('playerModalRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.001)" }');
-    expect(playerSource).toContain("onStartShouldSetPanResponderCapture: () => false");
-    expect(playerSource).toContain("onMoveShouldSetPanResponderCapture");
-    expect(playerSource).toContain("gesture.dy > 3");
-    expect(playerSource).toContain("onPanResponderGrant");
-    expect(playerSource).toContain("onPanResponderTerminationRequest: () => false");
+    expect(playerSource).toContain("Gesture.Pan()");
+    expect(playerSource).toContain(".runOnJS(true)");
+    expect(playerSource).toContain("gesture.translationY >= 120");
+    expect(playerSource).toContain("playerDismissOffset.setValue(Math.max(0, gesture.translationY))");
   });
 
   it("recreates the media notification from a clean session on initialization", () => {

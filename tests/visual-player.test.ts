@@ -15,7 +15,9 @@ describe("player visual motion", () => {
   it("uses a strongly blurred cover image with slow motion and crossfade", () => {
     expect(gradientSource).toContain("Animated.Image");
     expect(gradientSource).toContain("blurRadius={54}");
-    expect(gradientSource).toContain("duration: 22000");
+    expect(gradientSource).toContain("duration: 2600");
+    expect(gradientSource).toContain("toValue: 0.46");
+    expect(gradientSource).toContain("reduceMotion");
     expect(gradientSource).toContain("previousImage");
     expect(gradientSource).toContain("oldOpacity");
     expect(gradientSource).toContain("Animated.loop");
@@ -33,6 +35,11 @@ describe("player visual motion", () => {
   it("keeps the options sheet fully square so no corners leak at the edges", () => {
     expect(playerSource).toContain("borderRadius: 0");
     expect(playerSource).toContain('overflow: "hidden"');
+  });
+
+  it("keeps the two initial ambient lights smaller", () => {
+    expect(ambientSource).toContain("width: 420");
+    expect(ambientSource).toContain("width: 390");
   });
 
   it("uses the compact player layout in split-screen height", () => {

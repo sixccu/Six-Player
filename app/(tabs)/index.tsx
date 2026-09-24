@@ -12,12 +12,12 @@ import {
   Alert,
   AppState,
   Easing,
-  PanResponder,
   RefreshControl,
   Image,
   Modal,
   Platform,
   Pressable,
+  PanResponder,
   ScrollView,
   Share,
   StyleSheet,
@@ -28,6 +28,7 @@ import {
   DeviceEventEmitter,
   useWindowDimensions,
 } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { ScreenContainer } from "@/components/screen-container";
 import { AmbientLights } from "@/components/ambient-lights";
 import { PlayerGradientBackground } from "@/components/player-gradient-background";
@@ -537,27 +538,20 @@ export default function HomeScreen() {
     },
   }), [actionSheetOffset]);
 
-  const playerDismissResponder = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => false,
-    onStartShouldSetPanResponderCapture: () => false,
-    // Capture the gesture from the full-screen parent as soon as it is clearly
-    // vertical. A small threshold preserves normal Pressable taps, while the
-    // capture phase prevents Images and nested controls from winning a drag.
-    onMoveShouldSetPanResponderCapture: (_, gesture) =>
-      gesture.dy > 3 && gesture.dy > Math.abs(gesture.dx) * 0.55,
-    onMoveShouldSetPanResponder: (_, gesture) =>
-      gesture.dy > 3 && gesture.dy > Math.abs(gesture.dx) * 0.55,
-    onPanResponderGrant: () => {
+  const playerDismissGesture = useMemo(() => Gesture.Pan()
+    .runOnJS(true)
+    .activeOffsetY(4)
+    .failOffsetX([-80, 80])
+    .shouldCancelWhenOutside(false)
+    .onBegin(() => {
       playerDismissOffset.stopAnimation();
-    },
-    onPanResponderTerminationRequest: () => false,
-    onShouldBlockNativeResponder: () => true,
-    onPanResponderMove: (_, gesture) => {
+    })
+    .onUpdate((gesture) => {
       // Down follows the finger; upward movement keeps the player expanded.
-      playerDismissOffset.setValue(Math.max(0, gesture.dy));
-    },
-    onPanResponderRelease: (_, gesture) => {
-      if (gesture.dy > 120 || gesture.vy > 1.25) {
+      playerDismissOffset.setValue(Math.max(0, gesture.translationY));
+    })
+    .onEnd((gesture) => {
+      if (gesture.translationY >= 120) {
         playerDismissInProgress.current = true;
         Animated.timing(playerDismissOffset, { toValue: windowHeight, duration: 180, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(({ finished }) => {
           if (finished) {
@@ -568,11 +562,7 @@ export default function HomeScreen() {
       } else {
         Animated.spring(playerDismissOffset, { toValue: 0, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
       }
-    },
-    onPanResponderTerminate: () => {
-      Animated.spring(playerDismissOffset, { toValue: 0, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
-    },
-  }), [playerDismissOffset, windowHeight]);
+    }), [playerDismissOffset, windowHeight]);
 
   const endHandled = useRef(false);
   const coverScanId = useRef(0);
@@ -1408,7 +1398,7 @@ export default function HomeScreen() {
         )}
       </View>
       <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => { if (playerDismissInProgress.current) return; playerDismissOffset.setValue(windowHeight); Animated.spring(playerDismissOffset, { toValue: 0, useNativeDriver: true, speed: 16, bounciness: 3 }).start(); }} onRequestClose={closePlayer}>
-        <View pointerEvents="box-none" style={styles.playerModalRoot}><Animated.View {...playerDismissResponder.panHandlers} style={[styles.playerScreen, { backgroundColor: wallpaperTheme.accent, paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20, transform: [{ translateY: playerDismissOffset }] }]}>{activeTrack && <PlayerGradientBackground image={activeCover} />}<View style={styles.playerColumn}><View style={styles.playerTopBar} />
+        <View pointerEvents="box-none" style={styles.playerModalRoot}><GestureDetector gesture={playerDismissGesture}><Animated.View style={[styles.playerScreen, { backgroundColor: wallpaperTheme.accent, paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20, transform: [{ translateY: playerDismissOffset }] }]}>{activeTrack && <PlayerGradientBackground image={activeCover} />}<View style={styles.playerColumn}><View style={styles.playerTopBar} />
           {activeTrack && <>
             <Animated.View pointerEvents="none" style={[styles.cover, { width: isCompactWidth ? playerCoverSize : "100%", height: isCompactWidth ? playerCoverSize : undefined, aspectRatio: 1, marginTop: isCompactWidth ? 28 : 116, transform: [{ scale: coverScale }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
             <View style={styles.playerMetaRow}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text></View><Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text></View><View style={styles.playerMetaActions}><Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={28} color="#fff" /></Pressable><Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name="more-vert" size={28} color="#fff" /></Pressable></View></View>
@@ -1423,7 +1413,7 @@ export default function HomeScreen() {
             {infoExpanded && <View style={styles.playerInfoCard}><Text style={styles.infoEyebrow}>INFORMAÇÕES</Text><Text style={styles.infoTitle}>{activeTrack.title}</Text><Text style={styles.infoArtist}>{activeTrack.artist}</Text></View>}
           </>}
           </View>
-        </Animated.View></View>
+        </Animated.View></GestureDetector></View>
       </Modal>
       <Modal visible={actionTrack !== null} transparent animationType="slide" onRequestClose={() => { setActionTrack(null); }}>
         <Pressable style={styles.actionSheetOverlay} onPress={() => { setActionTrack(null); }}>
