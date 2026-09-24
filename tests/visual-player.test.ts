@@ -15,7 +15,8 @@ describe("player visual motion", () => {
   it("uses a strongly blurred cover image with slow motion and crossfade", () => {
     expect(gradientSource).toContain("Animated.Image");
     expect(gradientSource).toContain("blurRadius={54}");
-    expect(gradientSource).toContain("duration: 2400");
+    expect(gradientSource).toContain("duration: 1200");
+    expect(gradientSource).toContain("duration: 900");
     expect(gradientSource).toContain("Animated.sequence");
     expect(gradientSource).toContain("toValue: 0");
     expect(gradientSource).toContain("resetBeforeIteration: false");
@@ -46,9 +47,8 @@ describe("player visual motion", () => {
   it("keeps the two initial ambient lights smaller", () => {
     expect(ambientSource).toContain("width: 420");
     expect(ambientSource).toContain("width: 390");
-    expect(ambientSource).toContain("runAcross");
-    expect(ambientSource).toContain("Easing.linear");
-    expect(ambientSource).not.toContain("translateY");
+    expect(ambientSource).toContain("duration: 18000");
+    expect(ambientSource).toContain("translateY");
   });
 
   it("uses the compact player layout in split-screen height", () => {

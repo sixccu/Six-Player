@@ -35,15 +35,15 @@ export function PlayerGradientBackground({ image, isPlaying = true }: PlayerGrad
     // lets the next loop continue naturally instead of snapping back.
     const animation = Animated.loop(
       Animated.sequence([
-        Animated.timing(phase, { toValue: 0.18, duration: 2000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(phase, { toValue: 0.42, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(phase, { toValue: 0.68, duration: 2400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(phase, { toValue: 0.86, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(phase, { toValue: 1, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(phase, { toValue: 0.82, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(phase, { toValue: 0.56, duration: 2400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(phase, { toValue: 0.28, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(phase, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(phase, { toValue: 0.18, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(phase, { toValue: 0.42, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(phase, { toValue: 0.68, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(phase, { toValue: 0.86, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(phase, { toValue: 1, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(phase, { toValue: 0.82, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(phase, { toValue: 0.56, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(phase, { toValue: 0.28, duration: 600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(phase, { toValue: 0, duration: 600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ]),
       { resetBeforeIteration: false },
     );
@@ -72,11 +72,11 @@ export function PlayerGradientBackground({ image, isPlaying = true }: PlayerGrad
   }, [image, transition]);
 
   const oldOpacity = transition.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
-  const scale = phase.interpolate({ inputRange: [0, 0.18, 0.42, 0.68, 0.86, 1], outputRange: [1.08, 1.092, 1.105, 1.095, 1.085, 1.08] });
-  const scaleX = phase.interpolate({ inputRange: [0, 0.25, 0.52, 0.78, 1], outputRange: [1, 1.012, 0.995, 1.01, 1] });
-  const scaleY = phase.interpolate({ inputRange: [0, 0.25, 0.52, 0.78, 1], outputRange: [1, 0.995, 1.012, 1.002, 1] });
-  const translateX = phase.interpolate({ inputRange: [0, 0.2, 0.45, 0.7, 0.9, 1], outputRange: [-7, -1, 5, 2, -4, -7] });
-  const translateY = phase.interpolate({ inputRange: [0, 0.2, 0.45, 0.7, 0.9, 1], outputRange: [5, 1, -4, 3, 1, 5] });
+  const scale = phase.interpolate({ inputRange: [0, 0.18, 0.42, 0.68, 0.86, 1], outputRange: [1.06, 1.1, 1.14, 1.12, 1.08, 1.06] });
+  const scaleX = phase.interpolate({ inputRange: [0, 0.25, 0.52, 0.78, 1], outputRange: [1, 1.024, 0.98, 1.02, 1] });
+  const scaleY = phase.interpolate({ inputRange: [0, 0.25, 0.52, 0.78, 1], outputRange: [1, 0.98, 1.025, 0.99, 1] });
+  const translateX = phase.interpolate({ inputRange: [0, 0.2, 0.45, 0.7, 0.9, 1], outputRange: [-16, -3, 12, 5, -10, -16] });
+  const translateY = phase.interpolate({ inputRange: [0, 0.2, 0.45, 0.7, 0.9, 1], outputRange: [10, 2, -9, 7, 2, 10] });
   const imageTransform = [{ translateX }, { translateY }, { scale }, { scaleX }, { scaleY }];
 
   return (
