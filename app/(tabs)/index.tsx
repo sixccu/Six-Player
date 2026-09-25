@@ -46,7 +46,7 @@ import Svg, { Path } from "react-native-svg";
 import { getWallpaperTheme } from "@/lib/wallpaper-theme";
 import { formatPlaybackSpeed, normalizePlaybackSpeed, playbackSpeedFromOffset, playbackSpeedProgress } from "@/lib/playback-speed";
 import { applyPlaybackRateWithPitchShift } from "@/lib/playback-rate";
-import { loadLyricsForTrack, translateLyricsToPortuguese, type LyricsResult } from "@/lib/lyrics";
+import { loadLyricsForTrack, type LyricsResult } from "@/lib/lyrics";
 import { waitForReplacedSource } from "@/lib/player-transition";
 
 const USER_LOGO = require("../../assets/images/icon.png");
@@ -541,9 +541,6 @@ export default function HomeScreen() {
   const [showLyrics, setShowLyrics] = useState(false);
   const [lyrics, setLyrics] = useState<LyricsResult | null>(null);
   const [lyricsLoading, setLyricsLoading] = useState(false);
-  const [translatedLyrics, setTranslatedLyrics] = useState<LyricsResult | null>(null);
-  const [showPortugueseLyrics, setShowPortugueseLyrics] = useState(false);
-  const [translationLoading, setTranslationLoading] = useState(false);
   const audioPlayer = useAudioPlayer(undefined, { updateInterval: 100 });
   const status = useAudioPlayerStatus(audioPlayer);
   const tracksRef = useRef<Track[]>(tracks);
@@ -1489,9 +1486,6 @@ export default function HomeScreen() {
     setShowLyrics(false);
     setLyrics(null);
     setLyricsLoading(false);
-    setTranslatedLyrics(null);
-    setShowPortugueseLyrics(false);
-    setTranslationLoading(false);
   }, [activeTrack?.id]);
 
   useEffect(() => {
@@ -1515,25 +1509,6 @@ export default function HomeScreen() {
     };
   }, [activeTrack]);
 
-  async function toggleLyricsTranslation() {
-    if (showPortugueseLyrics) { setShowPortugueseLyrics(false); return; }
-    if (translatedLyrics) { setShowPortugueseLyrics(true); return; }
-    if (!lyrics || translationLoading) return;
-    const trackId = activeTrack?.id;
-    setTranslationLoading(true);
-    try {
-      const result = await translateLyricsToPortuguese(lyrics);
-      if (activeTrackRef.current?.id === trackId) {
-        setTranslatedLyrics(result);
-        setShowPortugueseLyrics(true);
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Tente novamente mais tarde.";
-      Alert.alert("Tradução indisponível", message);
-    } finally {
-      setTranslationLoading(false);
-    }
-  }
   useEffect(() => {
     const miniCoverSize = 36;
     const coverSize = isCompactWidth ? playerCoverSize : windowWidth - 40;
@@ -1641,13 +1616,13 @@ export default function HomeScreen() {
                 <Text numberOfLines={1} style={{ color: "rgba(255,255,255,0.56)", fontSize: 14, marginTop: 2 }}>{activeTrack.artist}</Text>
               </View>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <Pressable onPress={() => void toggleLyricsTranslation()} disabled={!lyrics || translationLoading} hitSlop={8} accessibilityRole="button" accessibilityLabel={showPortugueseLyrics ? "Mostrar letra original" : "Traduzir letras para português"} style={{ width: 30, height: 30, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.11)", opacity: !lyrics ? 0.45 : 1 }}>{translationLoading ? <ActivityIndicator size="small" color="#fff" /> : <MaterialIcons name="language" size={18} color={showPortugueseLyrics ? wallpaperTheme.accentText : "#fff"} />}</Pressable>
+
                 <Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Favoritar faixa" style={{ width: 30, height: 30, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.11)" }}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={19} color="#fff" /></Pressable>
                 <Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={{ width: 30, height: 30, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.11)" }}><MaterialIcons name="more-vert" size={19} color="#fff" /></Pressable>
               </View>
             </Animated.View>
             <Animated.View pointerEvents={showLyrics ? "none" : "auto"} style={{ opacity: primaryPlayerOpacity, display: showLyrics ? "none" : "flex" }}>
-              <View style={styles.playerMetaRow}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text></View><Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text></View><View style={styles.playerMetaActions}><Pressable onPress={() => void toggleLyricsTranslation()} disabled={!lyrics || translationLoading} hitSlop={8} accessibilityRole="button" accessibilityLabel={showPortugueseLyrics ? "Mostrar letra original" : "Traduzir letras para português"} style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}>{translationLoading ? <ActivityIndicator size="small" color="#fff" /> : <MaterialIcons name="language" size={22} color={showPortugueseLyrics ? wallpaperTheme.accentText : "#fff"} />}</Pressable><Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={28} color="#fff" /></Pressable><Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name="more-vert" size={28} color="#fff" /></Pressable></View></View>
+              <View style={styles.playerMetaRow}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text></View><Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text></View><View style={styles.playerMetaActions}><Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={28} color="#fff" /></Pressable><Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name="more-vert" size={28} color="#fff" /></Pressable></View></View>
             </Animated.View>
               <View style={[styles.progressArea, isLandscape && styles.progressAreaLandscape, showLyrics && { position: "absolute", top: lyricsProgressTop, left: 0, right: 0, marginTop: 0, zIndex: 3 }]}><View style={styles.progressToolbar}><View {...seekResponder.panHandlers} style={styles.progressTrackWrap}><View onLayout={(event) => { progressWidth.current = Math.max(1, event.nativeEvent.layout.width); }} style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
   <View pointerEvents="none" style={[styles.progressThumb, seekActive && styles.progressThumbActive, { left: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
@@ -1660,11 +1635,8 @@ export default function HomeScreen() {
               {infoExpanded && !showLyrics && <View style={styles.playerInfoCard}><Text style={styles.infoEyebrow}>INFORMAÇÕES</Text><Text style={styles.infoTitle}>{activeTrack.title}</Text><Text style={styles.infoArtist}>{activeTrack.artist}</Text></View>}
             <Animated.View pointerEvents={showLyrics ? "auto" : "none"} style={[StyleSheet.absoluteFillObject, { top: lyricsPanelTop, bottom: lyricsPanelBottom, overflow: "hidden", zIndex: 2 }, { opacity: lyricsPanelOpacity }]}>
               <PlayerLyrics
-                result={showPortugueseLyrics && translatedLyrics ? translatedLyrics : lyrics}
+                result={lyrics}
                 loading={lyricsLoading}
-                translated={showPortugueseLyrics}
-                translationLoading={translationLoading}
-                onToggleTranslation={() => void toggleLyricsTranslation()}
                 currentTime={displayedCurrentTime}
                 accentColor={wallpaperTheme.accentText}
                 compact
