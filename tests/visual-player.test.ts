@@ -7,6 +7,7 @@ const fieldSource = readFileSync("components/fluid-color-field.tsx", "utf8");
 const paletteSource = readFileSync("lib/fluid-palette.ts", "utf8");
 const shapeSource = readFileSync("lib/fluid-shape.ts", "utf8");
 const playerSource = readFileSync("app/(tabs)/index.tsx", "utf8");
+const lyricsSource = readFileSync("components/player-lyrics.tsx", "utf8");
 
 describe("player visual motion", () => {
   it("keeps exactly two ambient lights outside the expanded player", () => {
@@ -99,5 +100,15 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("styles.playerColumnLandscape");
     expect(playerSource).toContain("playerVerticalBudget");
     expect(playerSource).toContain("Math.min(windowHeight * 0.42, playerVerticalBudget)");
+  });
+
+  it("reveals synchronized lyrics with an animated cover lift", () => {
+    expect(playerSource).toContain("loadLyricsForTrack");
+    expect(playerSource).toContain("coverTranslateY");
+    expect(playerSource).toContain('onPress={() => setShowLyrics((visible) => !visible)}');
+    expect(playerSource).toContain('accessibilityLabel={showLyrics ? "Fechar letras" : "Abrir letras"}');
+    expect(lyricsSource).toContain("getActiveLyricIndex");
+    expect(lyricsSource).toContain("Sincronizadas com a música");
+    expect(lyricsSource).toContain('source === "local"');
   });
 });
