@@ -176,9 +176,9 @@ describe("native cover palette extraction", () => {
     expect(pluginSource).toContain("bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 86, output)");
     expect(pluginSource).toContain("result.putString(\"coverUri\", Uri.fromFile(cover).toString())");
     expect(fieldSource).toContain('quality === "low" ? 3 : quality === "medium" ? 4 : 6');
-    expect(backgroundSource).toContain('const quality = "low"');
-    expect(backgroundSource).not.toContain("Animated.Image");
-    expect(backgroundSource).not.toContain("coverImage");
-    expect(backgroundSource).not.toContain("blurRadius");
+    expect(backgroundSource).toContain('quality="low"');
+    expect(backgroundSource).toContain("BlurredArtwork");
+    expect(backgroundSource).toContain("blurRadius={ARTWORK_BLUR_RADIUS}");
+    expect(backgroundSource).toContain("makeArtworkMasses");
   });
 });
