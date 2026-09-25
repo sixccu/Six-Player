@@ -75,6 +75,8 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain("if (playbackTransitionRef.current) return;");
     expect(playerSource).toContain("audioPlayer.currentStatus?.playing");
     expect(playerSource).toContain("const mediaTrack = activeTrackRef.current");
+    expect(playerSource).toContain("current.id !== track.id");
+    expect(playerSource).toContain("current.coverUri !== track.coverUri");
   });
 
   it("does not advance active track state before native source readiness", () => {
@@ -105,9 +107,10 @@ describe("media control lifecycle", () => {
     expect(isPlayerDismissGesture(-80, 24)).toBe(false);
   });
 
-  it("attaches the dismiss responder to the full player root instead of only its content", () => {
+  it("attaches the dismiss responder to the top grab handle so lyrics can scroll", () => {
     expect(playerSource).toContain('<View pointerEvents="box-none" style={styles.playerModalRoot}>');
-    expect(playerSource).toContain("<GestureDetector gesture={playerDismissGesture}><ReanimatedAnimated.View style={[styles.playerScreen");
+    expect(playerSource).toContain("<GestureDetector gesture={playerDismissGesture}><View style={styles.playerTopBar}");
+    expect(playerSource).not.toContain("<GestureDetector gesture={playerDismissGesture}><ReanimatedAnimated.View");
   });
 
   it("keeps the Apple Music player free of queue and repeat controls", () => {
@@ -135,14 +138,14 @@ describe("media control lifecycle", () => {
     expect(playerSource).not.toContain("actionTrack ? 0 : primaryControlsOpacity");
   });
 
-  it("keeps the full-screen player surface touchable for vertical dismiss gestures", () => {
+  it("keeps the top-handle dismiss gesture responsive without intercepting content swipes", () => {
     expect(playerSource).toContain('playerModalRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.001)" }');
     expect(playerSource).toContain("Gesture.Pan()");
     expect(playerSource).not.toContain(".runOnJS(true)");
     expect(playerSource).toContain("useSharedValue(0)");
     expect(playerSource).toContain("useAnimatedStyle");
     expect(playerSource).toContain("runOnJS(finishPlayerClose)()");
-    expect(playerSource).toContain(".activeOffsetY(4)");
+    expect(playerSource).toContain(".activeOffsetY(10)");
     expect(playerSource).toContain(".failOffsetX([-28, 28])");
     expect(playerSource).toContain("onStartShouldSetPanResponder: () => false");
     expect(playerSource).toContain("Math.abs(gesture.dx) > Math.abs(gesture.dy)");

@@ -46,7 +46,7 @@ import Svg, { Path } from "react-native-svg";
 import { getWallpaperTheme } from "@/lib/wallpaper-theme";
 import { formatPlaybackSpeed, normalizePlaybackSpeed, playbackSpeedFromOffset, playbackSpeedProgress } from "@/lib/playback-speed";
 import { applyPlaybackRateWithPitchShift } from "@/lib/playback-rate";
-import { loadLyricsForTrack, type LyricsResult } from "@/lib/lyrics";
+import { loadLyricsForTrack, translateLyricsToPortuguese, type LyricsResult } from "@/lib/lyrics";
 import { waitForReplacedSource } from "@/lib/player-transition";
 
 const USER_LOGO = require("../../assets/images/icon.png");
@@ -541,7 +541,10 @@ export default function HomeScreen() {
   const [showLyrics, setShowLyrics] = useState(false);
   const [lyrics, setLyrics] = useState<LyricsResult | null>(null);
   const [lyricsLoading, setLyricsLoading] = useState(false);
-  const audioPlayer = useAudioPlayer();
+  const [translatedLyrics, setTranslatedLyrics] = useState<LyricsResult | null>(null);
+  const [showPortugueseLyrics, setShowPortugueseLyrics] = useState(false);
+  const [translationLoading, setTranslationLoading] = useState(false);
+  const audioPlayer = useAudioPlayer(undefined, { updateInterval: 100 });
   const status = useAudioPlayerStatus(audioPlayer);
   const tracksRef = useRef<Track[]>(tracks);
   const selectedFolderRef = useRef<TrackFolder | null>(selectedFolder);
@@ -603,7 +606,7 @@ export default function HomeScreen() {
   }), [actionSheetOffset]);
 
   const playerDismissGesture = useMemo(() => Gesture.Pan()
-    .activeOffsetY(4)
+    .activeOffsetY(10)
     .failOffsetX([-28, 28])
     .shouldCancelWhenOutside(false)
     .onBegin(() => {
@@ -1171,15 +1174,22 @@ export default function HomeScreen() {
     debugMediaControl(`metadata track=${track.id} title=${track.title} artwork=${track.coverUri ? "yes" : "fallback"} duration=${duration || track.duration || 0}`);
     mediaMetadataQueueRef.current = mediaMetadataQueueRef.current
       .catch(() => undefined)
-      .then(() => mediaControl.MediaControl.updateMetadata({
-        title: track.title,
-        artist: track.artist,
-        album: "one",
-        artwork: { uri: track.coverUri ?? APP_LOGO_URI },
-        duration: duration || track.duration || 0,
-        color: "#28143f",
-        colorized: true,
-      }))
+      .then(() => {
+        // A queued cover/title update can outlive a background skip. Compare it
+        // with the track actually installed in ExoPlayer immediately before
+        // publishing, so a late render can never restore old lock-screen data.
+        const current = activeTrackRef.current;
+        if (!current || current.id !== track.id || current.title !== track.title || current.artist !== track.artist || current.coverUri !== track.coverUri) return;
+        return mediaControl.MediaControl.updateMetadata({
+          title: track.title,
+          artist: track.artist,
+          album: "one",
+          artwork: { uri: track.coverUri ?? APP_LOGO_URI },
+          duration: duration || track.duration || 0,
+          color: "#28143f",
+          colorized: true,
+        });
+      })
       .catch(() => undefined);
   }, []);
 
@@ -1322,7 +1332,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     const mediaTrack = activeTrackRef.current;
-    if (!mediaTrack || Platform.OS === "web" || !status?.isLoaded) return;
+    if (!mediaTrack || Platform.OS === "web" || !status?.isLoaded || playbackTransitionRef.current) return;
     // Use the ref here: during a remote skip React may still render the old
     // track for one frame and must not publish its artwork back to Android.
     syncMediaControlMetadata(mediaTrack, currentPlaybackDuration || mediaTrack.duration || 0);
@@ -1479,6 +1489,9 @@ export default function HomeScreen() {
     setShowLyrics(false);
     setLyrics(null);
     setLyricsLoading(false);
+    setTranslatedLyrics(null);
+    setShowPortugueseLyrics(false);
+    setTranslationLoading(false);
   }, [activeTrack?.id]);
 
   useEffect(() => {
@@ -1502,6 +1515,25 @@ export default function HomeScreen() {
     };
   }, [activeTrack]);
 
+  async function toggleLyricsTranslation() {
+    if (showPortugueseLyrics) { setShowPortugueseLyrics(false); return; }
+    if (translatedLyrics) { setShowPortugueseLyrics(true); return; }
+    if (!lyrics || translationLoading) return;
+    const trackId = activeTrack?.id;
+    setTranslationLoading(true);
+    try {
+      const result = await translateLyricsToPortuguese(lyrics);
+      if (activeTrackRef.current?.id === trackId) {
+        setTranslatedLyrics(result);
+        setShowPortugueseLyrics(true);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Tente novamente mais tarde.";
+      Alert.alert("Tradução indisponível", message);
+    } finally {
+      setTranslationLoading(false);
+    }
+  }
   useEffect(() => {
     const miniCoverSize = 36;
     const coverSize = isCompactWidth ? playerCoverSize : windowWidth - 40;
@@ -1599,7 +1631,7 @@ export default function HomeScreen() {
         )}
       </View>
       <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => { if (playerDismissInProgress.current) return; playerDismissInProgressValue.value = 0; playerDismissOffset.value = windowHeight; playerDismissOffset.value = withSpring(0, { damping: 20, stiffness: 180, mass: 0.85 }); }} onRequestClose={closePlayerFromSystemBack}>
-        <View pointerEvents="box-none" style={styles.playerModalRoot}><GestureDetector gesture={playerDismissGesture}><ReanimatedAnimated.View style={[styles.playerScreen, isLandscape && styles.playerScreenLandscape, { backgroundColor: "#000", paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }, playerDismissAnimatedStyle]}><SpicyDynamicBackground style={StyleSheet.absoluteFillObject} coverUri={activeTrack?.coverUri ?? APP_LOGO_URI} isPlaying={Boolean(status?.playing)} animationEnabled={isExpanded && appState === "active"} /><View style={[styles.playerColumn, isLandscape && styles.playerColumnLandscape]}><View style={styles.playerTopBar} />
+        <View pointerEvents="box-none" style={styles.playerModalRoot}><ReanimatedAnimated.View style={[styles.playerScreen, isLandscape && styles.playerScreenLandscape, { backgroundColor: "#000", paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }, playerDismissAnimatedStyle]}><SpicyDynamicBackground style={StyleSheet.absoluteFillObject} coverUri={activeTrack?.coverUri ?? APP_LOGO_URI} isPlaying={Boolean(status?.playing)} animationEnabled={isExpanded && appState === "active"} /><View style={[styles.playerColumn, isLandscape && styles.playerColumnLandscape]}><GestureDetector gesture={playerDismissGesture}><View style={styles.playerTopBar}><View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.35)" }} /></View></GestureDetector>
           {activeTrack && <>
             <Animated.View pointerEvents="none" style={[styles.cover, { width: isCompactWidth ? playerCoverSize : "100%", height: isCompactWidth ? playerCoverSize : undefined, aspectRatio: 1, marginTop: isCompactWidth ? 28 : 116, zIndex: 5, elevation: 12, transform: [{ translateX: coverTranslateX }, { translateY: coverTranslateY }, { scale: coverScale }, { scale: lyricsCoverScale }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
             <Animated.View pointerEvents={showLyrics ? "auto" : "none"} style={[{ position: "absolute", left: 0, right: 0 }, { top: insets.top + 4, height: 42, flexDirection: "row", alignItems: "center", gap: 6, opacity: lyricsPanelOpacity, zIndex: 4 }]}>
@@ -1609,12 +1641,13 @@ export default function HomeScreen() {
                 <Text numberOfLines={1} style={{ color: "rgba(255,255,255,0.56)", fontSize: 14, marginTop: 2 }}>{activeTrack.artist}</Text>
               </View>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <Pressable onPress={() => void toggleLyricsTranslation()} disabled={!lyrics || translationLoading} hitSlop={8} accessibilityRole="button" accessibilityLabel={showPortugueseLyrics ? "Mostrar letra original" : "Traduzir letras para português"} style={{ width: 30, height: 30, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.11)", opacity: !lyrics ? 0.45 : 1 }}>{translationLoading ? <ActivityIndicator size="small" color="#fff" /> : <MaterialIcons name="language" size={18} color={showPortugueseLyrics ? wallpaperTheme.accentText : "#fff"} />}</Pressable>
                 <Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Favoritar faixa" style={{ width: 30, height: 30, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.11)" }}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={19} color="#fff" /></Pressable>
                 <Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={{ width: 30, height: 30, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.11)" }}><MaterialIcons name="more-vert" size={19} color="#fff" /></Pressable>
               </View>
             </Animated.View>
             <Animated.View pointerEvents={showLyrics ? "none" : "auto"} style={{ opacity: primaryPlayerOpacity, display: showLyrics ? "none" : "flex" }}>
-              <View style={styles.playerMetaRow}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text></View><Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text></View><View style={styles.playerMetaActions}><Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={28} color="#fff" /></Pressable><Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name="more-vert" size={28} color="#fff" /></Pressable></View></View>
+              <View style={styles.playerMetaRow}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text></View><Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text></View><View style={styles.playerMetaActions}><Pressable onPress={() => void toggleLyricsTranslation()} disabled={!lyrics || translationLoading} hitSlop={8} accessibilityRole="button" accessibilityLabel={showPortugueseLyrics ? "Mostrar letra original" : "Traduzir letras para português"} style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}>{translationLoading ? <ActivityIndicator size="small" color="#fff" /> : <MaterialIcons name="language" size={22} color={showPortugueseLyrics ? wallpaperTheme.accentText : "#fff"} />}</Pressable><Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={28} color="#fff" /></Pressable><Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name="more-vert" size={28} color="#fff" /></Pressable></View></View>
             </Animated.View>
               <View style={[styles.progressArea, isLandscape && styles.progressAreaLandscape, showLyrics && { position: "absolute", top: lyricsProgressTop, left: 0, right: 0, marginTop: 0, zIndex: 3 }]}><View style={styles.progressToolbar}><View {...seekResponder.panHandlers} style={styles.progressTrackWrap}><View onLayout={(event) => { progressWidth.current = Math.max(1, event.nativeEvent.layout.width); }} style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
   <View pointerEvents="none" style={[styles.progressThumb, seekActive && styles.progressThumbActive, { left: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
@@ -1627,8 +1660,11 @@ export default function HomeScreen() {
               {infoExpanded && !showLyrics && <View style={styles.playerInfoCard}><Text style={styles.infoEyebrow}>INFORMAÇÕES</Text><Text style={styles.infoTitle}>{activeTrack.title}</Text><Text style={styles.infoArtist}>{activeTrack.artist}</Text></View>}
             <Animated.View pointerEvents={showLyrics ? "auto" : "none"} style={[StyleSheet.absoluteFillObject, { top: lyricsPanelTop, bottom: lyricsPanelBottom, overflow: "hidden", zIndex: 2 }, { opacity: lyricsPanelOpacity }]}>
               <PlayerLyrics
-                result={lyrics}
+                result={showPortugueseLyrics && translatedLyrics ? translatedLyrics : lyrics}
                 loading={lyricsLoading}
+                translated={showPortugueseLyrics}
+                translationLoading={translationLoading}
+                onToggleTranslation={() => void toggleLyricsTranslation()}
                 currentTime={displayedCurrentTime}
                 accentColor={wallpaperTheme.accentText}
                 compact
@@ -1648,7 +1684,7 @@ export default function HomeScreen() {
             </View>
           </>}
           </View>
-        </ReanimatedAnimated.View></GestureDetector></View>
+        </ReanimatedAnimated.View></View>
       </Modal>
       <Modal visible={actionTrack !== null} transparent animationType="slide" onRequestClose={() => { setActionTrack(null); }}>
         <Pressable style={styles.actionSheetOverlay} onPress={() => { setActionTrack(null); }}>
