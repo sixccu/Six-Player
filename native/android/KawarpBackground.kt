@@ -95,6 +95,43 @@ half4 main(float2 fragCoord) {
   return color;
 }
 """
+    fun prepareAlbum(source: Bitmap, blurPasses: Int = 8): Bitmap {
+      val width = source.width
+      val height = source.height
+      val colors = IntArray(width * height)
+      source.getPixels(colors, 0, width, 0, 0, width, height)
+      val rgba = FloatArray(width * height * 4)
+      for (index in colors.indices) {
+        val color = colors[index]
+        val offset = index * 4
+        rgba[offset] = ((color shr 16) and 0xff) / 255f
+        rgba[offset + 1] = ((color shr 8) and 0xff) / 255f
+        rgba[offset + 2] = (color and 0xff) / 255f
+        rgba[offset + 3] = ((color ushr 24) and 0xff) / 255f
+      }
+      val processed = KawarpBlurCore.process(
+        src = rgba,
+        srcW = width,
+        srcH = height,
+        blurPasses = blurPasses,
+        tintColor = floatArrayOf(0.157f, 0.157f, 0.235f),
+        tintIntensity = 0f,
+      )
+      val album = Bitmap.createBitmap(BLUR_SIZE, BLUR_SIZE, Bitmap.Config.RGBA_F16)
+      val argb = IntArray(BLUR_SIZE * BLUR_SIZE)
+      var component = 0
+      for (index in argb.indices) {
+        argb[index] = Color.argb(
+          processed[component + 3].coerceIn(0f, 1f),
+          processed[component].coerceIn(0f, 1f),
+          processed[component + 1].coerceIn(0f, 1f),
+          processed[component + 2].coerceIn(0f, 1f),
+        )
+        component += 4
+      }
+      album.setPixels(argb, 0, BLUR_SIZE, 0, 0, BLUR_SIZE, BLUR_SIZE)
+      return album
+    }
   }
 
   private val shader = RuntimeShader(KAWARP_FUSED_AGSL)
@@ -170,43 +207,4 @@ half4 main(float2 fragCoord) {
     if (!blackAlbum.isRecycled) blackAlbum.recycle()
   }
 
-  companion object {
-    fun prepareAlbum(source: Bitmap, blurPasses: Int = 8): Bitmap {
-      val width = source.width
-      val height = source.height
-      val colors = IntArray(width * height)
-      source.getPixels(colors, 0, width, 0, 0, width, height)
-      val rgba = FloatArray(width * height * 4)
-      for (index in colors.indices) {
-        val color = colors[index]
-        val offset = index * 4
-        rgba[offset] = ((color shr 16) and 0xff) / 255f
-        rgba[offset + 1] = ((color shr 8) and 0xff) / 255f
-        rgba[offset + 2] = (color and 0xff) / 255f
-        rgba[offset + 3] = ((color ushr 24) and 0xff) / 255f
-      }
-      val processed = KawarpBlurCore.process(
-        src = rgba,
-        srcW = width,
-        srcH = height,
-        blurPasses = blurPasses,
-        tintColor = floatArrayOf(0.157f, 0.157f, 0.235f),
-        tintIntensity = 0f,
-      )
-      val album = Bitmap.createBitmap(BLUR_SIZE, BLUR_SIZE, Bitmap.Config.RGBA_F16)
-      val argb = IntArray(BLUR_SIZE * BLUR_SIZE)
-      var component = 0
-      for (index in argb.indices) {
-        argb[index] = Color.argb(
-          processed[component + 3].coerceIn(0f, 1f),
-          processed[component].coerceIn(0f, 1f),
-          processed[component + 1].coerceIn(0f, 1f),
-          processed[component + 2].coerceIn(0f, 1f),
-        )
-        component += 4
-      }
-      album.setPixels(argb, 0, BLUR_SIZE, 0, 0, BLUR_SIZE, BLUR_SIZE)
-      return album
-    }
-  }
 }

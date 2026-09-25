@@ -35,6 +35,12 @@ describe("player visual motion", () => {
     expect(pluginSource).toContain('"KawarpBackground.kt"');
   });
 
+  it("exposes album preparation from the renderer's single companion object", () => {
+    expect(kawarpSource.match(/companion object/g)).toHaveLength(1);
+    expect(kawarpSource).toContain("fun prepareAlbum(source: Bitmap, blurPasses: Int = 8)");
+    expect(nativeViewSource).toContain("KawarpBackground.prepareAlbum(decoded, blurPasses = 8)");
+  });
+
   it("uses the current cover and stops rendering while the player is not visible", () => {
     expect(playerSource).toContain("coverUri={activeTrack?.coverUri ?? APP_LOGO_URI}");
     expect(playerSource).toContain('animationEnabled={isExpanded && appState === "active"}');
