@@ -177,7 +177,8 @@ describe("native cover palette extraction", () => {
     expect(pluginSource).toContain("result.putString(\"coverUri\", Uri.fromFile(cover).toString())");
     expect(fieldSource).toContain('quality === "low" ? 3 : quality === "medium" ? 4 : 6');
     expect(backgroundSource).toContain('const quality = "low"');
-    expect(backgroundSource).toContain("blurRadius={48}");
-    expect(backgroundSource).toContain("opacity: 0.58");
+    expect(backgroundSource).not.toContain("Animated.Image");
+    expect(backgroundSource).not.toContain("coverImage");
+    expect(backgroundSource).not.toContain("blurRadius");
   });
 });

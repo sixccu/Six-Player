@@ -11,7 +11,6 @@ import {
   Animated,
   Alert,
   AppState,
-  BackHandler,
   Easing,
   RefreshControl,
   Image,
@@ -567,24 +566,14 @@ export default function HomeScreen() {
     setIsExpanded(true);
   }
 
-  const closePlayer = useCallback(() => {
-    if (playerDismissInProgress.current || playerDismissInProgressValue.value === 1) return;
-    playerDismissInProgress.current = true;
-    playerDismissInProgressValue.value = 1;
+  const closePlayerFromSystemBack = useCallback(() => {
+    // Android routes the hardware Back button to Modal.onRequestClose while a
+    // native modal is open; dismiss synchronously so the event cannot bubble up
+    // and finish the root screen before the closing animation completes.
     cancelAnimation(playerDismissOffset);
-    playerDismissOffset.value = withTiming(windowHeight, { duration: 260, easing: Easing.inOut(Easing.cubic) }, (finished) => {
-      if (finished) runOnJS(finishPlayerClose)();
-    });
-  }, [finishPlayerClose, playerDismissInProgressValue, playerDismissOffset, windowHeight]);
-
-  useEffect(() => {
-    if (Platform.OS === "web" || !isExpanded) return undefined;
-    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      closePlayer();
-      return true;
-    });
-    return () => subscription.remove();
-  }, [closePlayer, isExpanded]);
+    playerDismissOffset.value = 0;
+    finishPlayerClose();
+  }, [finishPlayerClose, playerDismissOffset]);
 
   const playerDismissAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: playerDismissOffset.value }],
@@ -1522,8 +1511,8 @@ export default function HomeScreen() {
           </ScrollView>
         )}
       </View>
-      <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => { if (playerDismissInProgress.current) return; playerDismissInProgressValue.value = 0; playerDismissOffset.value = windowHeight; playerDismissOffset.value = withSpring(0, { damping: 20, stiffness: 180, mass: 0.85 }); }} onRequestClose={closePlayer}>
-        <View pointerEvents="box-none" style={styles.playerModalRoot}><GestureDetector gesture={playerDismissGesture}><ReanimatedAnimated.View style={[styles.playerScreen, isLandscape && styles.playerScreenLandscape, { backgroundColor: fluidBaseColor, paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }, playerDismissAnimatedStyle]}>{activeTrack && <PlayerFluidBackground palette={fluidPalette} baseColor={fluidBaseColor} coverImage={activeCover} isPlaying={Boolean(status?.playing)} />}<View style={[styles.playerColumn, isLandscape && styles.playerColumnLandscape]}><View style={styles.playerTopBar} />
+      <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => { if (playerDismissInProgress.current) return; playerDismissInProgressValue.value = 0; playerDismissOffset.value = windowHeight; playerDismissOffset.value = withSpring(0, { damping: 20, stiffness: 180, mass: 0.85 }); }} onRequestClose={closePlayerFromSystemBack}>
+        <View pointerEvents="box-none" style={styles.playerModalRoot}><GestureDetector gesture={playerDismissGesture}><ReanimatedAnimated.View style={[styles.playerScreen, isLandscape && styles.playerScreenLandscape, { backgroundColor: fluidBaseColor, paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }, playerDismissAnimatedStyle]}>{activeTrack && <PlayerFluidBackground palette={fluidPalette} baseColor={fluidBaseColor} isPlaying={Boolean(status?.playing)} />}<View style={[styles.playerColumn, isLandscape && styles.playerColumnLandscape]}><View style={styles.playerTopBar} />
           {activeTrack && <>
             <Animated.View pointerEvents="none" style={[styles.cover, { width: isCompactWidth ? playerCoverSize : "100%", height: isCompactWidth ? playerCoverSize : undefined, aspectRatio: 1, marginTop: isCompactWidth ? 28 : 116, transform: [{ scale: coverScale }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
             <View style={styles.playerMetaRow}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text></View><Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text></View><View style={styles.playerMetaActions}><Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={28} color="#fff" /></Pressable><Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name="more-vert" size={28} color="#fff" /></Pressable></View></View>
