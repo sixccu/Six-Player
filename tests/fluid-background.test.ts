@@ -169,12 +169,12 @@ describe("native cover palette extraction", () => {
     expect(pluginSource).toContain("decodeStream(inputStream, null");
   });
 
-  it("carries the extracted palette from the native reader into the player", () => {
+  it("carries native cover data through the player for the Android Spicy renderer", () => {
     expect(playerSource).toContain("coverColors?: string[]");
     expect(playerSource).toContain("return nativeMetadata;");
     expect(playerSource).toContain("coverColors: embedded?.coverColors");
     expect(playerSource).toContain("coverColors: enrichedTrack.coverColors");
-    expect(playerSource).toContain("coverPalette: activeCoverColors");
+    expect(playerSource).toContain("coverUri={activeTrack?.coverUri ?? APP_LOGO_URI}");
   });
 
   it("samples large native artwork and adapts visual complexity without touching audio", () => {

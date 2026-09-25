@@ -39,15 +39,11 @@ import ReanimatedAnimated, {
 } from "react-native-reanimated";
 import { ScreenContainer } from "@/components/screen-container";
 import { AmbientLights } from "@/components/ambient-lights";
-import { PlayerFluidBackground } from "@/components/player-fluid-background";
+import { SpicyDynamicBackground } from "@/components/spicy-dynamic-background";
 import { PlayerLyrics } from "@/components/player-lyrics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { getWallpaperTheme } from "@/lib/wallpaper-theme";
-import {
-  buildFluidBaseColor,
-  buildFluidPalette,
-} from "@/lib/fluid-palette";
 import { formatPlaybackSpeed, normalizePlaybackSpeed, playbackSpeedFromOffset, playbackSpeedProgress } from "@/lib/playback-speed";
 import { applyPlaybackRateWithPitchShift } from "@/lib/playback-rate";
 import { loadLyricsForTrack, type LyricsResult } from "@/lib/lyrics";
@@ -517,6 +513,7 @@ export default function HomeScreen() {
   const playerDismissInProgressValue = useSharedValue(0);
   const playerDismissInProgress = useRef(false);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [appState, setAppState] = useState(AppState.currentState);
   const isLandscape = windowWidth > windowHeight;
   const isCompactWidth = windowWidth < 520 || windowHeight < 760;
   const compactAvailableWidth = Math.max(160, windowWidth - insets.left - insets.right - 40);
@@ -550,17 +547,7 @@ export default function HomeScreen() {
   const selectedFolderRef = useRef<TrackFolder | null>(selectedFolder);
   const activeTrackColor = activeTrack?.dominantColor
     ?? tracks.find((track) => track.id === activeTrack?.id)?.dominantColor;
-  const activeCoverColors = activeTrack?.coverColors
-    ?? tracks.find((track) => track.id === activeTrack?.id)?.coverColors;
   const wallpaperTheme = useMemo(() => getWallpaperTheme(activeTrackColor), [activeTrackColor]);
-  const fluidPalette = useMemo(
-    () => buildFluidPalette({ dominantColor: activeTrackColor, coverPalette: activeCoverColors }),
-    [activeTrackColor, activeCoverColors],
-  );
-  const fluidBaseColor = useMemo(
-    () => buildFluidBaseColor({ dominantColor: activeTrackColor, coverPalette: activeCoverColors }),
-    [activeTrackColor, activeCoverColors],
-  );
 
   const finishPlayerClose = useCallback(() => {
     setIsExpanded(false);
@@ -813,6 +800,7 @@ export default function HomeScreen() {
   useEffect(() => {
     if (Platform.OS === "web") return;
     const subscription = AppState.addEventListener("change", (nextState) => {
+      setAppState(nextState);
       debugMediaControl(`app state: ${nextState} track=${activeTrackRef.current?.id ?? "none"} playing=${statusRef.current?.playing ?? false} position=${statusRef.current?.currentTime ?? 0} duration=${statusRef.current?.duration ?? 0}`);
       if (nextState === "background" || nextState === "inactive") {
         void savePlaybackResume();
@@ -1290,6 +1278,7 @@ export default function HomeScreen() {
       }
       playbackTransitionRef.current = false;
       setActiveTrack(nextTrack);
+      syncMediaControlMetadata(nextTrack, audioPlayer.duration || nextTrack.duration || 0);
       syncMediaSessionRef.current();
       debugMediaControl(`track active id=${nextTrack.id} playing=${statusRef.current?.playing ?? false} position=${statusRef.current?.currentTime ?? 0} duration=${audioPlayer.duration || nextTrack.duration || 0}`);
 
@@ -1463,9 +1452,9 @@ export default function HomeScreen() {
   const progressDuration = status?.duration || activeTrack?.duration || 1;
   const displayedCurrentTime = seekPreviewTime ?? status?.currentTime ?? 0;
   const progressPercent = Math.max(0, Math.min(100, (displayedCurrentTime / progressDuration) * 100));
-  const lyricsProgressTop = Math.min(Math.max(260, windowHeight * 0.45), windowHeight - 300);
+  const lyricsProgressTop = Math.min(Math.max(300, windowHeight * 0.68), windowHeight - insets.bottom - 210);
   const lyricsPanelTop = Math.max(insets.top + 88, windowHeight * 0.13);
-  const lyricsPanelBottom = Math.max(insets.bottom + 80, windowHeight - lyricsProgressTop + 54);
+  const lyricsPanelBottom = Math.max(insets.bottom + 80, windowHeight - lyricsProgressTop + 44);
   const primaryPlayerOpacity = lyricsReveal.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
   const lyricsPanelOpacity = lyricsReveal.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
 
@@ -1514,13 +1503,14 @@ export default function HomeScreen() {
   }, [activeTrack]);
 
   useEffect(() => {
-    const miniCoverSize = 28;
+    const miniCoverSize = 36;
     const coverSize = isCompactWidth ? playerCoverSize : windowWidth - 40;
-    const coverTop = 40 + (isCompactWidth ? 28 : 116);
+    const coverTop = 40 + (isLandscape ? 10 : 0) + (isCompactWidth ? 28 : 116);
     const targetTop = insets.top + 4;
-    const targetLeft = -6;
-    const playerContentWidth = isLandscape ? Math.max(160, (windowWidth - 80) / 2) : windowWidth - 40;
-    const startLeft = Math.max(0, (playerContentWidth - coverSize) / 2);
+    const targetLeft = 0;
+    const playerContentWidth = isLandscape ? Math.max(160, (windowWidth - 80) / 2) : Math.max(160, windowWidth - 40);
+    const actualCoverSize = isCompactWidth ? coverSize : playerContentWidth;
+    const startLeft = Math.max(0, (playerContentWidth - actualCoverSize) / 2);
     Animated.parallel([
       Animated.spring(lyricsCoverScale, {
         toValue: showLyrics ? miniCoverSize / Math.max(1, coverSize) : 1,
@@ -1529,13 +1519,13 @@ export default function HomeScreen() {
         bounciness: 3,
       }),
       Animated.spring(coverTranslateX, {
-        toValue: showLyrics ? targetLeft + miniCoverSize / 2 - startLeft - coverSize / 2 : 0,
+        toValue: showLyrics ? targetLeft + miniCoverSize / 2 - startLeft - actualCoverSize / 2 : 0,
         useNativeDriver: true,
         speed: 16,
         bounciness: 3,
       }),
       Animated.spring(coverTranslateY, {
-        toValue: showLyrics ? targetTop - coverTop - (coverSize - miniCoverSize) / 2 : 0,
+        toValue: showLyrics ? targetTop - coverTop - (actualCoverSize - miniCoverSize) / 2 : 0,
         useNativeDriver: true,
         speed: 16,
         bounciness: 3,
@@ -1609,11 +1599,11 @@ export default function HomeScreen() {
         )}
       </View>
       <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => { if (playerDismissInProgress.current) return; playerDismissInProgressValue.value = 0; playerDismissOffset.value = windowHeight; playerDismissOffset.value = withSpring(0, { damping: 20, stiffness: 180, mass: 0.85 }); }} onRequestClose={closePlayerFromSystemBack}>
-        <View pointerEvents="box-none" style={styles.playerModalRoot}><GestureDetector gesture={playerDismissGesture}><ReanimatedAnimated.View style={[styles.playerScreen, isLandscape && styles.playerScreenLandscape, { backgroundColor: fluidBaseColor, paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }, playerDismissAnimatedStyle]}>{activeTrack && <PlayerFluidBackground palette={fluidPalette} baseColor={fluidBaseColor} coverImage={activeCover} isPlaying={Boolean(status?.playing)} />}<View style={[styles.playerColumn, isLandscape && styles.playerColumnLandscape]}><View style={styles.playerTopBar} />
+        <View pointerEvents="box-none" style={styles.playerModalRoot}><GestureDetector gesture={playerDismissGesture}><ReanimatedAnimated.View style={[styles.playerScreen, isLandscape && styles.playerScreenLandscape, { backgroundColor: "#000", paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }, playerDismissAnimatedStyle]}><SpicyDynamicBackground style={StyleSheet.absoluteFillObject} coverUri={activeTrack?.coverUri ?? APP_LOGO_URI} isPlaying={Boolean(status?.playing)} animationEnabled={isExpanded && appState === "active"} /><View style={[styles.playerColumn, isLandscape && styles.playerColumnLandscape]}><View style={styles.playerTopBar} />
           {activeTrack && <>
             <Animated.View pointerEvents="none" style={[styles.cover, { width: isCompactWidth ? playerCoverSize : "100%", height: isCompactWidth ? playerCoverSize : undefined, aspectRatio: 1, marginTop: isCompactWidth ? 28 : 116, zIndex: 5, elevation: 12, transform: [{ translateX: coverTranslateX }, { translateY: coverTranslateY }, { scale: coverScale }, { scale: lyricsCoverScale }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
             <Animated.View pointerEvents={showLyrics ? "auto" : "none"} style={[{ position: "absolute", left: 0, right: 0 }, { top: insets.top + 4, height: 42, flexDirection: "row", alignItems: "center", gap: 6, opacity: lyricsPanelOpacity, zIndex: 4 }]}>
-              <View style={{ width: 30 }} />
+              <View style={{ width: 56 }} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text numberOfLines={1} style={{ color: "#fff", fontSize: 15, fontWeight: "700" }}>{activeTrack.title}</Text>
                 <Text numberOfLines={1} style={{ color: "rgba(255,255,255,0.56)", fontSize: 14, marginTop: 2 }}>{activeTrack.artist}</Text>

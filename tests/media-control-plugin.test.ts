@@ -40,6 +40,14 @@ describe("media control lifecycle", () => {
   it("keeps the prebuild fallback idempotent for hoisted installs", () => {
     expect(pluginSource).toContain("function patchMediaControlService(projectRoot)");
     expect(pluginSource).toContain("function patchMediaControlModule(projectRoot)");
+    expect(pluginSource).toContain("function patchExpoAudioPlayer(projectRoot)");
+    expect(pluginSource).toContain(".setWakeMode(C.WAKE_MODE_LOCAL)");
+    expect(pluginSource).toContain("private fun syncPlaybackWakeLock()");
+    expect(pluginSource).toContain("PowerManager.PARTIAL_WAKE_LOCK");
+    expect(pluginSource).toContain("releasePlaybackWakeLock()");
+    expect(pluginSource).toContain('"SpicyDynamicBackgroundView.kt"');
+    expect(pluginSource).toContain('"KawarpBlurCore.kt"');
+    expect(pluginSource).toContain("createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> = listOf(SpicyDynamicBackgroundManager())");
     expect(pluginSource).toContain("function patchDependencyManifests(projectRoot)");
     expect(pluginSource).toContain("Publish the new text immediately");
     expect(pluginSource).toContain("mediaSession.setMetadata(mediaMetadata)");

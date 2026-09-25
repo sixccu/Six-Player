@@ -365,9 +365,24 @@ import com.facebook.react.uimanager.ViewManager
 
 class OneAudioMetadataPackage : ReactPackage {
   override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> = listOf(OneAudioMetadataModule(reactContext))
-  override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> = emptyList()
+  override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> = listOf(SpicyDynamicBackgroundManager())
 }
 `;
+
+function patchExpoAudioPlayer(projectRoot) {
+  const playerPath = path.join(
+    projectRoot,
+    "node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlayer.kt",
+  );
+  if (!fs.existsSync(playerPath)) return;
+  let source = fs.readFileSync(playerPath, "utf8");
+  const oldValue = "    .setAudioAttributes(AudioAttributes.DEFAULT, false)\n";
+  const newValue = oldValue + "    .setWakeMode(C.WAKE_MODE_LOCAL)\n";
+  if (!source.includes(newValue) && source.includes(oldValue)) {
+    source = source.replace(oldValue, newValue);
+    fs.writeFileSync(playerPath, source);
+  }
+}
 
 function patchMediaControlService(projectRoot) {
   const servicePath = path.join(
@@ -384,6 +399,19 @@ function patchMediaControlService(projectRoot) {
     source = source.replace(oldValue, newValue);
     changed = true;
   };
+  apply("import android.os.IBinder\n", "import android.os.IBinder\nimport android.os.PowerManager\n");
+  apply(
+    "  private var currentPlaybackRate = 1.0f // Default 1.0x speed\n",
+    "  private var currentPlaybackRate = 1.0f // Default 1.0x speed\n  private var playbackWakeLock: PowerManager.WakeLock? = null\n",
+  );
+  apply(
+    "  override fun onDestroy() {\n    super.onDestroy()\n",
+    "  override fun onDestroy() {\n    releasePlaybackWakeLock()\n    super.onDestroy()\n",
+  );
+  apply(
+    "    updatePlaybackState()\n    updateNotification()\n  }\n\n  private fun updatePlaybackState() {",
+    "    syncPlaybackWakeLock()\n    updatePlaybackState()\n    updateNotification()\n  }\n\n  private fun syncPlaybackWakeLock() {\n    val shouldHold = currentPlaybackState == PlaybackStateCompat.STATE_PLAYING && currentPlaybackRate > 0f\n    if (shouldHold) {\n      val lock = playbackWakeLock ?: (getSystemService(Context.POWER_SERVICE) as PowerManager)\n        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, \"$packageName:media-playback\")\n        .apply { setReferenceCounted(false) }\n        .also { playbackWakeLock = it }\n      if (!lock.isHeld) lock.acquire()\n    } else {\n      releasePlaybackWakeLock()\n    }\n  }\n\n  private fun releasePlaybackWakeLock() {\n    playbackWakeLock?.let { if (it.isHeld) it.release() }\n    playbackWakeLock = null\n  }\n\n  private fun updatePlaybackState() {",
+  );
   const cleanShuffle = source
     .replace(/\n\s+const val ACTION_SHUFFLE = "expo.modules.mediacontrol.SHUFFLE"/g, "")
     .replace(/\n\s+ACTION_SHUFFLE -> sendEventToModule\("shuffle", null\)/g, "")
@@ -669,9 +697,24 @@ function withOneAudioMetadata(config) {
     const projectRoot = config.modRequest.projectRoot;
     patchMediaControlService(projectRoot);
     patchMediaControlModule(projectRoot);
+    patchExpoAudioPlayer(projectRoot);
     patchDependencyManifests(projectRoot);
     const packageDir = path.join(config.modRequest.platformProjectRoot, "app/src/main/java/com/app/onemusicplayer");
     fs.mkdirSync(packageDir, { recursive: true });
+    const rendererSourceDir = path.join(projectRoot, "native/android");
+    for (const fileName of [
+      "DynamicBackgroundRenderer.kt",
+      "KawarpBackground.kt",
+      "KawarpBlurCore.kt",
+      "KawarpEngine.kt",
+      "SpicyDynamicBackgroundManager.kt",
+      "SpicyDynamicBackgroundView.kt",
+      "StackBlur.kt",
+    ]) {
+      const sourcePath = path.join(rendererSourceDir, fileName);
+      if (!fs.existsSync(sourcePath)) throw new Error(`Missing Spicy background source: ${sourcePath}`);
+      fs.copyFileSync(sourcePath, path.join(packageDir, fileName));
+    }
     fs.writeFileSync(path.join(packageDir, "OneAudioMetadataModule.kt"), moduleSource);
     fs.writeFileSync(path.join(packageDir, "OneAudioMetadataPackage.kt"), packageSource);
 
@@ -694,3 +737,4 @@ module.exports = withOneAudioMetadata;
 module.exports.patchMediaControlService = patchMediaControlService;
 module.exports.patchMediaControlModule = patchMediaControlModule;
 module.exports.patchDependencyManifests = patchDependencyManifests;
+module.exports.patchExpoAudioPlayer = patchExpoAudioPlayer;
