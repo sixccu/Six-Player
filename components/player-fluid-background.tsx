@@ -4,6 +4,7 @@ import {
   Animated,
   Easing,
   Image,
+  Platform,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -29,6 +30,7 @@ const OVERSCAN_X = 40;
 const OVERSCAN_Y = 60;
 const COVER_BLUR_RADIUS = 100;
 const TRANSITION_DURATION = 1500;
+const useGpuCoverBlur = Platform.OS === "android" && Number(Platform.Version) >= 31;
 
 function imageSourceKey(source?: ImageSourcePropType) {
   if (source === undefined) return "no-cover";
@@ -103,13 +105,16 @@ function PlayerFluidBackgroundImpl({ palette, baseColor, coverImage, isPlaying =
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: layer.baseColor }]} />
       {layer.coverImage ? (
-        <Image
-          source={layer.coverImage}
-          resizeMode="cover"
-          blurRadius={COVER_BLUR_RADIUS}
-          fadeDuration={0}
-          style={styles.coverWash}
-        />
+        <View pointerEvents="none" style={[styles.coverWash, useGpuCoverBlur && styles.gpuCoverBlur]}>
+          <Image
+            source={layer.coverImage}
+            resizeMode="cover"
+            resizeMethod="resize"
+            blurRadius={useGpuCoverBlur ? 0 : COVER_BLUR_RADIUS}
+            fadeDuration={0}
+            style={StyleSheet.absoluteFill}
+          />
+        </View>
       ) : null}
       <FluidColorField
         {...fieldBounds}
@@ -150,4 +155,5 @@ const styles = StyleSheet.create({
     bottom: -60,
     transform: [{ scale: 1.16 }],
   },
+  gpuCoverBlur: { filter: [{ blur: 32 }] },
 });

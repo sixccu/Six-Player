@@ -92,9 +92,8 @@ describe("fluid blob choreography", () => {
       expect(blob.opacity).toBeGreaterThan(0.2);
       expect(blob.opacity).toBeLessThan(0.75);
       expect(blob.opacity * FLUID_CORE_PEAK_ALPHA).toBeLessThan(0.75);
-      expect(blob.cores.length).toBeGreaterThanOrEqual(2);
-      // Nor can the light or its strength be symmetric.
-      expect(new Set(blob.cores.map((core) => core.cx)).size).toBeGreaterThan(1);
+      // One irregular gradient per colour keeps the field light to render.
+      expect(blob.cores).toHaveLength(1);
       for (const core of blob.cores) {
         // The light must stay inside its own box, and the gradient must reach
         // full transparency before the box edge.
@@ -109,6 +108,15 @@ describe("fluid blob choreography", () => {
       expect(blob.driftX).toBeGreaterThan(0);
       expect(blob.driftY).toBeGreaterThan(0);
     }
+  });
+
+  it("uses four independently moving color regions and strong organic distortion", () => {
+    const colors = buildFluidBlobs(4).slice(0, 4);
+    expect(colors).toHaveLength(4);
+    expect(new Set(colors.map((blob) => blob.colorIndex))).toHaveLength(4);
+    expect(colors.every((blob) => blob.cores.length === 1 && blob.morph >= 0.6 && blob.driftX >= 0.4)).toBe(true);
+    expect(fieldSource).toContain("const CURVE_SAMPLES = 12");
+    expect(fieldSource).toContain("useNativeDriver: true");
   });
 
   it("maps every mass onto the palette", () => {
@@ -177,8 +185,10 @@ describe("native cover palette extraction", () => {
     expect(pluginSource).toContain("result.putString(\"coverUri\", Uri.fromFile(cover).toString())");
     expect(fieldSource).toContain('quality === "low" ? 3 : quality === "medium" ? 4 : 6');
     expect(backgroundSource).toContain('quality="medium"');
-    expect(backgroundSource).toContain("blurRadius={COVER_BLUR_RADIUS}");
+    expect(backgroundSource).toContain("blurRadius={useGpuCoverBlur ? 0 : COVER_BLUR_RADIUS}");
     expect(backgroundSource).toContain('palette={layer.palette.slice(0, 4)}');
+    expect(fieldSource).toContain("nativeBlurField: { filter: [{ blur: 20 }] }");
+    expect(fieldSource).toContain("const CURVE_SAMPLES = 12");
     expect(backgroundSource).not.toContain("borderRadius");
     expect(backgroundSource).not.toContain("makeArtworkMasses");
   });

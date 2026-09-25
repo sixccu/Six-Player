@@ -46,8 +46,11 @@ describe("player visual motion", () => {
     expect(backgroundSource).toContain("OVERSCAN_Y");
     expect(backgroundSource).toContain("coverWash");
     expect(backgroundSource).toContain("Image");
-    expect(backgroundSource).toContain("blurRadius={COVER_BLUR_RADIUS}");
+    expect(backgroundSource).toContain("blurRadius={useGpuCoverBlur ? 0 : COVER_BLUR_RADIUS}");
     expect(backgroundSource).toContain("const COVER_BLUR_RADIUS = 100");
+    expect(backgroundSource).toContain("const useGpuCoverBlur = Platform.OS === \"android\"");
+    expect(backgroundSource).toContain("filter: [{ blur: 32 }]");
+    expect(backgroundSource).toContain('resizeMethod="resize"');
     expect(backgroundSource).toContain('palette={layer.palette.slice(0, 4)}');
     expect(backgroundSource).toContain('quality="medium"');
     expect(backgroundSource).toContain("baseOpacity={0.18}");

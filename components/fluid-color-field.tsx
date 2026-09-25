@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, type ReactElement } from "react";
-import { Animated, Easing, StyleSheet, View } from "react-native";
+import { Animated, Easing, Platform, StyleSheet, View } from "react-native";
 import { Defs, Path, RadialGradient, Stop, Svg } from "react-native-svg";
 import {
   buildFluidBlobs,
@@ -19,7 +19,7 @@ import { organicCorePath } from "@/lib/fluid-shape";
 export const FLUID_FIELD_CLOCK_DURATIONS = [FLUID_CLOCK_DURATIONS[0], FLUID_CLOCK_DURATIONS[1], FLUID_CLOCK_DURATIONS[2]] as const;
 
 /** Sampling resolution of the movement curves. */
-const CURVE_SAMPLES = 18;
+const CURVE_SAMPLES = 12;
 
 /** Fixed, already-blended frame shown when reduced motion is requested. */
 const STATIC_FIELD_PHASE = 0.5;
@@ -35,6 +35,7 @@ const CORE_CONTOUR_RADIUS = 34;
 
 /** Contour wobble, which is what gives each light an irregular soft border. */
 const CORE_CONTOUR_WOBBLE = 0.46;
+const supportsNativeBlur = Platform.OS === "android" && Number(Platform.Version) >= 31;
 
 /** Gradient stops used by every light, at equal steps of its radius. */
 const GRADIENT_STEPS = [0.16, 0.38, 0.62, 0.82, 1] as const;
@@ -155,10 +156,9 @@ type FluidBlobProps = {
 };
 
 /**
- * One huge, extremely diffuse mass: an asymmetric cluster of soft lights that
- * drifts, deforms and rotates as a whole while each light also breathes on its
- * own. Per-core animation is intentionally avoided: the cover wash carries the
- * fine-grained motion while these few parent transforms provide the fluid drift.
+ * One oversized, extremely diffuse colour region. It drifts, stretches and rotates
+ * on the native driver; a single irregular gradient keeps each colour distinct
+ * while avoiding extra SVG/image layers per animated region.
  */
 function FluidBlob({ blob, palette, layerId, index, width, height, clocks }: FluidBlobProps) {
   const massWidth = width * blob.width;
@@ -308,7 +308,7 @@ export function FluidColorField({
   }, [clockA, clockB, clockC, isPlaying, reduceMotion]);
 
   return (
-    <View pointerEvents="none" style={[styles.field, { left: x, top: y, width, height }]}>
+    <View pointerEvents="none" style={[styles.field, { left: x, top: y, width, height }, supportsNativeBlur && styles.nativeBlurField]}>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: hexToRgba(baseColor, baseOpacity) }]} />
       {blobSpecs.map((blob, index) => (
         <FluidBlob
@@ -331,6 +331,7 @@ export { STATIC_FIELD_PHASE };
 
 const styles = StyleSheet.create({
   field: { position: "absolute", overflow: "hidden" },
+  nativeBlurField: { filter: [{ blur: 20 }] },
   blob: { position: "absolute" },
   core: { position: "absolute" },
 });
