@@ -100,9 +100,9 @@ function PlayerFluidBackgroundImpl({ palette, baseColor, coverImage, isPlaying =
         <Animated.Image
           source={coverImage}
           resizeMode="cover"
-          blurRadius={34}
+          blurRadius={48}
           fadeDuration={500}
-          style={[styles.coverWash, { width: width + 320, height: height + 320, left: -160, top: -160, opacity: 0.5, transform: [{ translateX: artworkTranslateX }, { translateY: artworkTranslateY }, { scale: artworkScale }] }]}
+          style={[styles.coverWash, { width: width + 160, height: height + 160, left: -80, top: -80, opacity: 0.58, transform: [{ translateX: artworkTranslateX }, { translateY: artworkTranslateY }, { scale: artworkScale }] }]}
         />
       ) : null}
       {previousLayer ? (
@@ -110,7 +110,7 @@ function PlayerFluidBackgroundImpl({ palette, baseColor, coverImage, isPlaying =
           <FluidColorField {...fieldStyle} palette={previousLayer.palette} baseColor={previousLayer.baseColor} layerId="fluid-previous" reduceMotion={reduceMotion} isPlaying={isPlaying} quality="low" />
         </Animated.View>
       ) : null}
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: Animated.multiply(transition, 0.72) }]}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: Animated.multiply(transition, 0.42) }]}>
         <FluidColorField {...fieldStyle} palette={palette} baseColor={baseColor} layerId="fluid-active" reduceMotion={reduceMotion} isPlaying={isPlaying} quality={quality} />
       </Animated.View>
     </View>
