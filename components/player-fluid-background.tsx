@@ -32,6 +32,62 @@ const COVER_BLUR_RADIUS = 100;
 const TRANSITION_DURATION = 1500;
 const useGpuCoverBlur = Platform.OS === "android" && Number(Platform.Version) >= 31;
 
+function SpicyCoverMotion({ source, width, height, isPlaying }: { source: ImageSourcePropType; width: number; height: number; isPlaying: boolean }) {
+  const angles = useRef([
+    new Animated.Value(0),
+    new Animated.Value(0),
+    new Animated.Value(0),
+    new Animated.Value(0),
+  ]).current;
+  useEffect(() => {
+    // Match DynamicBackgroundRenderer.ROTATION_SPEED=0.25 rad/s and its four
+    // coefficients (-0.25, +0.5, +1, -0.75). The AGSL path slows to 0.1x on pause.
+    const baseDurations = [100_531, 50_265, 25_133, 33_510];
+    const durations = baseDurations.map((duration) => isPlaying ? duration : duration * 10);
+    const loops = angles.map((angle, index) => Animated.loop(Animated.timing(angle, {
+      toValue: 1,
+      duration: durations[index],
+      easing: Easing.linear,
+      useNativeDriver: true,
+    })));
+    loops.forEach((loop) => loop.start());
+    return () => loops.forEach((loop) => loop.stop());
+  }, [angles, isPlaying]);
+
+  const axis = Math.max(width, height);
+  const isXLarger = width > height;
+  const centerSize = axis * (isXLarger ? 2 : 1.5);
+  const rightSize = axis * (isXLarger ? 1.3 : 1);
+  const circles = [
+    { size: axis * 3, left: (width - axis * 3) / 2, top: (height - axis * 3) / 2, opacity: 1 },
+    { size: centerSize, left: (width - centerSize) / 2, top: (height - centerSize) / 2, opacity: 0.75 },
+    { size: axis * 1.5, left: -axis * 0.75, top: height - axis * 1.5, opacity: 0.5 },
+    { size: rightSize, left: width - rightSize / 2, top: -rightSize / 2, opacity: 0.5 },
+  ];
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {circles.map((circle, index) => (
+        <Animated.View
+          key={index}
+          style={{
+            position: "absolute",
+            left: circle.left,
+            top: circle.top,
+            width: circle.size,
+            height: circle.size,
+            borderRadius: circle.size / 2,
+            overflow: "hidden",
+            opacity: circle.opacity,
+            transform: [{ rotate: angles[index].interpolate({ inputRange: [0, 1], outputRange: ["0deg", index === 0 || index === 3 ? "-360deg" : "360deg"] }) }],
+          }}
+        >
+          <Image source={source} resizeMode="cover" blurRadius={24} fadeDuration={0} style={StyleSheet.absoluteFill} />
+        </Animated.View>
+      ))}
+    </View>
+  );
+}
+
 function imageSourceKey(source?: ImageSourcePropType) {
   if (source === undefined) return "no-cover";
   if (typeof source === "number") return `asset:${source}`;
@@ -47,9 +103,8 @@ function layerKey(palette: string[], baseColor: string, coverImage?: ImageSource
 }
 
 /**
- * Full-screen blurred cover with four overlapping, continuously moving, organically
- * warped colours. The image remains one continuous surface with no clipped circles
- * or separate geometric shapes.
+ * Full-screen artwork wash and fluid palette, with the reference player's four
+ * overlapping blurred artwork circles drifting independently behind the fluid field.
  */
 function PlayerFluidBackgroundImpl({ palette, baseColor, coverImage, isPlaying = true }: PlayerFluidBackgroundProps) {
   const { width, height } = useWindowDimensions();
@@ -105,16 +160,19 @@ function PlayerFluidBackgroundImpl({ palette, baseColor, coverImage, isPlaying =
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: layer.baseColor }]} />
       {layer.coverImage ? (
-        <View pointerEvents="none" style={[styles.coverWash, useGpuCoverBlur && styles.gpuCoverBlur]}>
-          <Image
-            source={layer.coverImage}
-            resizeMode="cover"
-            resizeMethod="resize"
-            blurRadius={useGpuCoverBlur ? 0 : COVER_BLUR_RADIUS}
-            fadeDuration={0}
-            style={StyleSheet.absoluteFill}
-          />
-        </View>
+        <>
+          <View pointerEvents="none" style={[styles.coverWash, useGpuCoverBlur && styles.gpuCoverBlur]}>
+            <Image
+              source={layer.coverImage}
+              resizeMode="cover"
+              resizeMethod="resize"
+              blurRadius={useGpuCoverBlur ? 0 : COVER_BLUR_RADIUS}
+              fadeDuration={0}
+              style={StyleSheet.absoluteFill}
+            />
+          </View>
+          <SpicyCoverMotion source={layer.coverImage} width={width} height={height} isPlaying={isPlaying} />
+        </>
       ) : null}
       <FluidColorField
         {...fieldBounds}

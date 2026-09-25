@@ -56,6 +56,95 @@ class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) 
   }
 
   @ReactMethod
+  fun getLyrics(uriString: String, promise: Promise) {
+    executor.execute {
+      try {
+        promise.resolve(readId3Lyrics(Uri.parse(uriString)))
+      } catch (_: Exception) {
+        promise.resolve(null)
+      }
+    }
+  }
+  private fun readId3Lyrics(uri: Uri): String? {
+    val input = reactContext.contentResolver.openInputStream(uri) ?: return null
+    input.use { stream ->
+      val header = ByteArray(10)
+      var headerRead = 0
+      while (headerRead < header.size) {
+        val count = stream.read(header, headerRead, header.size - headerRead)
+        if (count <= 0) return null
+        headerRead += count
+      }
+      if (header[0] != 0x49.toByte() || header[1] != 0x44.toByte() || header[2] != 0x33.toByte()) return null
+      val version = header[3].toInt() and 0xff
+      if (version !in 2..4) return null
+      val tagSize = ((header[6].toInt() and 0x7f) shl 21) or
+        ((header[7].toInt() and 0x7f) shl 14) or
+        ((header[8].toInt() and 0x7f) shl 7) or
+        (header[9].toInt() and 0x7f)
+      if (tagSize <= 0 || tagSize > 8 * 1024 * 1024) return null
+      val tag = ByteArray(tagSize)
+      var tagRead = 0
+      while (tagRead < tag.size) {
+        val count = stream.read(tag, tagRead, tag.size - tagRead)
+        if (count <= 0) break
+        tagRead += count
+      }
+      val frameHeaderSize = if (version == 2) 6 else 10
+      val idLength = if (version == 2) 3 else 4
+      var offset = 0
+      while (offset + frameHeaderSize <= tagRead) {
+        val id = String(tag, offset, idLength, Charsets.ISO_8859_1)
+        if (id.all { it == 0.toChar() }) break
+        var frameSize = 0
+        if (version == 2) {
+          frameSize = ((tag[offset + 3].toInt() and 0xff) shl 16) or
+            ((tag[offset + 4].toInt() and 0xff) shl 8) or
+            (tag[offset + 5].toInt() and 0xff)
+        } else if (version == 4) {
+          frameSize = ((tag[offset + 4].toInt() and 0x7f) shl 21) or
+            ((tag[offset + 5].toInt() and 0x7f) shl 14) or
+            ((tag[offset + 6].toInt() and 0x7f) shl 7) or
+            (tag[offset + 7].toInt() and 0x7f)
+        } else {
+          frameSize = ((tag[offset + 4].toInt() and 0xff) shl 24) or
+            ((tag[offset + 5].toInt() and 0xff) shl 16) or
+            ((tag[offset + 6].toInt() and 0xff) shl 8) or
+            (tag[offset + 7].toInt() and 0xff)
+        }
+        if (frameSize <= 0 || frameSize > tagRead - offset - frameHeaderSize) break
+        val payloadStart = offset + frameHeaderSize
+        if ((id == "USLT" || id == "ULT") && frameSize > 4) {
+          val encoding = tag[payloadStart].toInt() and 0xff
+          val delimiterWidth = if (encoding == 1 || encoding == 2) 2 else 1
+          var lyricsStart = payloadStart + 4
+          while (lyricsStart + delimiterWidth <= payloadStart + frameSize) {
+            val isDelimiter = tag[lyricsStart] == 0.toByte() &&
+              (delimiterWidth == 1 || tag[lyricsStart + 1] == 0.toByte())
+            if (isDelimiter) {
+              lyricsStart += delimiterWidth
+              break
+            }
+            lyricsStart += delimiterWidth
+          }
+          if (lyricsStart < payloadStart + frameSize) {
+            var charset = Charsets.ISO_8859_1
+            if (encoding == 1) charset = Charsets.UTF_16
+            else if (encoding == 2) charset = Charsets.UTF_16BE
+            else if (encoding == 3) charset = Charsets.UTF_8
+            val lyrics = String(tag, lyricsStart, payloadStart + frameSize - lyricsStart, charset)
+              .replace(0.toChar().toString(), "")
+              .trim()
+            if (lyrics.isNotEmpty()) return lyrics
+          }
+        }
+        offset = payloadStart + frameSize
+      }
+    }
+    return null
+  }
+
+  @ReactMethod
   fun getMetadata(uriString: String, promise: Promise) {
     executor.execute {
       val retriever = MediaMetadataRetriever()

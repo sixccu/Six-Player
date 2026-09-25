@@ -189,7 +189,10 @@ describe("native cover palette extraction", () => {
     expect(backgroundSource).toContain('palette={layer.palette.slice(0, 4)}');
     expect(fieldSource).toContain("nativeBlurField: { filter: [{ blur: 20 }] }");
     expect(fieldSource).toContain("const CURVE_SAMPLES = 12");
-    expect(backgroundSource).not.toContain("borderRadius");
+    expect(backgroundSource).toContain("function SpicyCoverMotion");
+    expect(backgroundSource).toContain("const circles = [");
+    expect(backgroundSource).toContain("useNativeDriver: true");
+    expect(backgroundSource).toContain("borderRadius: circle.size / 2");
     expect(backgroundSource).not.toContain("makeArtworkMasses");
   });
 });

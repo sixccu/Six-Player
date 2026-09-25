@@ -51,6 +51,7 @@ import {
 import { formatPlaybackSpeed, normalizePlaybackSpeed, playbackSpeedFromOffset, playbackSpeedProgress } from "@/lib/playback-speed";
 import { applyPlaybackRateWithPitchShift } from "@/lib/playback-rate";
 import { loadLyricsForTrack, type LyricsResult } from "@/lib/lyrics";
+import { waitForReplacedSource } from "@/lib/player-transition";
 
 const USER_LOGO = require("../../assets/images/icon.png");
 const APP_LOGO_ASSET = Asset.fromModule(USER_LOGO);
@@ -536,6 +537,8 @@ export default function HomeScreen() {
   const [selectedFolder, setSelectedFolder] = useState<TrackFolder | null>(null);
   const primaryControlsOpacity = useRef(new Animated.Value(1)).current;
   const coverScale = useRef(new Animated.Value(1)).current;
+  const lyricsCoverScale = useRef(new Animated.Value(1)).current;
+  const coverTranslateX = useRef(new Animated.Value(0)).current;
   const coverTranslateY = useRef(new Animated.Value(0)).current;
   const lyricsReveal = useRef(new Animated.Value(0)).current;
   const [showLyrics, setShowLyrics] = useState(false);
@@ -651,6 +654,7 @@ export default function HomeScreen() {
   const sourceTransitionQueueRef = useRef<Promise<void>>(Promise.resolve());
   const statusRef = useRef(status);
   const activeTrackRef = useRef(activeTrack);
+  const requestedTrackRef = useRef<Track | null>(activeTrack);
   const playbackSpeedRef = useRef(playbackSpeed);
   const hiddenTrackIdsRef = useRef(hiddenTrackIds);
   const preloadCoversRef = useRef<(items: Track[]) => void>(() => undefined);
@@ -742,6 +746,7 @@ export default function HomeScreen() {
   const lastMediaPositionRef = useRef<{ trackId: string; playing: boolean; position: number; rate: number } | null>(null);
   const syncMediaSessionRef = useRef<() => void>(() => undefined);
   const playbackTransitionRef = useRef(false);
+  const audioSourceTrackRef = useRef<Track | null>(null);
   const mediaMetadataQueueRef = useRef(Promise.resolve());
   const mediaPlaybackStateQueueRef = useRef(Promise.resolve());
   const skipRef = useRef<(direction: 1 | -1, openPlayer?: boolean) => void>(() => undefined);
@@ -1157,18 +1162,18 @@ export default function HomeScreen() {
     applyPlaybackRateWithPitchShift(audioPlayer, rate);
   }
 
-  async function playAudioWithRetry(isCurrentOperation?: () => boolean) {
-    // Background notification actions can arrive while React status updates are
-    // paused. Do not wait for statusRef to confirm playback before retrying.
-    // A quick sequence of skips can leave older retry loops alive; only the
-    // latest track operation may call play on the shared native player.
-    for (let attempt = 0; attempt < 12; attempt += 1) {
-      if (isCurrentOperation && !isCurrentOperation()) return;
-      await Promise.resolve(audioPlayer.play()).catch(() => undefined);
+  async function playAudioWithRetry(isCurrentOperation?: () => boolean): Promise<boolean> {
+    // Read the synchronous native snapshot: React hook status can remain frozen
+    // while the app is backgrounded and otherwise falsely report the old track.
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      if (isCurrentOperation && !isCurrentOperation()) return false;
+      if (audioPlayer.currentStatus?.playing) return true;
+      void Promise.resolve(audioPlayer.play()).catch(() => undefined);
       await new Promise<void>((resolve) => setTimeout(resolve, 100));
-      if (isCurrentOperation && !isCurrentOperation()) return;
-      if (statusRef.current?.playing) return;
+      if (isCurrentOperation && !isCurrentOperation()) return false;
+      if (audioPlayer.currentStatus?.playing) return true;
     }
+    return false;
   }
 
   const syncMediaControlMetadata = useCallback((track: Track, duration = 0) => {
@@ -1192,15 +1197,15 @@ export default function HomeScreen() {
 
   syncMediaSessionRef.current = () => {
     const track = activeTrackRef.current;
-    const currentStatus = statusRef.current;
+    const currentStatus = audioPlayer.currentStatus;
     const mediaControl = mediaControlRef.current;
     if (!track || !currentStatus?.isLoaded || !mediaControl) return;
     const position = currentStatus.currentTime || 0;
     const playing = currentStatus.playing === true;
     const duration = currentStatus.duration || track.duration || 0;
     debugMediaControl(`sync session track=${track.id} playing=${playing} position=${position} duration=${duration}`);
-    syncMediaControlMetadata(track, duration);
     if (playbackTransitionRef.current) return;
+    syncMediaControlMetadata(track, duration);
     mediaPlaybackStateQueueRef.current = mediaPlaybackStateQueueRef.current
       .catch(() => undefined)
       .then(() => mediaControl.MediaControl.updatePlaybackState(
@@ -1213,10 +1218,12 @@ export default function HomeScreen() {
 
   async function playTrack(track: Track, options: PlayTrackOptions = {}) {
     debugMediaControl(`track change requested id=${track.id} title=${track.title} autoPlay=${options.autoPlay !== false} openPlayer=${options.openPlayer !== false}`);
+    requestedTrackRef.current = track;
+    const previouslyLoadedTrack = audioSourceTrackRef.current;
     const operationId = ++playOperationId.current;
     const isCurrentOperation = () => operationId === playOperationId.current;
     const shouldPlay = options.autoPlay !== false;
-    playbackTransitionRef.current = shouldPlay;
+    playbackTransitionRef.current = true;
     try {
       // A saved position is only valid when restoring the app session. Normal
       // track changes (including auto-next and repeat) must always start at 0.
@@ -1232,15 +1239,12 @@ export default function HomeScreen() {
         if (!isCurrentOperation()) return;
         uri = info?.localUri ?? uri;
       }
-      if (!uri) { playbackTransitionRef.current = false; return; }
+      if (!uri) { playbackTransitionRef.current = false; requestedTrackRef.current = activeTrackRef.current; return; }
       const nextTrack = { ...track, uri };
       const coverPromise = track.coverUri ? Promise.resolve(track.coverUri) : readEmbeddedCover(uri);
       if (!isCurrentOperation()) return;
-      // Publish the requested artwork before the new source prepares. This
-      // prevents a stale React render from restoring the previous cover in
-      // Android's background notification.
-      activeTrackRef.current = nextTrack;
-      syncMediaControlMetadata(nextTrack, nextTrack.duration || 0);
+      // Keep notification metadata tied to the source actually loaded by the
+      // native player instead of the requested (but not yet audible) track.
 
       // ExoPlayer does not safely accept overlapping replace calls. A quick
       // next/previous sequence used to let stale operations replace the source
@@ -1250,20 +1254,26 @@ export default function HomeScreen() {
         .then(async () => {
           if (!isCurrentOperation()) return;
           if (shouldPlay) await setIsAudioActiveAsync(true).catch(() => undefined);
+          audioPlayer.pause();
+          const previousSnapshot = audioPlayer.currentStatus;
           debugMediaControl(`player replace id=${track.id} uri=${uri}`);
-          audioPlayer.replace({ uri });
-          await new Promise<void>((resolve) => setTimeout(resolve, 140));
-          for (let attempt = 0; attempt < 30 && !audioPlayer.isLoaded; attempt += 1) {
-            await new Promise<void>((resolve) => setTimeout(resolve, 50));
-            if (!isCurrentOperation()) return;
-          }
+          const sourceReady = await waitForReplacedSource({
+            replace: () => audioPlayer.replace({ uri }),
+            getStatus: () => audioPlayer.currentStatus,
+            subscribe: (listener) => audioPlayer.addListener("playbackStatusUpdate", listener),
+            isCurrent: isCurrentOperation,
+            timeoutMs: 15_000,
+            pollMs: 100,
+          });
+          if (!sourceReady) throw new Error("A faixa nova não chegou ao estado pronto do player nativo.");
+          debugMediaControl(`native source ready id=${track.id} previous=${previousSnapshot?.playbackState ?? "unknown"}`);
         });
       sourceTransitionQueueRef.current = replaceTask.catch(() => undefined);
       await replaceTask;
       if (!isCurrentOperation()) return;
       activeTrackRef.current = nextTrack;
-      setActiveTrack(nextTrack);
-      syncMediaControlMetadata(nextTrack, audioPlayer.duration || nextTrack.duration || 0);
+      audioSourceTrackRef.current = nextTrack;
+      requestedTrackRef.current = nextTrack;
       endHandled.current = false;
       setPlaybackSpeed(targetSpeed);
       setPlaybackRateWithPitch(targetSpeed);
@@ -1275,8 +1285,12 @@ export default function HomeScreen() {
       }
       if (!isCurrentOperation()) return;
       if (options.openPlayer !== false) openPlayer();
-      if (shouldPlay) await playAudioWithRetry(isCurrentOperation);
+      if (shouldPlay && !(await playAudioWithRetry(isCurrentOperation))) {
+        throw new Error("O player nativo carregou a faixa, mas não confirmou a reprodução.");
+      }
       playbackTransitionRef.current = false;
+      setActiveTrack(nextTrack);
+      syncMediaSessionRef.current();
       debugMediaControl(`track active id=${nextTrack.id} playing=${statusRef.current?.playing ?? false} position=${statusRef.current?.currentTime ?? 0} duration=${audioPlayer.duration || nextTrack.duration || 0}`);
 
       const coverUri = await coverPromise;
@@ -1291,12 +1305,21 @@ export default function HomeScreen() {
     } catch {
       playbackTransitionRef.current = false;
       if (!isCurrentOperation()) return;
-      if (track.uri) {
-        activeTrackRef.current = track;
-        setActiveTrack(track);
-        syncMediaControlMetadata(track, track.duration || 0);
-        if (options.openPlayer !== false) openPlayer();
-        if (options.autoPlay !== false) void playAudioWithRetry(isCurrentOperation);
+      const loadedTrack = audioSourceTrackRef.current;
+      if (loadedTrack && audioPlayer.currentStatus?.isLoaded) {
+        if (loadedTrack.id !== track.id) {
+          activeTrackRef.current = loadedTrack;
+          requestedTrackRef.current = loadedTrack;
+          setActiveTrack(loadedTrack);
+          syncMediaControlMetadata(loadedTrack, audioPlayer.currentStatus.duration || loadedTrack.duration || 0);
+          if (options.autoPlay !== false) void playAudioWithRetry(isCurrentOperation);
+        } else if (previouslyLoadedTrack && previouslyLoadedTrack.id !== track.id) {
+          requestedTrackRef.current = previouslyLoadedTrack;
+          void playTrack(previouslyLoadedTrack, { openPlayer: false, autoPlay: true });
+        }
+      } else if (previouslyLoadedTrack && previouslyLoadedTrack.id !== track.id) {
+        requestedTrackRef.current = previouslyLoadedTrack;
+        void playTrack(previouslyLoadedTrack, { openPlayer: false, autoPlay: true });
       }
     }
   }
@@ -1410,7 +1433,7 @@ export default function HomeScreen() {
   }), [activeTrack?.duration, audioPlayer]);
 
   function skip(direction: 1 | -1, openPlayer = true) {
-    const currentTrack = activeTrackRef.current;
+    const currentTrack = requestedTrackRef.current ?? activeTrackRef.current;
     debugMediaControl(`skip requested direction=${direction > 0 ? "next" : "previous"} from=${currentTrack?.id ?? "none"}`);
     const folderTracks = selectedFolderRef.current?.tracks ?? [];
     const availableTracks = folderTracks.length > 0 ? folderTracks : tracksRef.current;
@@ -1426,9 +1449,7 @@ export default function HomeScreen() {
     const nextTrack = availableTracks[nextIndex];
     // Advance the ref immediately so consecutive notification taps calculate
     // from the latest requested track instead of the still-rendering old one.
-    activeTrackRef.current = nextTrack;
-    setActiveTrack(nextTrack);
-    syncMediaControlMetadata(nextTrack, nextTrack.duration || 0);
+    requestedTrackRef.current = nextTrack;
     void playTrack(nextTrack, { openPlayer, autoPlay: true });
   }
   playTrackRef.current = playTrack;
@@ -1442,6 +1463,9 @@ export default function HomeScreen() {
   const progressDuration = status?.duration || activeTrack?.duration || 1;
   const displayedCurrentTime = seekPreviewTime ?? status?.currentTime ?? 0;
   const progressPercent = Math.max(0, Math.min(100, (displayedCurrentTime / progressDuration) * 100));
+  const lyricsProgressTop = Math.min(Math.max(260, windowHeight * 0.45), windowHeight - 300);
+  const lyricsPanelTop = Math.max(insets.top + 88, windowHeight * 0.13);
+  const lyricsPanelBottom = Math.max(insets.bottom + 80, windowHeight - lyricsProgressTop + 54);
   const primaryPlayerOpacity = lyricsReveal.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
   const lyricsPanelOpacity = lyricsReveal.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
 
@@ -1469,7 +1493,8 @@ export default function HomeScreen() {
   }, [activeTrack?.id]);
 
   useEffect(() => {
-    if (!activeTrack || !showLyrics) {
+    if (!activeTrack) {
+      setLyrics(null);
       setLyricsLoading(false);
       return undefined;
     }
@@ -1486,16 +1511,34 @@ export default function HomeScreen() {
     return () => {
       cancelled = true;
     };
-  }, [activeTrack, showLyrics]);
+  }, [activeTrack]);
 
   useEffect(() => {
-    const coverLift = isLandscape ? (isCompactWidth ? 74 : 106) : (isCompactWidth ? 112 : 154);
+    const miniCoverSize = 28;
+    const coverSize = isCompactWidth ? playerCoverSize : windowWidth - 40;
+    const coverTop = 40 + (isCompactWidth ? 28 : 116);
+    const targetTop = insets.top + 4;
+    const targetLeft = -6;
+    const playerContentWidth = isLandscape ? Math.max(160, (windowWidth - 80) / 2) : windowWidth - 40;
+    const startLeft = Math.max(0, (playerContentWidth - coverSize) / 2);
     Animated.parallel([
-      Animated.spring(coverTranslateY, {
-        toValue: showLyrics ? -coverLift : 0,
+      Animated.spring(lyricsCoverScale, {
+        toValue: showLyrics ? miniCoverSize / Math.max(1, coverSize) : 1,
         useNativeDriver: true,
-        speed: 18,
-        bounciness: 5,
+        speed: 16,
+        bounciness: 3,
+      }),
+      Animated.spring(coverTranslateX, {
+        toValue: showLyrics ? targetLeft + miniCoverSize / 2 - startLeft - coverSize / 2 : 0,
+        useNativeDriver: true,
+        speed: 16,
+        bounciness: 3,
+      }),
+      Animated.spring(coverTranslateY, {
+        toValue: showLyrics ? targetTop - coverTop - (coverSize - miniCoverSize) / 2 : 0,
+        useNativeDriver: true,
+        speed: 16,
+        bounciness: 3,
       }),
       Animated.timing(lyricsReveal, {
         toValue: showLyrics ? 1 : 0,
@@ -1504,7 +1547,7 @@ export default function HomeScreen() {
         useNativeDriver: true,
       }),
     ]).start();
-  }, [coverTranslateY, isCompactWidth, isLandscape, lyricsReveal, showLyrics]);
+  }, [coverTranslateX, coverTranslateY, insets.top, isCompactWidth, isLandscape, lyricsCoverScale, lyricsReveal, playerCoverSize, showLyrics, windowHeight, windowWidth]);
 
   return (
     <ScreenContainer edges={["bottom"]} containerClassName="bg-black">
@@ -1568,38 +1611,49 @@ export default function HomeScreen() {
       <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => { if (playerDismissInProgress.current) return; playerDismissInProgressValue.value = 0; playerDismissOffset.value = windowHeight; playerDismissOffset.value = withSpring(0, { damping: 20, stiffness: 180, mass: 0.85 }); }} onRequestClose={closePlayerFromSystemBack}>
         <View pointerEvents="box-none" style={styles.playerModalRoot}><GestureDetector gesture={playerDismissGesture}><ReanimatedAnimated.View style={[styles.playerScreen, isLandscape && styles.playerScreenLandscape, { backgroundColor: fluidBaseColor, paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }, playerDismissAnimatedStyle]}>{activeTrack && <PlayerFluidBackground palette={fluidPalette} baseColor={fluidBaseColor} coverImage={activeCover} isPlaying={Boolean(status?.playing)} />}<View style={[styles.playerColumn, isLandscape && styles.playerColumnLandscape]}><View style={styles.playerTopBar} />
           {activeTrack && <>
-            <Animated.View pointerEvents="none" style={[styles.cover, { width: isCompactWidth ? playerCoverSize : "100%", height: isCompactWidth ? playerCoverSize : undefined, aspectRatio: 1, marginTop: isCompactWidth ? 28 : 116, transform: [{ translateY: coverTranslateY }, { scale: coverScale }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
-            <Animated.View pointerEvents={showLyrics ? "none" : "auto"} style={{ opacity: primaryPlayerOpacity }}>
+            <Animated.View pointerEvents="none" style={[styles.cover, { width: isCompactWidth ? playerCoverSize : "100%", height: isCompactWidth ? playerCoverSize : undefined, aspectRatio: 1, marginTop: isCompactWidth ? 28 : 116, zIndex: 5, elevation: 12, transform: [{ translateX: coverTranslateX }, { translateY: coverTranslateY }, { scale: coverScale }, { scale: lyricsCoverScale }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
+            <Animated.View pointerEvents={showLyrics ? "auto" : "none"} style={[{ position: "absolute", left: 0, right: 0 }, { top: insets.top + 4, height: 42, flexDirection: "row", alignItems: "center", gap: 6, opacity: lyricsPanelOpacity, zIndex: 4 }]}>
+              <View style={{ width: 30 }} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text numberOfLines={1} style={{ color: "#fff", fontSize: 15, fontWeight: "700" }}>{activeTrack.title}</Text>
+                <Text numberOfLines={1} style={{ color: "rgba(255,255,255,0.56)", fontSize: 14, marginTop: 2 }}>{activeTrack.artist}</Text>
+              </View>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Favoritar faixa" style={{ width: 30, height: 30, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.11)" }}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={19} color="#fff" /></Pressable>
+                <Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={{ width: 30, height: 30, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.11)" }}><MaterialIcons name="more-vert" size={19} color="#fff" /></Pressable>
+              </View>
+            </Animated.View>
+            <Animated.View pointerEvents={showLyrics ? "none" : "auto"} style={{ opacity: primaryPlayerOpacity, display: showLyrics ? "none" : "flex" }}>
               <View style={styles.playerMetaRow}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text></View><Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text></View><View style={styles.playerMetaActions}><Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={28} color="#fff" /></Pressable><Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name="more-vert" size={28} color="#fff" /></Pressable></View></View>
-              <View style={[styles.progressArea, isLandscape && styles.progressAreaLandscape]}><View style={styles.progressToolbar}><View {...seekResponder.panHandlers} style={styles.progressTrackWrap}><View onLayout={(event) => { progressWidth.current = Math.max(1, event.nativeEvent.layout.width); }} style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
+            </Animated.View>
+              <View style={[styles.progressArea, isLandscape && styles.progressAreaLandscape, showLyrics && { position: "absolute", top: lyricsProgressTop, left: 0, right: 0, marginTop: 0, zIndex: 3 }]}><View style={styles.progressToolbar}><View {...seekResponder.panHandlers} style={styles.progressTrackWrap}><View onLayout={(event) => { progressWidth.current = Math.max(1, event.nativeEvent.layout.width); }} style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
   <View pointerEvents="none" style={[styles.progressThumb, seekActive && styles.progressThumbActive, { left: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
   </View></View></View><View style={styles.timeRow}><Text style={[styles.timeText, { color: wallpaperTheme.accentText }]}>{formatTime(displayedCurrentTime)}</Text><Text style={[styles.timeText, { color: wallpaperTheme.accentText }]}>{formatTime(progressDuration)}</Text></View></View>
-              <Animated.View pointerEvents="auto" style={[styles.primaryControls, { marginTop: isCompactWidth ? 56 : 194, opacity: primaryControlsOpacity }]}>
-                <AppleTransportButton type="previous" onPress={() => skip(-1, false)} accessibilityLabel="Faixa anterior" size={50} />
-                <AppleTransportButton type={status?.playing ? "pause" : "play"} onPress={togglePlay} accessibilityLabel={status?.playing ? "Pausar" : "Reproduzir"} size={54} />
-                <AppleTransportButton type="next" onPress={() => skip(1, false)} accessibilityLabel="Próxima faixa" size={50} />
+              <Animated.View pointerEvents="auto" style={[styles.primaryControls, showLyrics ? { position: "absolute", top: lyricsProgressTop + 82, left: 0, right: 0, marginTop: 0, zIndex: 4, gap: 12 } : { marginTop: isCompactWidth ? 56 : 194 }, { opacity: primaryControlsOpacity }]}>
+                <AppleTransportButton type="previous" onPress={() => skip(-1, false)} accessibilityLabel="Faixa anterior" size={28} />
+                <AppleTransportButton type={status?.playing ? "pause" : "play"} onPress={togglePlay} accessibilityLabel={status?.playing ? "Pausar" : "Reproduzir"} size={36} />
+                <AppleTransportButton type="next" onPress={() => skip(1, false)} accessibilityLabel="Próxima faixa" size={28} />
               </Animated.View>
-              {infoExpanded && <View style={styles.playerInfoCard}><Text style={styles.infoEyebrow}>INFORMAÇÕES</Text><Text style={styles.infoTitle}>{activeTrack.title}</Text><Text style={styles.infoArtist}>{activeTrack.artist}</Text></View>}
-            </Animated.View>
-            <Animated.View pointerEvents={showLyrics ? "auto" : "none"} style={[StyleSheet.absoluteFillObject, { top: isLandscape ? 88 : isCompactWidth ? 210 : 270, bottom: isLandscape ? 66 : 70, borderRadius: 28, overflow: "hidden", backgroundColor: "rgba(0,0,0,0.18)", borderWidth: 1, borderColor: "rgba(255,255,255,0.12)", zIndex: 2 }, { opacity: lyricsPanelOpacity }]}>
+              {infoExpanded && !showLyrics && <View style={styles.playerInfoCard}><Text style={styles.infoEyebrow}>INFORMAÇÕES</Text><Text style={styles.infoTitle}>{activeTrack.title}</Text><Text style={styles.infoArtist}>{activeTrack.artist}</Text></View>}
+            <Animated.View pointerEvents={showLyrics ? "auto" : "none"} style={[StyleSheet.absoluteFillObject, { top: lyricsPanelTop, bottom: lyricsPanelBottom, overflow: "hidden", zIndex: 2 }, { opacity: lyricsPanelOpacity }]}>
               <PlayerLyrics
                 result={lyrics}
                 loading={lyricsLoading}
                 currentTime={displayedCurrentTime}
                 accentColor={wallpaperTheme.accentText}
+                compact
                 onSeek={(time) => audioPlayer.seekTo(time)}
               />
             </Animated.View>
-            <View pointerEvents="box-none" style={styles.playerBottomActions}>
+            <View pointerEvents="box-none" style={[styles.playerBottomActions, { bottom: Math.max(12, insets.bottom + 8), zIndex: 6 }]}>
               <Pressable
                 onPress={() => setShowLyrics((visible) => !visible)}
-                style={({ pressed }) => [{ minWidth: 92, height: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: "rgba(255,255,255,0.26)", backgroundColor: "rgba(0,0,0,0.32)", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7 }, showLyrics && { backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }, pressed && { opacity: 0.74, transform: [{ scale: 0.96 }] }]}
+                style={({ pressed }) => [{ width: 50, height: 50, borderRadius: 12, borderWidth: 1, borderColor: "rgba(255,255,255,0.22)", backgroundColor: "rgba(28,30,40,0.38)", alignItems: "center", justifyContent: "center" }, showLyrics && { backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }, pressed && { opacity: 0.74, transform: [{ scale: 0.96 }] }]}
                 accessibilityRole="button"
                 accessibilityLabel={showLyrics ? "Fechar letras" : "Abrir letras"}
                 accessibilityState={{ selected: showLyrics }}
               >
-                <MaterialIcons name="lyrics" size={21} color={showLyrics ? wallpaperTheme.accentText : "#fff"} />
-                <Text style={[{ color: "#fff", fontSize: 13, fontWeight: "800" }, showLyrics && { color: wallpaperTheme.accentText }]}>{showLyrics ? "Player" : "Letras"}</Text>
+                <MaterialIcons name="lyrics" size={23} color={showLyrics ? wallpaperTheme.accentText : "#fff"} />
               </Pressable>
             </View>
           </>}

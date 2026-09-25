@@ -58,14 +58,28 @@ describe("media control lifecycle", () => {
     expect(pluginSource).toContain("MediaSession pause requested");
   });
 
-  it("pushes remote track metadata immediately instead of waiting for a React render", () => {
+  it("waits for the native source to load before updating track metadata", () => {
     expect(playerSource).toContain("activeTrackRef.current = nextTrack;");
-    expect(playerSource).toContain("syncMediaControlMetadata(nextTrack");
     expect(playerSource).toContain("syncMediaControlMetadata(trackWithCover");
     expect(playerSource).toContain("MediaControl.updateMetadata");
-    expect(playerSource).toContain("Background notification actions can arrive");
-    expect(playerSource).toContain("stale React render from restoring the previous cover");
+    expect(playerSource).toContain("waitForReplacedSource");
+    expect(playerSource).toContain("native source ready");
+    expect(playerSource).toContain("if (playbackTransitionRef.current) return;");
+    expect(playerSource).toContain("audioPlayer.currentStatus?.playing");
     expect(playerSource).toContain("const mediaTrack = activeTrackRef.current");
+  });
+
+  it("does not advance active track state before native source readiness", () => {
+    const replace = playerSource.indexOf("replace: () => audioPlayer.replace({ uri })");
+    const ready = playerSource.indexOf("if (!sourceReady) throw");
+    const active = playerSource.indexOf("activeTrackRef.current = nextTrack;", ready);
+    const playConfirmation = playerSource.indexOf("if (shouldPlay && !(await playAudioWithRetry", ready);
+    const metadata = playerSource.indexOf("syncMediaSessionRef.current();", playConfirmation);
+    expect(replace).toBeGreaterThan(-1);
+    expect(ready).toBeGreaterThan(replace);
+    expect(active).toBeGreaterThan(ready);
+    expect(playConfirmation).toBeGreaterThan(active);
+    expect(metadata).toBeGreaterThan(playConfirmation);
   });
 
   it("leaves foreground-service permissions to the media-control plugin", () => {

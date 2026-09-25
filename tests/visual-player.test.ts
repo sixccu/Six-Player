@@ -55,7 +55,10 @@ describe("player visual motion", () => {
     expect(backgroundSource).toContain('palette={layer.palette.slice(0, 4)}');
     expect(backgroundSource).toContain('quality="medium"');
     expect(backgroundSource).toContain("baseOpacity={0.18}");
-    expect(backgroundSource).not.toContain("borderRadius");
+    expect(backgroundSource).toContain("function SpicyCoverMotion");
+    expect(backgroundSource).toContain("Animated.loop(Animated.timing(angle");
+    expect(backgroundSource).toContain("const baseDurations = [100_531, 50_265, 25_133, 33_510]");
+    expect(backgroundSource).toContain("borderRadius: circle.size / 2");
     expect(backgroundSource).not.toContain("makeArtworkMasses");
     expect(fieldSource).toContain('quality === "low" ? 3 : quality === "medium" ? 4 : 6');
     expect(fieldSource).toContain("quality?: \"high\" | \"medium\" | \"low\"");
@@ -105,10 +108,15 @@ describe("player visual motion", () => {
   it("reveals synchronized lyrics with an animated cover lift", () => {
     expect(playerSource).toContain("loadLyricsForTrack");
     expect(playerSource).toContain("coverTranslateY");
+    expect(playerSource).toContain("coverTranslateX");
+    expect(playerSource).toContain("lyricsCoverScale");
+    expect(playerSource).toContain("const lyricsProgressTop");
+    expect(playerSource).toContain('overflow: "hidden", zIndex: 2');
+    expect(playerSource).not.toContain('backgroundColor: "rgba(0,0,0,0.18)"');
     expect(playerSource).toContain('onPress={() => setShowLyrics((visible) => !visible)}');
     expect(playerSource).toContain('accessibilityLabel={showLyrics ? "Fechar letras" : "Abrir letras"}');
     expect(lyricsSource).toContain("getActiveLyricIndex");
-    expect(lyricsSource).toContain("Sincronizadas com a música");
+    expect(lyricsSource).toContain("compactLineButton");
     expect(lyricsSource).toContain('source === "local"');
   });
 });
