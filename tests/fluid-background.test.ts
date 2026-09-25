@@ -157,6 +157,8 @@ describe("native cover palette extraction", () => {
     expect(pluginSource).toContain("inJustDecodeBounds = true");
     expect(pluginSource).toContain("options.inSampleSize = sampleSize");
     expect(pluginSource).toContain("Bitmap.Config.RGB_565");
+    expect(pluginSource).toContain("inSampleSize = 2");
+    expect(pluginSource).toContain("decodeStream(inputStream, null");
   });
 
   it("carries the extracted palette from the native reader into the player", () => {
@@ -172,9 +174,8 @@ describe("native cover palette extraction", () => {
     expect(pluginSource).toContain("options.inSampleSize = sampleSize");
     expect(pluginSource).toContain("inPreferredConfig = android.graphics.Bitmap.Config.RGB_565");
     expect(fieldSource).toContain('quality === "low" ? 3 : quality === "medium" ? 4 : 6');
-    expect(backgroundSource).toContain('width * height < 280000 ? "low"');
-    expect(backgroundSource).toContain('width * height < 500000 ? "medium"');
-    expect(backgroundSource).toContain("blurRadius={20}");
-    expect(backgroundSource).toContain("opacity: 0.18");
+    expect(backgroundSource).toContain('const quality = "low"');
+    expect(backgroundSource).toContain("blurRadius={34}");
+    expect(backgroundSource).toContain("opacity: 0.5");
   });
 });

@@ -11,6 +11,7 @@ import {
   Animated,
   Alert,
   AppState,
+  BackHandler,
   Easing,
   RefreshControl,
   Image,
@@ -566,7 +567,7 @@ export default function HomeScreen() {
     setIsExpanded(true);
   }
 
-  function closePlayer() {
+  const closePlayer = useCallback(() => {
     if (playerDismissInProgress.current || playerDismissInProgressValue.value === 1) return;
     playerDismissInProgress.current = true;
     playerDismissInProgressValue.value = 1;
@@ -574,7 +575,16 @@ export default function HomeScreen() {
     playerDismissOffset.value = withTiming(windowHeight, { duration: 260, easing: Easing.inOut(Easing.cubic) }, (finished) => {
       if (finished) runOnJS(finishPlayerClose)();
     });
-  }
+  }, [finishPlayerClose, playerDismissInProgressValue, playerDismissOffset, windowHeight]);
+
+  useEffect(() => {
+    if (Platform.OS === "web" || !isExpanded) return undefined;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      closePlayer();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [closePlayer, isExpanded]);
 
   const playerDismissAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: playerDismissOffset.value }],
@@ -641,6 +651,7 @@ export default function HomeScreen() {
   const libraryRefreshInFlight = useRef(false);
   const screenMountedRef = useRef(true);
   const playOperationId = useRef(0);
+  const sourceTransitionQueueRef = useRef<Promise<void>>(Promise.resolve());
   const statusRef = useRef(status);
   const activeTrackRef = useRef(activeTrack);
   const playbackSpeedRef = useRef(playbackSpeed);
@@ -1234,22 +1245,24 @@ export default function HomeScreen() {
       activeTrackRef.current = nextTrack;
       syncMediaControlMetadata(nextTrack, nextTrack.duration || 0);
 
-      // Replace the source while keeping the native audio session alive. Calling
-      // pause() immediately before replace races with Android's background service
-      // and leaves the next notification track paused.
-      if (shouldPlay) await setIsAudioActiveAsync(true).catch(() => undefined);
-      debugMediaControl(`player replace id=${track.id} uri=${uri}`);
-      audioPlayer.replace({ uri });
-      // `replace` is synchronous, but Android may need a short prepare window
-      // before ExoPlayer can start the new source. Playing too early can leave it
-      // paused without throwing an error. The loaded flag can still describe the
-      // previous source for a moment, so always yield before the first play.
-      await new Promise<void>((resolve) => setTimeout(resolve, 140));
-      if (!isCurrentOperation()) return;
-      for (let attempt = 0; attempt < 30 && !audioPlayer.isLoaded; attempt += 1) {
-        await new Promise<void>((resolve) => setTimeout(resolve, 50));
-        if (!isCurrentOperation()) return;
-      }
+      // ExoPlayer does not safely accept overlapping replace calls. A quick
+      // next/previous sequence used to let stale operations replace the source
+      // while a newer one was still preparing, which could kill the Android app.
+      const replaceTask = sourceTransitionQueueRef.current
+        .catch(() => undefined)
+        .then(async () => {
+          if (!isCurrentOperation()) return;
+          if (shouldPlay) await setIsAudioActiveAsync(true).catch(() => undefined);
+          debugMediaControl(`player replace id=${track.id} uri=${uri}`);
+          audioPlayer.replace({ uri });
+          await new Promise<void>((resolve) => setTimeout(resolve, 140));
+          for (let attempt = 0; attempt < 30 && !audioPlayer.isLoaded; attempt += 1) {
+            await new Promise<void>((resolve) => setTimeout(resolve, 50));
+            if (!isCurrentOperation()) return;
+          }
+        });
+      sourceTransitionQueueRef.current = replaceTask.catch(() => undefined);
+      await replaceTask;
       if (!isCurrentOperation()) return;
       activeTrackRef.current = nextTrack;
       setActiveTrack(nextTrack);

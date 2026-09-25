@@ -9,8 +9,8 @@ type PlayerFluidBackgroundProps = {
   isPlaying?: boolean;
 };
 
-const OVERSCAN_X = 72;
-const OVERSCAN_Y = 120;
+const OVERSCAN_X = 32;
+const OVERSCAN_Y = 48;
 const PALETTE_TRANSITION_DURATION = 1600;
 type FluidLayer = { key: string; palette: string[]; baseColor: string };
 
@@ -84,10 +84,13 @@ function PlayerFluidBackgroundImpl({ palette, baseColor, coverImage, isPlaying =
   }, [artworkMotion, isPlaying, reduceMotion]);
 
   const previousOpacity = transition.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
-  const quality = reduceMotion ? "low" : width * height < 280000 ? "low" : width * height < 500000 ? "medium" : "high";
-  const artworkScale = artworkMotion.interpolate({ inputRange: [0, 1], outputRange: [1.08, 1.16] });
-  const artworkTranslateX = artworkMotion.interpolate({ inputRange: [0, 1], outputRange: [-18, 14] });
-  const artworkTranslateY = artworkMotion.interpolate({ inputRange: [0, 1], outputRange: [12, -16] });
+  // Keep the organic motion, but cap SVG work at three masses. The cover wash
+  // does the broad colour mixing seen in Apple Music without stacking two full
+  // high-quality SVG fields during a track change.
+  const quality = "low" as const;
+  const artworkScale = artworkMotion.interpolate({ inputRange: [0, 1], outputRange: [1.04, 1.09] });
+  const artworkTranslateX = artworkMotion.interpolate({ inputRange: [0, 1], outputRange: [-12, 10] });
+  const artworkTranslateY = artworkMotion.interpolate({ inputRange: [0, 1], outputRange: [8, -12] });
   const fieldStyle = { x: -OVERSCAN_X, y: -OVERSCAN_Y, width: width + OVERSCAN_X * 2, height: height + OVERSCAN_Y * 2 };
 
   return (
@@ -97,14 +100,14 @@ function PlayerFluidBackgroundImpl({ palette, baseColor, coverImage, isPlaying =
         <Animated.Image
           source={coverImage}
           resizeMode="cover"
-          blurRadius={20}
-          fadeDuration={900}
-          style={[styles.coverWash, { width: width + 160, height: height + 160, left: -80, top: -80, opacity: 0.18, transform: [{ translateX: artworkTranslateX }, { translateY: artworkTranslateY }, { scale: artworkScale }] }]}
+          blurRadius={34}
+          fadeDuration={500}
+          style={[styles.coverWash, { width: width + 320, height: height + 320, left: -160, top: -160, opacity: 0.5, transform: [{ translateX: artworkTranslateX }, { translateY: artworkTranslateY }, { scale: artworkScale }] }]}
         />
       ) : null}
       {previousLayer ? (
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: Animated.multiply(previousOpacity, 0.25) }]}>
-          <FluidColorField {...fieldStyle} palette={previousLayer.palette} baseColor={previousLayer.baseColor} layerId="fluid-previous" reduceMotion={reduceMotion} isPlaying={isPlaying} quality={quality} />
+          <FluidColorField {...fieldStyle} palette={previousLayer.palette} baseColor={previousLayer.baseColor} layerId="fluid-previous" reduceMotion={reduceMotion} isPlaying={isPlaying} quality="low" />
         </Animated.View>
       ) : null}
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: Animated.multiply(transition, 0.72) }]}>

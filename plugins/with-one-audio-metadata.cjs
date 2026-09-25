@@ -480,6 +480,19 @@ function patchMediaControlService(projectRoot) {
       + '        } else {\n'
       + '          // Load local artwork\n          contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { inputStream ->\n',
   );
+  const sampledArtwork = source
+    .replace(
+      'android.graphics.BitmapFactory.decodeFile(android.net.Uri.parse(uri).path)',
+      'android.graphics.BitmapFactory.decodeFile(android.net.Uri.parse(uri).path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2; inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 })',
+    )
+    .replace(
+      'android.graphics.BitmapFactory.decodeStream(inputStream)',
+      'android.graphics.BitmapFactory.decodeStream(inputStream, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2; inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 })',
+    );
+  if (sampledArtwork !== source) {
+    source = sampledArtwork;
+    changed = true;
+  }
 
   const seenNativeFields = new Set();
   const deduplicated = source.split("\n").filter((line) => {
