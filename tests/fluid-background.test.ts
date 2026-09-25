@@ -173,9 +173,11 @@ describe("native cover palette extraction", () => {
     expect(pluginSource).toContain("inJustDecodeBounds = true");
     expect(pluginSource).toContain("options.inSampleSize = sampleSize");
     expect(pluginSource).toContain("inPreferredConfig = android.graphics.Bitmap.Config.RGB_565");
+    expect(pluginSource).toContain("bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 86, output)");
+    expect(pluginSource).toContain("result.putString(\"coverUri\", Uri.fromFile(cover).toString())");
     expect(fieldSource).toContain('quality === "low" ? 3 : quality === "medium" ? 4 : 6');
     expect(backgroundSource).toContain('const quality = "low"');
-    expect(backgroundSource).toContain("blurRadius={34}");
-    expect(backgroundSource).toContain("opacity: 0.5");
+    expect(backgroundSource).toContain("blurRadius={48}");
+    expect(backgroundSource).toContain("opacity: 0.58");
   });
 });

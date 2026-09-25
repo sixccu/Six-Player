@@ -44,8 +44,8 @@ describe("player visual motion", () => {
     expect(backgroundSource).toContain("reduceMotion");
     expect(backgroundSource).toContain("OVERSCAN_X");
     expect(backgroundSource).toContain("OVERSCAN_Y");
-    expect(backgroundSource).toContain("blurRadius={34}");
-    expect(backgroundSource).toContain("opacity: 0.5");
+    expect(backgroundSource).toContain("blurRadius={48}");
+    expect(backgroundSource).toContain("opacity: 0.58");
     expect(backgroundSource).toContain('const quality = "low"');
     expect(fieldSource).toContain('quality === "low" ? 3 : quality === "medium" ? 4 : 6');
     expect(fieldSource).toContain("quality?: \"high\" | \"medium\" | \"low\"");

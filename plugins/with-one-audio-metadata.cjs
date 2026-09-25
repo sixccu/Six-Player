@@ -68,16 +68,6 @@ class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) 
         putIfPresent(result, "bitrate", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE))
         val picture = retriever.embeddedPicture
         if (picture != null && picture.isNotEmpty()) {
-          val extension = if (picture.size >= 8 && picture[0] == 0x89.toByte() && picture[1] == 0x50.toByte() && picture[2] == 0x4e.toByte() && picture[3] == 0x47.toByte()) "png" else "jpg"
-          // Keep artwork files bounded: notification/player artwork does not
-          // need a multi-megapixel original and large embedded images can cause
-          // storage and decode spikes during a library scan.
-          val maxArtworkBytes = 8L * 1024L * 1024L
-          if (picture.size.toLong() <= maxArtworkBytes) {
-            val cover = File(reactContext.filesDir, "one-cover-\${stableHash(uriString)}.\$extension")
-            if (!cover.exists() || cover.length() != picture.size.toLong()) FileOutputStream(cover).use { it.write(picture) }
-            result.putString("coverUri", Uri.fromFile(cover).toString())
-          }
           // Do not decode a full-resolution embedded artwork just to extract
           // colours. A small sampled bitmap is enough and avoids large heap
           // spikes/OOMs on album art exported at 4K or higher.
@@ -92,6 +82,12 @@ class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) 
           options.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
           val bitmap = BitmapFactory.decodeByteArray(picture, 0, picture.size, options)
           if (bitmap != null) {
+            // Persist only the sampled square-friendly source used by the UI and
+            // notification. This prevents ImageView/blur from decoding a 4K
+            // embedded original during a track change.
+            val cover = File(reactContext.filesDir, "one-cover-\${stableHash(uriString)}.jpg")
+            FileOutputStream(cover).use { output -> bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 86, output) }
+            result.putString("coverUri", Uri.fromFile(cover).toString())
             val step = maxOf(1, maxOf(bitmap.width, bitmap.height) / 48)
             var red = 0L
             var green = 0L
@@ -476,19 +472,14 @@ function patchMediaControlService(projectRoot) {
   apply(
     '        } else {\n          // Load local artwork\n          contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { inputStream ->\n',
     '        } else if (uri.startsWith("file://")) {\n'
-      + '          android.graphics.BitmapFactory.decodeFile(android.net.Uri.parse(uri).path)\n'
+      + '          android.graphics.BitmapFactory.decodeFile(android.net.Uri.parse(uri).path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2; inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 })\n'
       + '        } else {\n'
       + '          // Load local artwork\n          contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { inputStream ->\n',
   );
-  const sampledArtwork = source
-    .replace(
-      'android.graphics.BitmapFactory.decodeFile(android.net.Uri.parse(uri).path)',
-      'android.graphics.BitmapFactory.decodeFile(android.net.Uri.parse(uri).path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2; inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 })',
-    )
-    .replace(
-      'android.graphics.BitmapFactory.decodeStream(inputStream)',
-      'android.graphics.BitmapFactory.decodeStream(inputStream, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2; inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 })',
-    );
+  const sampledArtwork = source.replace(
+    'android.graphics.BitmapFactory.decodeStream(inputStream)',
+    'android.graphics.BitmapFactory.decodeStream(inputStream, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2; inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 })',
+  );
   if (sampledArtwork !== source) {
     source = sampledArtwork;
     changed = true;
