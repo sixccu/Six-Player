@@ -9,13 +9,10 @@ export type PlayerLyricsProps = {
   currentTime: number;
   accentColor: string;
   compact?: boolean;
-  translated?: boolean;
-  translationLoading?: boolean;
-  onToggleTranslation?: () => void;
   onSeek?: (time: number) => void;
 };
 
-export function PlayerLyrics({ result, loading, currentTime, accentColor, compact = false, translated = false, translationLoading = false, onToggleTranslation, onSeek }: PlayerLyricsProps) {
+export function PlayerLyrics({ result, loading, currentTime, accentColor, compact = false, onSeek }: PlayerLyricsProps) {
   const scrollRef = useRef<ScrollView>(null);
   const lineOffsets = useRef<number[]>([]);
   const activeIndex = useMemo(() => result?.synced ? getActiveLyricIndex(result.lines, currentTime) : -1, [currentTime, result]);
@@ -39,16 +36,14 @@ export function PlayerLyrics({ result, loading, currentTime, accentColor, compac
   return (
     <View style={[styles.container, compact && styles.compactContainer]}>
       {!compact && <View style={styles.header}>
-        <View><Text style={styles.eyebrow}>{translated ? "LETRAS EM PORTUGUÊS" : "LETRAS"}</Text><Text style={styles.subtitle}>{result?.synced ? "Sincronizadas com a música" : "Texto da faixa"}</Text></View>
-        <View style={styles.headerActions}>
-          {onToggleTranslation && result && <Pressable onPress={onToggleTranslation} disabled={translationLoading} style={[styles.translationButton, { borderColor: accentColor }]} accessibilityRole="button" accessibilityLabel={translated ? "Mostrar letra original" : "Traduzir letra para português"}>
-            {translationLoading ? <ActivityIndicator size="small" color={accentColor} /> : <><MaterialIcons name="language" size={15} color={accentColor} /><Text style={[styles.translationLabel, { color: accentColor }]}>{translated ? "ORIGINAL" : "PT"}</Text></>}
-          </Pressable>}
-          {result ? <Text style={[styles.source, { color: accentColor }]}>{result.source === "local" ? "ARQUIVO" : result.provider ?? "LRCLIB"}</Text> : null}
+        <View>
+          <Text style={styles.eyebrow}>LETRAS</Text>
+          <Text style={styles.subtitle}>{result?.synced ? "Sincronizadas com a música" : "Texto da faixa"}</Text>
         </View>
+        {result && <Text style={[styles.source, { color: accentColor }]}>LRCLIB</Text>}
       </View>}
-      {loading ? <View style={[styles.emptyState, compact && styles.compactLoading]}><ActivityIndicator color={accentColor} />{!compact && <Text style={styles.emptyText}>Buscando letras…</Text>}</View>
-        : !result ? <View style={styles.emptyState}><MaterialIcons name="lyrics" size={38} color="rgba(255,255,255,0.45)" /><Text style={styles.emptyTitle}>Letras não encontradas</Text><Text style={styles.emptyText}>Tente novamente mais tarde ou adicione um arquivo .lrc ao lado da música.</Text></View>
+      {loading ? <View style={[styles.emptyState, compact && styles.compactLoading]}><ActivityIndicator color={accentColor} />{!compact && <Text style={styles.emptyText}>Buscando letras no LRCLIB…</Text>}</View>
+        : !result ? <View style={styles.emptyState}><MaterialIcons name="lyrics" size={38} color="rgba(255,255,255,0.45)" /><Text style={styles.emptyTitle}>Letras não encontradas no LRCLIB</Text><Text style={styles.emptyText}>Tente novamente mais tarde.</Text></View>
           : <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={[styles.lines, compact && styles.compactLines]}>
             {result.lines.map((line, index) => {
               const isActive = result.synced && index === activeIndex;
@@ -70,12 +65,9 @@ const styles = StyleSheet.create({
   compactContainer: { paddingHorizontal: 0, paddingTop: 0 },
   compactLoading: { flex: 0, alignItems: "flex-start", justifyContent: "flex-start", paddingHorizontal: 4, paddingVertical: 6 },
   header: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12, paddingBottom: 8 },
-  headerActions: { flexDirection: "row", alignItems: "center", gap: 10 },
-  translationButton: { minWidth: 48, height: 28, borderWidth: 1, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingHorizontal: 8 },
-  translationLabel: { fontSize: 9, fontWeight: "900", letterSpacing: 0.6 },
   eyebrow: { color: "rgba(255,255,255,0.76)", fontSize: 11, fontWeight: "800", letterSpacing: 1.7 },
   subtitle: { color: "rgba(255,255,255,0.46)", fontSize: 12, marginTop: 5 },
-  source: { fontSize: 9, fontWeight: "800", letterSpacing: 0.7, marginTop: 2, maxWidth: 95 },
+  source: { fontSize: 9, fontWeight: "800", letterSpacing: 0.7, marginTop: 2 },
   lines: { paddingTop: 14, paddingBottom: 72 },
   compactLines: { paddingTop: 0, paddingBottom: 32 },
   lineButton: { minHeight: 54, justifyContent: "center", paddingVertical: 5 },

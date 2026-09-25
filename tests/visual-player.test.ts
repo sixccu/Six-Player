@@ -62,6 +62,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('accessibilityLabel={showLyrics ? "Fechar letras" : "Abrir letras"}');
     expect(lyricsSource).toContain("getActiveLyricIndex");
     expect(lyricsSource).toContain("compactLineButton");
-    expect(lyricsSource).toContain('source === "local"');
+    expect(lyricsSource).toContain("LRCLIB");
+    expect(lyricsSource).not.toContain("ARQUIVO");
   });
 });
