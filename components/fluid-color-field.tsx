@@ -16,7 +16,7 @@ import { organicCorePath } from "@/lib/fluid-shape";
  * its own sampling curve with its own phase, the composition never visibly
  * restarts while no element owns a private timer or a private animated value.
  */
-export const FLUID_FIELD_CLOCK_DURATIONS = [FLUID_CLOCK_DURATIONS[0], FLUID_CLOCK_DURATIONS[1], 47000] as const;
+export const FLUID_FIELD_CLOCK_DURATIONS = [FLUID_CLOCK_DURATIONS[0], FLUID_CLOCK_DURATIONS[1], FLUID_CLOCK_DURATIONS[2]] as const;
 
 /** Sampling resolution of the movement curves. */
 const CURVE_SAMPLES = 18;
@@ -34,7 +34,7 @@ const CORE_GRADIENT_RADIUS = 40;
 const CORE_CONTOUR_RADIUS = 34;
 
 /** Contour wobble, which is what gives each light an irregular soft border. */
-const CORE_CONTOUR_WOBBLE = 0.24;
+const CORE_CONTOUR_WOBBLE = 0.46;
 
 /** Gradient stops used by every light, at equal steps of its radius. */
 const GRADIENT_STEPS = [0.16, 0.38, 0.62, 0.82, 1] as const;
@@ -255,6 +255,7 @@ type FluidColorFieldProps = {
   width: number;
   height: number;
   quality?: "high" | "medium" | "low";
+  baseOpacity?: number;
 };
 
 /**
@@ -276,6 +277,7 @@ export function FluidColorField({
   width,
   height,
   quality = "high",
+  baseOpacity = 1,
 }: FluidColorFieldProps) {
   const blobSpecs = useMemo(() => {
     const limit = quality === "low" ? 3 : quality === "medium" ? 4 : 6;
@@ -307,7 +309,7 @@ export function FluidColorField({
 
   return (
     <View pointerEvents="none" style={[styles.field, { left: x, top: y, width, height }]}>
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: baseColor }]} />
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: hexToRgba(baseColor, baseOpacity) }]} />
       {blobSpecs.map((blob, index) => (
         <FluidBlob
           key={`${layerId}-${index}`}

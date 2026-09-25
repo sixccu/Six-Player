@@ -1,3 +1,3 @@
 # Referência de animação do vídeo
 
-O fundo expandido do player usa a capa da faixa atual como textura: várias massas circulares ampliadas, fortemente desfocadas e sobrepostas giram devagar em direções e velocidades diferentes. A paleta extraída da mesma capa acrescenta tintas translúcidas às camadas; uma base escura mantém contraste com os controles. A troca de faixa faz uma transição suave, e a animação respeita a preferência de movimento reduzido do sistema. Não se usa o vídeo do arquivo como camada de fundo.
+O fundo expandido do player usa a capa da faixa atual como uma única textura contínua, ampliada e desfocada, sem bolas ou círculos. Quatro regiões de cor derivadas da capa misturam-se, mudam de posição e deformam-se organicamente, cobrindo a superfície toda como tinta dispersa na água. A base escura preserva o contraste dos controles; a troca de faixa faz transição suave e a animação respeita a preferência de movimento reduzido do sistema.

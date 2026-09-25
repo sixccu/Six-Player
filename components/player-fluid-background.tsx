@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Animated,
@@ -8,16 +8,8 @@ import {
   useWindowDimensions,
   View,
   type ImageSourcePropType,
-  type ViewStyle,
 } from "react-native";
 import { FluidColorField } from "@/components/fluid-color-field";
-
-export type PlayerFluidBackgroundProps = {
-  palette: string[];
-  baseColor: string;
-  coverImage?: ImageSourcePropType;
-  isPlaying?: boolean;
-};
 
 type ArtworkLayer = {
   key: string;
@@ -26,20 +18,17 @@ type ArtworkLayer = {
   coverImage?: ImageSourcePropType;
 };
 
-type ArtworkMassSpec = {
-  diameter: number;
-  left: number;
-  top: number;
-  opacity: number;
-  turn: number;
-  colorIndex: number;
+export type PlayerFluidBackgroundProps = {
+  palette: string[];
+  baseColor: string;
+  coverImage?: ImageSourcePropType;
+  isPlaying?: boolean;
 };
 
-const OVERSCAN_X = 32;
-const OVERSCAN_Y = 48;
-const ARTWORK_BLUR_RADIUS = 96;
-const TRANSITION_DURATION = 1400;
-const ARTWORK_ROTATION_DURATION = 110000;
+const OVERSCAN_X = 40;
+const OVERSCAN_Y = 60;
+const COVER_BLUR_RADIUS = 100;
+const TRANSITION_DURATION = 1500;
 
 function imageSourceKey(source?: ImageSourcePropType) {
   if (source === undefined) return "no-cover";
@@ -55,104 +44,14 @@ function layerKey(palette: string[], baseColor: string, coverImage?: ImageSource
   return `${baseColor}|${palette.join(",")}|${imageSourceKey(coverImage)}`;
 }
 
-function makeArtworkMasses(width: number, height: number): ArtworkMassSpec[] {
-  const longestSide = Math.max(width, height);
-  const backgroundDiameter = longestSide * 3;
-  const middleDiameter = longestSide * 1.75;
-  const lowerDiameter = longestSide * 1.48;
-  const upperDiameter = longestSide * 1.12;
-
-  return [
-    {
-      diameter: backgroundDiameter,
-      left: (width - backgroundDiameter) / 2,
-      top: (height - backgroundDiameter) / 2,
-      opacity: 0.76,
-      turn: -1,
-      colorIndex: 0,
-    },
-    {
-      diameter: middleDiameter,
-      left: width * 0.43 - middleDiameter / 2,
-      top: height * 0.36 - middleDiameter / 2,
-      opacity: 0.48,
-      turn: 2,
-      colorIndex: 1,
-    },
-    {
-      diameter: lowerDiameter,
-      left: -lowerDiameter * 0.48,
-      top: height - lowerDiameter * 0.55,
-      opacity: 0.4,
-      turn: 3,
-      colorIndex: 2,
-    },
-    {
-      diameter: upperDiameter,
-      left: width - upperDiameter * 0.53,
-      top: -upperDiameter * 0.47,
-      opacity: 0.34,
-      turn: -2,
-      colorIndex: 3,
-    },
-  ];
-}
-
-function BlurredArtwork({
-  coverImage,
-  palette,
-  rotation,
-  width,
-  height,
-}: {
-  coverImage: ImageSourcePropType;
-  palette: string[];
-  rotation: Animated.Value;
-  width: number;
-  height: number;
-}) {
-  const masses = makeArtworkMasses(width, height);
-
-  return (
-    <>
-      {masses.map((mass, index) => {
-        const rotate = rotation.interpolate({
-          inputRange: [0, 1],
-          outputRange: ["0deg", `${mass.turn * 360}deg`],
-        });
-        const massStyle: ViewStyle = {
-          left: mass.left,
-          top: mass.top,
-          width: mass.diameter,
-          height: mass.diameter,
-          borderRadius: mass.diameter / 2,
-          opacity: mass.opacity,
-          transform: [{ rotate }],
-        };
-        const tint = palette[mass.colorIndex % Math.max(1, palette.length)] ?? palette[0];
-
-        return (
-          <Animated.View key={`artwork-mass-${index}`} pointerEvents="none" style={[styles.artworkMass, massStyle]}>
-            <Image
-              source={coverImage}
-              resizeMode="cover"
-              blurRadius={ARTWORK_BLUR_RADIUS}
-              fadeDuration={0}
-              style={styles.artworkImage}
-            />
-            <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: tint, opacity: 0.14 }]} />
-            <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#000", opacity: 0.12 }]} />
-          </Animated.View>
-        );
-      })}
-    </>
-  );
-}
-
+/**
+ * Full-screen blurred cover with four overlapping, continuously moving, organically
+ * warped colours. The image remains one continuous surface with no clipped circles
+ * or separate geometric shapes.
+ */
 function PlayerFluidBackgroundImpl({ palette, baseColor, coverImage, isPlaying = true }: PlayerFluidBackgroundProps) {
   const { width, height } = useWindowDimensions();
   const transition = useRef(new Animated.Value(1)).current;
-  const rotation = useRef(new Animated.Value(0)).current;
   const currentRef = useRef<ArtworkLayer>({ key: layerKey(palette, baseColor, coverImage), palette, baseColor, coverImage });
   const [previousLayer, setPreviousLayer] = useState<ArtworkLayer | null>(null);
   const [reduceMotion, setReduceMotion] = useState(false);
@@ -192,48 +91,36 @@ function PlayerFluidBackgroundImpl({ palette, baseColor, coverImage, isPlaying =
     });
   }, [baseColor, coverImage, palette, reduceMotion, transition]);
 
-  useEffect(() => {
-    if (reduceMotion) {
-      rotation.setValue(0.5);
-      return undefined;
-    }
-    const loop = Animated.loop(
-      Animated.timing(rotation, {
-        toValue: 1,
-        duration: isPlaying ? ARTWORK_ROTATION_DURATION : ARTWORK_ROTATION_DURATION * 1.6,
-        easing: Easing.linear,
-        useNativeDriver: true,
-        isInteraction: false,
-      }),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [isPlaying, reduceMotion, rotation]);
-
   const previousOpacity = transition.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
-  const fieldStyle = {
+  const fieldBounds = {
     x: -OVERSCAN_X,
     y: -OVERSCAN_Y,
     width: width + OVERSCAN_X * 2,
     height: height + OVERSCAN_Y * 2,
   };
 
-  const renderLayer = (layer: ArtworkLayer): ReactNode => (
+  const renderLayer = (layer: ArtworkLayer, layerId: string) => (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: layer.baseColor }]} />
       {layer.coverImage ? (
-        <BlurredArtwork coverImage={layer.coverImage} palette={layer.palette} rotation={rotation} width={width} height={height} />
-      ) : (
-        <FluidColorField
-          {...fieldStyle}
-          palette={layer.palette}
-          baseColor={layer.baseColor}
-          layerId={`fluid-fallback-${layer.key}`}
-          reduceMotion={reduceMotion}
-          isPlaying={isPlaying}
-          quality="low"
+        <Image
+          source={layer.coverImage}
+          resizeMode="cover"
+          blurRadius={COVER_BLUR_RADIUS}
+          fadeDuration={0}
+          style={styles.coverWash}
         />
-      )}
+      ) : null}
+      <FluidColorField
+        {...fieldBounds}
+        palette={layer.palette.slice(0, 4)}
+        baseColor={layer.baseColor}
+        layerId={layerId}
+        reduceMotion={reduceMotion}
+        isPlaying={isPlaying}
+        quality="medium"
+        baseOpacity={0.18}
+      />
     </View>
   );
 
@@ -241,11 +128,11 @@ function PlayerFluidBackgroundImpl({ palette, baseColor, coverImage, isPlaying =
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.background]}>
       {previousLayer ? (
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: previousOpacity }]}>
-          {renderLayer(previousLayer)}
+          {renderLayer(previousLayer, "fluid-previous")}
         </Animated.View>
       ) : null}
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: transition }]}>
-        {renderLayer({ key: "active", palette, baseColor, coverImage })}
+        {renderLayer({ key: "active", palette, baseColor, coverImage }, "fluid-active")}
       </Animated.View>
     </View>
   );
@@ -255,6 +142,12 @@ export const PlayerFluidBackground = memo(PlayerFluidBackgroundImpl);
 
 const styles = StyleSheet.create({
   background: { overflow: "hidden" },
-  artworkMass: { position: "absolute", overflow: "hidden" },
-  artworkImage: { ...StyleSheet.absoluteFillObject, borderRadius: 10000 },
+  coverWash: {
+    ...StyleSheet.absoluteFillObject,
+    left: -40,
+    right: -40,
+    top: -60,
+    bottom: -60,
+    transform: [{ scale: 1.16 }],
+  },
 });

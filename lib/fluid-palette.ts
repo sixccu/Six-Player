@@ -49,7 +49,7 @@ export type FluidBlobSpec = {
 };
 
 /** Durations of the three shared clocks, in milliseconds. */
-export const FLUID_CLOCK_DURATIONS = [23000, 31000, 41000] as const;
+export const FLUID_CLOCK_DURATIONS = [18000, 24000, 31000] as const;
 
 /** Number of palette slots consumed by the field. */
 export const FLUID_PALETTE_SIZE = 6;
@@ -315,10 +315,10 @@ const BLUEPRINT: BlobBlueprint[] = [
     clock: 0,
     phase: 0.11,
     direction: 1,
-    driftX: 0.2,
-    driftY: 0.18,
-    morph: 0.24,
-    rotate: 3,
+    driftX: 0.34,
+    driftY: 0.31,
+    morph: 0.46,
+    rotate: 5,
     coreSeed: 1.3,
     coreCount: 2,
   },
@@ -331,10 +331,10 @@ const BLUEPRINT: BlobBlueprint[] = [
     clock: 1,
     phase: 0.33,
     direction: -1,
-    driftX: 0.24,
-    driftY: 0.22,
-    morph: 0.22,
-    rotate: 2.6,
+    driftX: 0.38,
+    driftY: 0.34,
+    morph: 0.5,
+    rotate: 4.6,
     coreSeed: 2.9,
     coreCount: 2,
   },
@@ -347,10 +347,10 @@ const BLUEPRINT: BlobBlueprint[] = [
     clock: 2,
     phase: 0.58,
     direction: 1,
-    driftX: 0.22,
-    driftY: 0.2,
-    morph: 0.26,
-    rotate: 2.8,
+    driftX: 0.35,
+    driftY: 0.34,
+    morph: 0.48,
+    rotate: 5.2,
     coreSeed: 4.7,
     coreCount: 2,
   },
@@ -363,10 +363,10 @@ const BLUEPRINT: BlobBlueprint[] = [
     clock: 0,
     phase: 0.79,
     direction: -1,
-    driftX: 0.26,
-    driftY: 0.24,
-    morph: 0.2,
-    rotate: 3.2,
+    driftX: 0.4,
+    driftY: 0.36,
+    morph: 0.44,
+    rotate: 4.8,
     coreSeed: 6.1,
     coreCount: 2,
   },
