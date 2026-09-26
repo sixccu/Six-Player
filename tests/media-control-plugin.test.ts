@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { isPlayerDismissGesture } from "../lib/player-dismiss-gesture";
+import { getCoverSwipeAction, isVerticalCoverSwipe } from "../lib/cover-swipe-action";
 
 const patchSource = readFileSync(join(process.cwd(), "patches", "expo-media-control@1.0.12.patch"), "utf8");
 const playerSource = readFileSync(join(process.cwd(), "app", "(tabs)", "index.tsx"), "utf8");
@@ -111,20 +111,23 @@ describe("media control lifecycle", () => {
     expect(configSource).not.toMatch(/\"WAKE_LOCK\"/);
   });
 
-  it("accepts a downward swipe from any player area but ignores taps and horizontal drags", () => {
-    expect(isPlayerDismissGesture(0, 4)).toBe(true);
-    expect(isPlayerDismissGesture(24, 80)).toBe(true);
-    expect(isPlayerDismissGesture(-18, 70)).toBe(true);
-    expect(isPlayerDismissGesture(0, 3)).toBe(false);
-    expect(isPlayerDismissGesture(80, 24)).toBe(false);
-    expect(isPlayerDismissGesture(-80, 24)).toBe(false);
+  it("uses upward/downward vertical swipes on the cover for lyrics and collapse", () => {
+    expect(isVerticalCoverSwipe(0, -80)).toBe(true);
+    expect(getCoverSwipeAction(0, -80)).toBe("show-lyrics");
+    expect(getCoverSwipeAction(0, 80)).toBe("collapse-player");
+    expect(getCoverSwipeAction(0, -20, -0.9)).toBe("show-lyrics");
+    expect(getCoverSwipeAction(0, 20, 0.9)).toBe("collapse-player");
+    expect(getCoverSwipeAction(0, -24)).toBeNull();
+    expect(isVerticalCoverSwipe(80, 24)).toBe(false);
   });
 
-  it("attaches the dismiss gesture and exposes an explicit collapse button without a mini-player", () => {
+  it("attaches gestures only to the cover and has no dedicated collapse/lyrics buttons", () => {
     expect(playerSource).toContain('<View pointerEvents="box-none" style={styles.playerModalRoot}>');
-    expect(playerSource).toContain("<GestureDetector gesture={playerDismissGesture}><ReanimatedAnimated.View");
-    expect(playerSource).toContain('accessibilityLabel="Recolher player"');
-    expect(playerSource).toContain('name="keyboard-arrow-down"');
+    expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
+    expect(playerSource).not.toContain("GestureDetector");
+    expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');
+    expect(playerSource).not.toContain('accessibilityLabel={showLyrics ? "Fechar letras" : "Abrir letras"}');
+    expect(playerSource).not.toContain("playerBottomActions");
     expect(playerSource).toContain("const collapsePlayer = useCallback");
     expect(playerSource).not.toContain("miniPlayer");
   });
@@ -154,19 +157,19 @@ describe("media control lifecycle", () => {
     expect(playerSource).not.toContain("actionTrack ? 0 : primaryControlsOpacity");
   });
 
-  it("keeps full-surface swipe and scrubbing gesture thresholds responsive", () => {
+  it("keeps cover-only vertical gestures and horizontal scrubbing responsive", () => {
     expect(playerSource).toContain('playerModalRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.001)" }');
-    expect(playerSource).toContain("Gesture.Pan()");
-    expect(playerSource).not.toContain(".runOnJS(true)");
+    expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
+    expect(playerSource).toContain("getCoverSwipeAction(gesture.dx, gesture.dy, gesture.vy)");
+    expect(playerSource).toContain('if (action === "show-lyrics") setShowLyrics(true)');
+    expect(playerSource).toContain('if (action === "collapse-player")');
+    expect(playerSource).not.toContain("playerDismissGesture");
     expect(playerSource).toContain("useSharedValue(0)");
     expect(playerSource).toContain("useAnimatedStyle");
     expect(playerSource).toContain("runOnJS(finishPlayerClose)()");
-    expect(playerSource).toContain(".activeOffsetY(10)");
-    expect(playerSource).toContain(".failOffsetX([-28, 28])");
     expect(playerSource).toContain("onStartShouldSetPanResponder: () => false");
     expect(playerSource).toContain("Math.abs(gesture.dx) > Math.abs(gesture.dy)");
-    expect(playerSource).toContain("const distanceThreshold = Math.max(120, windowHeight * 0.18)");
-    expect(playerSource).toContain("playerDismissOffset.value = Math.max(0, gesture.translationY)");
+    expect(playerSource).toContain("withTiming(windowHeight, { duration: 220 }");
     expect(playerSource).toContain("onPanResponderRelease: () =>");
     expect(playerSource).toContain("audioPlayer.seekTo(finalTime)");
     const seekResponder = playerSource.slice(playerSource.indexOf("const seekResponder"));
