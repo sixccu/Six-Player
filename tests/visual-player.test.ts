@@ -52,10 +52,17 @@ describe("player visual motion", () => {
     expect(nativeViewSource).toContain("renderer.prepareImage(decoded, blurIntensity = 60)");
   });
 
-  it("keeps player controls and timeline placement and lifts the cover to the lyric header", () => {
+  it("keeps player controls, shortens search, supports two-way player gestures, and aligns the cover to the measured lyric header", () => {
     expect(playerSource).toContain("sourceTransitionQueueRef");
     expect(playerSource).toContain("const miniCoverSize = 36");
-    expect(playerSource).toContain("const actualCoverSize = coverSize");
+    expect(playerSource).toContain("const actualCoverSize = Math.min(playerCoverSize, coverLayout.width, coverLayout.height)");
+    expect(playerSource).toContain("onLayout={(event) => setCoverLayout(event.nativeEvent.layout)}");
+    expect(playerSource).toContain("onLayout={(event) => setLyricsHeaderLayout(event.nativeEvent.layout)}");
+    expect(playerSource).toContain("const searchWidth = Math.min(250");
+    expect(playerSource).toContain("onMoveShouldSetPanResponder: (_, gesture) => gesture.dy < -8");
+    expect(playerSource).toContain("openPlayerRef.current();");
+    expect(playerSource).toContain(".activeOffsetY(10)");
+    expect(playerSource).toContain("gesture.translationY");
     expect(playerSource).toContain("Math.min(compactAvailableWidth, Math.max(152");
     expect(playerSource).toContain("const lyricsProgressTop");
     expect(playerSource).toContain("AppleTransportButton");

@@ -195,6 +195,6 @@ describe("media control lifecycle", () => {
     expect(configSource).toContain('orientation: "default"');
     expect(configSource).toContain('softwareKeyboardLayoutMode: "resize"');
     expect(playerSource).toContain("const playerCoverSize = Math.floor(");
-    expect(playerSource).toContain("const searchWidth = Math.min(320");
+    expect(playerSource).toContain("const searchWidth = Math.min(250");
   });
 });

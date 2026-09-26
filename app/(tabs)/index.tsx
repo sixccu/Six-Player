@@ -508,6 +508,7 @@ export default function HomeScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const searchInputRef = useRef<TextInput>(null);
+  const openPlayerRef = useRef<() => void>(() => undefined);
   const [activeTrack, setActiveTrack] = useState<Track | null>(null);
   const [actionTrack, setActionTrack] = useState<Track | null>(null);
   const actionSheetOffset = useRef(new Animated.Value(0)).current;
@@ -515,6 +516,7 @@ export default function HomeScreen() {
   const playerDismissInProgressValue = useSharedValue(0);
   const playerDismissInProgress = useRef(false);
   const miniPlayerReveal = useRef(new Animated.Value(0)).current;
+  const miniPlayerDragOffset = useRef(new Animated.Value(0)).current;
   const [isExpanded, setIsExpanded] = useState(false);
   const [miniPlayerVisible, setMiniPlayerVisible] = useState(false);
   const [appState, setAppState] = useState(AppState.currentState);
@@ -541,6 +543,8 @@ export default function HomeScreen() {
   const lyricsCoverScale = useRef(new Animated.Value(1)).current;
   const coverTranslateX = useRef(new Animated.Value(0)).current;
   const coverTranslateY = useRef(new Animated.Value(0)).current;
+  const [coverLayout, setCoverLayout] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  const [lyricsHeaderLayout, setLyricsHeaderLayout] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const lyricsReveal = useRef(new Animated.Value(0)).current;
   const [showLyrics, setShowLyrics] = useState(false);
   const [lyrics, setLyrics] = useState<LyricsResult | null>(null);
@@ -572,11 +576,13 @@ export default function HomeScreen() {
     if (playerDismissInProgress.current) return;
     setMiniPlayerVisible(false);
     miniPlayerReveal.setValue(0);
+    miniPlayerDragOffset.setValue(0);
     cancelAnimation(playerDismissOffset);
     playerDismissInProgressValue.value = 0;
     playerDismissOffset.value = windowHeight;
     setIsExpanded(true);
   }
+  openPlayerRef.current = openPlayer;
 
   const closePlayerFromSystemBack = useCallback(() => {
     // Treat Android Back like a downward swipe: preserve playback in the mini-player.
@@ -591,6 +597,7 @@ export default function HomeScreen() {
     transform: [
       { translateY: miniPlayerReveal.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) },
       { scale: miniPlayerReveal.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1] }) },
+      { translateY: miniPlayerDragOffset },
     ],
   };
 
@@ -635,6 +642,35 @@ export default function HomeScreen() {
       Animated.spring(actionSheetOffset, { toValue: 0, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
     },
   }), [actionSheetOffset]);
+
+  const miniPlayerDragResponder = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => false,
+    onStartShouldSetPanResponderCapture: () => false,
+    onMoveShouldSetPanResponder: (_, gesture) => gesture.dy < -8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onMoveShouldSetPanResponderCapture: (_, gesture) => gesture.dy < -8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onPanResponderGrant: (_, gesture) => miniPlayerDragOffset.setValue(Math.min(0, gesture.dy)),
+    onPanResponderMove: (_, gesture) => miniPlayerDragOffset.setValue(Math.min(0, gesture.dy)),
+    onPanResponderRelease: (_, gesture) => {
+      const shouldExpand = gesture.dy <= -56 || (gesture.vy <= -1.0 && gesture.dy < -20);
+      if (shouldExpand) {
+        Animated.timing(miniPlayerDragOffset, {
+          toValue: Math.min(gesture.dy, -56),
+          duration: 100,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }).start(({ finished }) => {
+          if (!finished) return;
+          miniPlayerDragOffset.setValue(0);
+          openPlayerRef.current();
+        });
+        return;
+      }
+      Animated.spring(miniPlayerDragOffset, { toValue: 0, useNativeDriver: true, speed: 22, bounciness: 2 }).start();
+    },
+    onPanResponderTerminate: () => {
+      Animated.spring(miniPlayerDragOffset, { toValue: 0, useNativeDriver: true, speed: 22, bounciness: 2 }).start();
+    },
+  }), [miniPlayerDragOffset]);
 
   const playerDismissGesture = useMemo(() => Gesture.Pan()
     .activeOffsetY(10)
@@ -1485,7 +1521,7 @@ export default function HomeScreen() {
     [activeTrack?.coverUri],
   );
   const playerMetaGlassButton = { backgroundColor: "transparent", borderColor: "transparent", borderWidth: 0 };
-  const searchWidth = Math.min(320, Math.max(140, windowWidth - insets.left - insets.right - 44));
+  const searchWidth = Math.min(250, Math.max(132, windowWidth - insets.left - insets.right - 44));
   const progressDuration = status?.duration || activeTrack?.duration || 1;
   const displayedCurrentTime = seekPreviewTime ?? status?.currentTime ?? 0;
   const progressPercent = Math.max(0, Math.min(100, (displayedCurrentTime / progressDuration) * 100));
@@ -1563,29 +1599,28 @@ export default function HomeScreen() {
   }, [lyricsTrack, lyricsReloadAttempt]);
 
   useEffect(() => {
+    if (!coverLayout || !lyricsHeaderLayout) return;
     const miniCoverSize = 36;
-    const coverSize = playerCoverSize;
-    const coverTop = 40 + (isLandscape ? 10 : 0) + (isCompactWidth ? 28 : 116);
-    const targetTop = insets.top + 4;
-    const targetLeft = 0;
-    const playerContentWidth = isLandscape ? Math.max(160, (windowWidth - 80) / 2) : Math.max(160, windowWidth - 40);
-    const actualCoverSize = coverSize;
-    const startLeft = Math.max(0, (playerContentWidth - actualCoverSize) / 2);
+    const actualCoverSize = Math.min(playerCoverSize, coverLayout.width, coverLayout.height);
+    const coverCenterX = coverLayout.x + coverLayout.width / 2;
+    const coverCenterY = coverLayout.y + coverLayout.height / 2;
+    const targetCenterX = lyricsHeaderLayout.x + 28;
+    const targetCenterY = lyricsHeaderLayout.y + lyricsHeaderLayout.height / 2;
     Animated.parallel([
       Animated.spring(lyricsCoverScale, {
-        toValue: showLyrics ? miniCoverSize / Math.max(1, coverSize) : 1,
+        toValue: showLyrics ? miniCoverSize / Math.max(1, actualCoverSize) : 1,
         useNativeDriver: true,
         speed: 16,
         bounciness: 3,
       }),
       Animated.spring(coverTranslateX, {
-        toValue: showLyrics ? targetLeft + miniCoverSize / 2 - startLeft - actualCoverSize / 2 : 0,
+        toValue: showLyrics ? targetCenterX - coverCenterX : 0,
         useNativeDriver: true,
         speed: 16,
         bounciness: 3,
       }),
       Animated.spring(coverTranslateY, {
-        toValue: showLyrics ? targetTop - coverTop - (actualCoverSize - miniCoverSize) / 2 : 0,
+        toValue: showLyrics ? targetCenterY - coverCenterY : 0,
         useNativeDriver: true,
         speed: 16,
         bounciness: 3,
@@ -1597,7 +1632,7 @@ export default function HomeScreen() {
         useNativeDriver: true,
       }),
     ]).start();
-  }, [coverTranslateX, coverTranslateY, insets.top, isCompactWidth, isLandscape, lyricsCoverScale, lyricsReveal, playerCoverSize, showLyrics, windowHeight, windowWidth]);
+  }, [coverLayout, coverTranslateX, coverTranslateY, lyricsCoverScale, lyricsHeaderLayout, lyricsReveal, playerCoverSize, showLyrics]);
 
   return (
     <ScreenContainer edges={["bottom"]} containerClassName="bg-black">
@@ -1656,7 +1691,7 @@ export default function HomeScreen() {
             </ScrollView>
           </ScrollView>
         )}
-        {miniPlayerVisible && activeTrack && !isExpanded && <Animated.View style={[styles.miniPlayer, { bottom: Math.max(12, insets.bottom + 8), backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }, miniPlayerAnimatedStyle]}>
+        {miniPlayerVisible && activeTrack && !isExpanded && <Animated.View {...miniPlayerDragResponder.panHandlers} style={[styles.miniPlayer, { bottom: Math.max(12, insets.bottom + 8), backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }, miniPlayerAnimatedStyle]}>
           <Pressable onPress={openPlayer} style={styles.miniPlayerTrack} accessibilityRole="button" accessibilityLabel={`Abrir player: ${activeTrack.title}`}>
             {activeTrack.coverUri ? <Image source={{ uri: activeTrack.coverUri }} style={styles.miniPlayerCover} resizeMode="cover" /> : <View style={styles.miniPlayerCoverPlaceholder}><MaterialIcons name="music-note" size={20} color="#fff" /></View>}
             <View style={styles.miniPlayerInfo}><Text numberOfLines={1} style={styles.miniPlayerTitle}>{activeTrack.title}</Text><Text numberOfLines={1} style={styles.miniPlayerArtist}>{activeTrack.artist}</Text></View>
@@ -1668,8 +1703,8 @@ export default function HomeScreen() {
       <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => { if (playerDismissInProgress.current) return; playerDismissInProgressValue.value = 0; playerDismissOffset.value = windowHeight; playerDismissOffset.value = withSpring(0, { damping: 20, stiffness: 180, mass: 0.85 }); }} onRequestClose={closePlayerFromSystemBack}>
         <View pointerEvents="box-none" style={styles.playerModalRoot}><GestureDetector gesture={playerDismissGesture}><ReanimatedAnimated.View style={[styles.playerScreen, isLandscape && styles.playerScreenLandscape, { backgroundColor: "#000", paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }, playerDismissAnimatedStyle]}><SpicyDynamicBackground style={StyleSheet.absoluteFillObject} coverUri={activeTrack?.coverUri ?? APP_LOGO_URI} isPlaying={Boolean(status?.playing)} animationEnabled={isExpanded && appState === "active"} /><View style={[styles.playerColumn, isLandscape && styles.playerColumnLandscape]}><View style={styles.playerTopBar}><View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.35)" }} /></View>
           {activeTrack && <>
-            <Animated.View pointerEvents="none" style={[styles.cover, { width: playerCoverSize, height: playerCoverSize, aspectRatio: 1, marginTop: isCompactWidth ? 20 : 64, zIndex: 5, transform: [{ translateX: coverTranslateX }, { translateY: coverTranslateY }, { scale: coverScale }, { scale: lyricsCoverScale }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
-            <Animated.View pointerEvents={showLyrics ? "auto" : "none"} style={[{ position: "absolute", left: 0, right: 0 }, { top: insets.top + 4, height: 42, flexDirection: "row", alignItems: "center", gap: 6, opacity: lyricsPanelOpacity, zIndex: 4 }]}>
+            <Animated.View onLayout={(event) => setCoverLayout(event.nativeEvent.layout)} pointerEvents="none" style={[styles.cover, { width: playerCoverSize, height: playerCoverSize, aspectRatio: 1, marginTop: isCompactWidth ? 20 : 64, zIndex: 5, transform: [{ translateX: coverTranslateX }, { translateY: coverTranslateY }, { scale: coverScale }, { scale: lyricsCoverScale }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
+            <Animated.View onLayout={(event) => setLyricsHeaderLayout(event.nativeEvent.layout)} pointerEvents={showLyrics ? "auto" : "none"} style={[{ position: "absolute", left: 0, right: 0 }, { top: insets.top + 4, height: 42, flexDirection: "row", alignItems: "center", gap: 6, opacity: lyricsPanelOpacity, zIndex: 4 }]}>
               <View style={{ width: 56 }} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text numberOfLines={1} style={{ color: "#fff", fontSize: 15, fontWeight: "700" }}>{activeTrack.title}</Text>
