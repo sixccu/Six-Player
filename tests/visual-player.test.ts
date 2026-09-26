@@ -81,7 +81,8 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("Math.min(compactAvailableWidth, Math.max(152");
     expect(playerSource).toContain("const lyricsProgressTop");
     expect(playerSource).toContain("AppleTransportButton");
-    expect(playerSource).toContain('accessibilityHint={showLyrics ? "Deslize para baixo para voltar ao player." : "Deslize para cima para abrir as letras ou para baixo para recolher o player."}');
+    expect(playerSource).toContain('accessibilityHint={showLyrics ? "Deslize para baixo para recolher o player." : "Deslize para cima para abrir as letras ou para baixo para recolher o player."}');
+    expect(playerSource).toMatch(/if \(showLyrics\) setShowLyrics\(false\);\s+collapsePlayer\(\);/);
     expect(playerSource).toContain("styles.timeRowLandscape");
     expect(playerSource).toContain("styles.timeTextLandscape");
     expect(playerSource).toContain("styles.primaryControlsLandscape");
