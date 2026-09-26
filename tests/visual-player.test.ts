@@ -66,6 +66,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("playerDismissOffset.value = Math.max(0, windowHeight + upwardTranslation)");
     expect(playerSource).toContain("const shouldExpand = gesture.translationY <= -distanceThreshold");
     expect(playerSource).toContain("gesture.velocityY <= -1000");
+    expect(playerSource).toContain("gesture.velocityY >= 1000");
     expect(playerSource).toContain("runOnJS(restoreMiniPlayerAfterCancelledDrag)()");
     expect(playerSource).toContain("withSpring(0, { damping: 24, stiffness: 190, mass: 0.85 }");
     expect(playerSource).toContain(".activeOffsetY(10)");

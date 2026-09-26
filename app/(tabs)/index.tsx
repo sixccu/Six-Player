@@ -725,7 +725,7 @@ export default function HomeScreen() {
     })
     .onEnd((gesture) => {
       const distanceThreshold = Math.max(120, windowHeight * 0.18);
-      const shouldDismiss = gesture.translationY >= distanceThreshold || (gesture.velocityY >= 1.1 && gesture.translationY > 32);
+      const shouldDismiss = gesture.translationY >= distanceThreshold || (gesture.velocityY >= 1000 && gesture.translationY > 32);
       if (shouldDismiss && playerDismissInProgressValue.value === 0) {
         playerDismissInProgressValue.value = 1;
         runOnJS(beginPlayerMinimize)();
