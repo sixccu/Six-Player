@@ -56,8 +56,8 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("sourceTransitionQueueRef");
     expect(playerSource).toContain("const miniCoverSize = 36");
     expect(playerSource).toContain("const actualCoverSize = Math.min(playerCoverSize, coverLayout.width, coverLayout.height)");
-    expect(playerSource).toContain("coverRef.current?.measureInWindow((x, y, width, height) => setCoverLayout({ x, y, width, height }))");
-    expect(playerSource).toContain("lyricsHeaderRef.current?.measureInWindow((x, y, width, height) => setLyricsHeaderLayout({ x, y, width, height }))");
+    expect(playerSource).toContain("onLayout={(event) => setCoverLayout(event.nativeEvent.layout)}");
+    expect(playerSource).toContain("onLayout={(event) => setLyricsHeaderLayout(event.nativeEvent.layout)}");
     expect(playerSource).toContain("const searchWidth = Math.min(250");
     expect(playerSource).toContain("onPress={() => { if (activeTrack) openPlayer(); }}");
     expect(playerSource).not.toContain("miniPlayer");
@@ -65,6 +65,11 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('name="keyboard-arrow-down"');
     expect(playerSource).toContain("styles.playerContentRowLandscape");
     expect(playerSource).toContain("styles.playerDetailsColumnLandscape");
+    expect(playerSource).toContain('zIndex: showLyrics ? 1 : 5');
+    expect(playerSource).toContain('alignSelf: "stretch", minHeight: 0, maxWidth: 520');
+    expect(playerSource).toContain("top: insets.top + 4 - 48");
+    expect(playerSource).toContain('justifyContent: "space-between", gap: 32, paddingHorizontal: 24');
+    expect(playerSource).not.toContain("measureInWindow");
     expect(playerSource).toContain("bottom: 0");
     expect(playerSource).toContain("gesture.velocityY >= 1000");
     expect(playerSource).toContain("withSpring(0, { damping: 20, stiffness: 180, mass: 0.85 }");
