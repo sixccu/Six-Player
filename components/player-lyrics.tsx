@@ -9,10 +9,12 @@ export type PlayerLyricsProps = {
   currentTime: number;
   accentColor: string;
   compact?: boolean;
+  error?: string;
+  onRetry?: () => void;
   onSeek?: (time: number) => void;
 };
 
-export function PlayerLyrics({ result, loading, currentTime, accentColor, compact = false, onSeek }: PlayerLyricsProps) {
+export function PlayerLyrics({ result, loading, currentTime, accentColor, compact = false, error, onRetry, onSeek }: PlayerLyricsProps) {
   const scrollRef = useRef<ScrollView>(null);
   const lineOffsets = useRef<number[]>([]);
   const activeIndex = useMemo(() => result?.synced ? getActiveLyricIndex(result.lines, currentTime) : -1, [currentTime, result]);
@@ -43,7 +45,7 @@ export function PlayerLyrics({ result, loading, currentTime, accentColor, compac
         {result && <Text style={[styles.source, { color: accentColor }]}>LRCLIB</Text>}
       </View>}
       {loading ? <View style={[styles.emptyState, compact && styles.compactLoading]}><ActivityIndicator color={accentColor} />{!compact && <Text style={styles.emptyText}>Buscando letras no LRCLIB…</Text>}</View>
-        : !result ? <View style={styles.emptyState}><MaterialIcons name="lyrics" size={38} color="rgba(255,255,255,0.45)" /><Text style={styles.emptyTitle}>Letras não encontradas no LRCLIB</Text><Text style={styles.emptyText}>Tente novamente mais tarde.</Text></View>
+        : !result ? <View style={[styles.emptyState, compact && styles.compactEmptyState]}><MaterialIcons name={error ? "cloud-off" : "lyrics"} size={compact ? 26 : 38} color="rgba(255,255,255,0.55)" /><Text style={styles.emptyTitle}>{error ? "Falha na busca do LRCLIB" : "Letras não encontradas no LRCLIB"}</Text><Text style={styles.emptyText}>{error ?? "O catálogo não retornou letras para esta faixa."}</Text>{onRetry && <Pressable onPress={onRetry} accessibilityRole="button" style={({ pressed }) => [styles.retryButton, { borderColor: accentColor }, pressed && { opacity: 0.7 }]}><Text style={[styles.retryText, { color: accentColor }]}>Tentar novamente</Text></Pressable>}</View>
           : <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={[styles.lines, compact && styles.compactLines]}>
             {result.lines.map((line, index) => {
               const isActive = result.synced && index === activeIndex;
@@ -64,6 +66,9 @@ const styles = StyleSheet.create({
   container: { flex: 1, minHeight: 0, paddingHorizontal: 20, paddingTop: 20 },
   compactContainer: { paddingHorizontal: 0, paddingTop: 0 },
   compactLoading: { flex: 0, alignItems: "flex-start", justifyContent: "flex-start", paddingHorizontal: 4, paddingVertical: 6 },
+  compactEmptyState: { flex: 0, alignItems: "flex-start", justifyContent: "flex-start", paddingHorizontal: 4, paddingVertical: 8, gap: 5 },
+  retryButton: { marginTop: 5, borderWidth: 1, borderRadius: 15, paddingHorizontal: 13, paddingVertical: 7 },
+  retryText: { fontSize: 12, fontWeight: "700" },
   header: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12, paddingBottom: 8 },
   eyebrow: { color: "rgba(255,255,255,0.76)", fontSize: 11, fontWeight: "800", letterSpacing: 1.7 },
   subtitle: { color: "rgba(255,255,255,0.46)", fontSize: 12, marginTop: 5 },

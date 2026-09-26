@@ -541,6 +541,8 @@ export default function HomeScreen() {
   const [showLyrics, setShowLyrics] = useState(false);
   const [lyrics, setLyrics] = useState<LyricsResult | null>(null);
   const [lyricsLoading, setLyricsLoading] = useState(false);
+  const [lyricsError, setLyricsError] = useState<string | null>(null);
+  const [lyricsReloadAttempt, setLyricsReloadAttempt] = useState(0);
   const audioPlayer = useAudioPlayer(undefined, { updateInterval: 100 });
   const status = useAudioPlayerStatus(audioPlayer);
   const tracksRef = useRef<Track[]>(tracks);
@@ -1482,24 +1484,47 @@ export default function HomeScreen() {
     }).start();
   }, [coverScale, status?.playing]);
 
+  // Keep the lookup stable when only non-lyric fields (such as the cover) update.
+  const lyricsTrackId = activeTrack?.id;
+  const lyricsTrackTitle = activeTrack?.title;
+  const lyricsTrackArtist = activeTrack?.artist;
+  const lyricsTrackAlbum = activeTrack?.album;
+  const lyricsTrackDuration = activeTrack?.duration;
+  const lyricsTrack = useMemo(() => lyricsTrackId && lyricsTrackTitle ? {
+    title: lyricsTrackTitle,
+    artist: lyricsTrackArtist ?? "",
+    album: lyricsTrackAlbum,
+    duration: lyricsTrackDuration,
+  } : null, [lyricsTrackId, lyricsTrackTitle, lyricsTrackArtist, lyricsTrackAlbum, lyricsTrackDuration]);
+
   useEffect(() => {
     setShowLyrics(false);
     setLyrics(null);
+    setLyricsError(null);
     setLyricsLoading(false);
   }, [activeTrack?.id]);
 
   useEffect(() => {
-    if (!activeTrack) {
+    if (!lyricsTrack) {
       setLyrics(null);
+      setLyricsError(null);
       setLyricsLoading(false);
       return undefined;
     }
     const requestId = ++lyricsRequestId.current;
     let cancelled = false;
+    setLyricsError(null);
     setLyricsLoading(true);
-    void loadLyricsForTrack(activeTrack)
+    void loadLyricsForTrack(lyricsTrack)
       .then((result) => {
-        if (!cancelled && requestId === lyricsRequestId.current) setLyrics(result);
+        if (cancelled || requestId !== lyricsRequestId.current) return;
+        setLyrics(result);
+        setLyricsError(result ? null : "O LRCLIB não encontrou letras para esta faixa.");
+      })
+      .catch((error: unknown) => {
+        if (cancelled || requestId !== lyricsRequestId.current) return;
+        setLyrics(null);
+        setLyricsError(error instanceof Error ? error.message : "Não foi possível buscar letras no LRCLIB.");
       })
       .finally(() => {
         if (!cancelled && requestId === lyricsRequestId.current) setLyricsLoading(false);
@@ -1507,7 +1532,7 @@ export default function HomeScreen() {
     return () => {
       cancelled = true;
     };
-  }, [activeTrack]);
+  }, [lyricsTrack, lyricsReloadAttempt]);
 
   useEffect(() => {
     const miniCoverSize = 36;
@@ -1637,6 +1662,8 @@ export default function HomeScreen() {
               <PlayerLyrics
                 result={lyrics}
                 loading={lyricsLoading}
+                error={lyricsError ?? undefined}
+                onRetry={() => setLyricsReloadAttempt((attempt) => attempt + 1)}
                 currentTime={displayedCurrentTime}
                 accentColor={wallpaperTheme.accentText}
                 compact

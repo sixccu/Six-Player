@@ -63,6 +63,7 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("getActiveLyricIndex");
     expect(lyricsSource).toContain("compactLineButton");
     expect(lyricsSource).toContain("LRCLIB");
+    expect(lyricsSource).toContain("Tentar novamente");
     expect(lyricsSource).not.toContain("ARQUIVO");
   });
 });
