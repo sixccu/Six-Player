@@ -19,7 +19,7 @@ type LrclibResponse = {
 type PersistentLyricsEntry = { version: 4; savedAt: number; result: LyricsResult };
 
 class LyricsServiceError extends Error {
-  constructor(message: string, readonly retryable = false) { super(message); }
+  constructor(message: string, readonly retryable = false, readonly trySearchFallback = false) { super(message); }
 }
 
 const lyricsCache = new Map<string, LyricsResult>();
@@ -29,6 +29,7 @@ const CACHE_PREFIX = "one.lyrics.lrclib.v4.";
 const SYNCED_CACHE_MAX_AGE = 90 * 24 * 60 * 60 * 1000;
 const PLAIN_CACHE_MAX_AGE = 24 * 60 * 60 * 1000;
 const LRCLIB_CLIENT = "one/1.0 (https://github.com/onexxee-cpu/one)";
+const TRANSIENT_FETCH_ATTEMPTS = 3;
 let lrclibLastRequestAt = 0;
 let lrclibRetryAfter = 0;
 let lrclibRequestQueue: Promise<void> = Promise.resolve();
@@ -73,37 +74,55 @@ async function fetchLrclibJson<T>(url: string): Promise<T | null> {
   let releaseQueue: (() => void) | undefined;
   lrclibRequestQueue = new Promise<void>((resolve) => { releaseQueue = resolve; });
   await precedingRequest;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12_000);
   try {
-    if (Date.now() < lrclibRetryAfter) {
-      const seconds = Math.ceil((lrclibRetryAfter - Date.now()) / 1000);
-      throw new LyricsServiceError(`O LRCLIB pediu uma pausa. Tente novamente em ${seconds} s.`);
+    let lastTransientError: LyricsServiceError | undefined;
+    for (let attempt = 0; attempt < TRANSIENT_FETCH_ATTEMPTS; attempt += 1) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 12_000);
+      try {
+        if (Date.now() < lrclibRetryAfter) {
+          const seconds = Math.ceil((lrclibRetryAfter - Date.now()) / 1000);
+          throw new LyricsServiceError(`O LRCLIB pediu uma pausa. Tente novamente em ${seconds} s.`);
+        }
+        const minimumGap = Math.max(0, 300 - (Date.now() - lrclibLastRequestAt));
+        if (minimumGap) await new Promise<void>((resolve) => setTimeout(resolve, minimumGap));
+        if (Date.now() < lrclibRetryAfter) {
+          throw new LyricsServiceError("O LRCLIB pediu uma pausa por excesso de consultas. Tente novamente em instantes.");
+        }
+        const response = await fetch(url, {
+          headers: { "Lrclib-Client": LRCLIB_CLIENT },
+          signal: controller.signal,
+        });
+        lrclibLastRequestAt = Date.now();
+        if (response.status === 404) return null;
+        if (response.status === 429) {
+          lrclibRetryAfter = Date.now() + retryDelayMs(response.headers.get("Retry-After"));
+          throw new LyricsServiceError("O LRCLIB limitou temporariamente as consultas. Tente novamente em instantes.");
+        }
+        if (!response.ok) {
+          const transientServerError = response.status >= 500 || response.status === 408 || response.status === 425;
+          throw new LyricsServiceError(`O LRCLIB respondeu com erro HTTP ${response.status}.`, transientServerError, transientServerError);
+        }
+        return await response.json() as T;
+      } catch (error) {
+        lrclibLastRequestAt = Date.now();
+        const normalizedError = error instanceof LyricsServiceError
+          ? error
+          : new LyricsServiceError(
+            controller.signal.aborted
+              ? "O LRCLIB demorou demais para responder. Tente novamente."
+              : "Não foi possível conectar ao LRCLIB. Verifique a conexão e tente novamente.",
+            true,
+          );
+        if (!normalizedError.retryable || attempt === TRANSIENT_FETCH_ATTEMPTS - 1) throw normalizedError;
+        lastTransientError = normalizedError;
+        await new Promise<void>((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+      } finally {
+        clearTimeout(timeout);
+      }
     }
-    const delay = Math.max(0, 300 - (Date.now() - lrclibLastRequestAt));
-    if (delay) await new Promise<void>((resolve) => setTimeout(resolve, delay));
-    if (Date.now() < lrclibRetryAfter) {
-      throw new LyricsServiceError("O LRCLIB pediu uma pausa por excesso de consultas. Tente novamente em instantes.");
-    }
-    const response = await fetch(url, {
-      headers: { "Lrclib-Client": LRCLIB_CLIENT },
-      signal: controller.signal,
-    });
-    lrclibLastRequestAt = Date.now();
-    if (response.status === 404) return null;
-    if (response.status === 429) {
-      lrclibRetryAfter = Date.now() + retryDelayMs(response.headers.get("Retry-After"));
-      throw new LyricsServiceError("O LRCLIB limitou temporariamente as consultas. Tente novamente em instantes.");
-    }
-    if (!response.ok) throw new LyricsServiceError(`O LRCLIB respondeu com erro HTTP ${response.status}.`, response.status >= 500);
-    return await response.json() as T;
-  } catch (error) {
-    lrclibLastRequestAt = Date.now();
-    if (error instanceof LyricsServiceError) throw error;
-    if (controller.signal.aborted) throw new LyricsServiceError("O LRCLIB demorou demais para responder. Tente novamente.", true);
-    throw new LyricsServiceError("Não foi possível conectar ao LRCLIB. Verifique a conexão e tente novamente.", true);
+    throw lastTransientError ?? new LyricsServiceError("Não foi possível consultar o LRCLIB. Tente novamente.", true);
   } finally {
-    clearTimeout(timeout);
     releaseQueue?.();
   }
 }
@@ -163,6 +182,8 @@ async function lookupLrclib(track: LyricsTrack): Promise<LyricsResult | null> {
   const artist = track.artist.trim();
   if (!title) return null;
   let exactPlain: LyricsResult | null = null;
+  let exactLookupFailure: LyricsServiceError | null = null;
+  let searchFailure: LyricsServiceError | null = null;
 
   // /api/get is the most precise lookup, but it can return only plain text;
   // retain that as a fallback while searching LRCLIB for a timed version.
@@ -175,13 +196,22 @@ async function lookupLrclib(track: LyricsTrack): Promise<LyricsResult | null> {
       }
       return fetchLrclibJson<LrclibResponse>(`https://lrclib.net/api/get?${params}`);
     };
-    let exact = await exactLookup(true);
+    const tryExactLookup = async (includeDuration: boolean) => {
+      try {
+        return await exactLookup(includeDuration);
+      } catch (error) {
+        if (!(error instanceof LyricsServiceError) || !error.trySearchFallback) throw error;
+        exactLookupFailure = error;
+        return null;
+      }
+    };
+    let exact = await tryExactLookup(true);
     let parsed = exact ? responseResults(exact) : null;
     if (parsed?.synced) return parsed.synced;
     if (parsed?.plain) exactPlain = parsed.plain;
     // Retry without duration when the local duration is rounded or does not match LRCLIB.
-    if (!parsed?.synced && !parsed?.plain && track.duration) {
-      exact = await exactLookup(false);
+    if (!parsed?.synced && !parsed?.plain && track.duration && !exactLookupFailure) {
+      exact = await tryExactLookup(false);
       parsed = exact ? responseResults(exact) : null;
       if (parsed?.synced) return parsed.synced;
       if (!exactPlain && parsed?.plain) exactPlain = parsed.plain;
@@ -189,8 +219,14 @@ async function lookupLrclib(track: LyricsTrack): Promise<LyricsResult | null> {
   }
 
   const search = async (params: URLSearchParams) => {
-    const items = await fetchLrclibJson<LrclibResponse[]>(`https://lrclib.net/api/search?${params}`);
-    return Array.isArray(items) ? bestLrclibResults(items, track) : { synced: null, plain: null };
+    try {
+      const items = await fetchLrclibJson<LrclibResponse[]>(`https://lrclib.net/api/search?${params}`);
+      return Array.isArray(items) ? bestLrclibResults(items, track) : { synced: null, plain: null };
+    } catch (error) {
+      if (!(error instanceof LyricsServiceError) || !error.trySearchFallback) throw error;
+      searchFailure ??= error;
+      return { synced: null, plain: null };
+    }
   };
   const structuredParams = new URLSearchParams({ track_name: title });
   if (hasKnownArtist(artist)) structuredParams.set("artist_name", artist);
@@ -200,21 +236,16 @@ async function lookupLrclib(track: LyricsTrack): Promise<LyricsResult | null> {
 
   // A keyword search is a second LRCLIB-only pass for differences in artist/title formatting.
   const keywords = [hasKnownArtist(artist) ? artist : "", title].filter(Boolean).join(" ");
-  if (keywords) {
+  if (keywords && !searchFailure) {
     const broadResults = await search(new URLSearchParams({ q: keywords }));
     if (broadResults.synced) return broadResults.synced;
     if (!results.plain) results = broadResults;
   }
-  return results.plain ?? exactPlain;
-}
-async function lookupWithTransientRetry(track: LyricsTrack) {
-  try {
-    return await lookupLrclib(track);
-  } catch (error) {
-    if (!(error instanceof LyricsServiceError) || !error.retryable) throw error;
-    await new Promise<void>((resolve) => setTimeout(resolve, 800));
-    return lookupLrclib(track);
-  }
+  const foundLyrics = results.plain ?? exactPlain;
+  if (foundLyrics) return foundLyrics;
+  if (searchFailure) throw searchFailure;
+  if (exactLookupFailure) throw exactLookupFailure;
+  return null;
 }
 
 export async function loadLyricsForTrack(track: LyricsTrack): Promise<LyricsResult | null> {
@@ -229,7 +260,7 @@ export async function loadLyricsForTrack(track: LyricsTrack): Promise<LyricsResu
       lyricsCache.set(key, persisted);
       return persisted;
     }
-    const result = await lookupWithTransientRetry(track);
+    const result = await lookupLrclib(track);
     // Do not memoize or persist a not-found result or a transient connection failure.
     if (result) {
       lyricsCache.set(key, result);

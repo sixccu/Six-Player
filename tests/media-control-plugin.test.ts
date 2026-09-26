@@ -62,6 +62,8 @@ describe("media control lifecycle", () => {
     expect(pluginSource).toContain("moduleInstance === this@ExpoMediaControlModule");
     expect(pluginSource).toContain("metadataGeneration");
     expect(pluginSource).toContain("notificationGeneration");
+    expect(pluginSource).toContain("return@withContext");
+    expect(pluginSource).toContain("withoutStaleVolatileAnnotations");
     expect(pluginSource).toContain("MediaSession play requested");
     expect(pluginSource).toContain("MediaSession pause requested");
   });
@@ -90,6 +92,16 @@ describe("media control lifecycle", () => {
     expect(active).toBeGreaterThan(ready);
     expect(playConfirmation).toBeGreaterThan(active);
     expect(metadata).toBeGreaterThan(playConfirmation);
+  });
+
+  it("requests background autoplay and publishes the new track before awaiting play confirmation", () => {
+    const active = playerSource.indexOf("activeTrackRef.current = nextTrack;");
+    const metadata = playerSource.indexOf("syncMediaControlMetadata(nextTrack", active);
+    const playConfirmation = playerSource.indexOf("if (shouldPlay && !(await playAudioWithRetry", active);
+    expect(playerSource).toContain("ensureNativePlaybackStarted");
+    expect(playerSource).toContain('uri.startsWith("content://")');
+    expect(metadata).toBeGreaterThan(active);
+    expect(playConfirmation).toBeGreaterThan(metadata);
   });
 
   it("leaves foreground-service permissions to the media-control plugin", () => {

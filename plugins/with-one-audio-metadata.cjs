@@ -472,6 +472,12 @@ function patchMediaControlService(projectRoot) {
       + '            if (notificationGeneration != this@MediaPlaybackService.notificationGeneration) return@launch\n',
   );
   apply(
+    '            withContext(Dispatchers.Main) {\n              if (isForegroundService) {',
+    '            withContext(Dispatchers.Main) {\n'
+      + '              if (notificationGeneration != this@MediaPlaybackService.notificationGeneration) return@withContext\n'
+      + '              if (isForegroundService) {',
+  );
+  apply(
     '  override fun onCreate() {\n    super.onCreate()\n',
     '  override fun onCreate() {\n    super.onCreate()\n    println("one: MediaPlaybackService MediaSession created")\n',
   );
@@ -612,6 +618,15 @@ function patchMediaControlService(projectRoot) {
   }).join("\n");
   if (deduplicated !== source) {
     source = deduplicated;
+    changed = true;
+  }
+
+  const withoutStaleVolatileAnnotations = source.replace(
+    /(?:^[ \t]*@Volatile\n)+(?=[ \t]*private var (?:metadataGeneration|notificationGeneration)\b)/gm,
+    "",
+  );
+  if (withoutStaleVolatileAnnotations !== source) {
+    source = withoutStaleVolatileAnnotations;
     changed = true;
   }
 

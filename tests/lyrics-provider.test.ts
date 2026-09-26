@@ -84,6 +84,31 @@ describe("LRCLIB-only lyrics service", () => {
     expect(fetchMock.mock.calls.every(([url]) => new URL(String(url)).origin === "https://lrclib.net")).toBe(true);
   });
 
+  it("recovers from LRCLIB HTTP 520 on exact lookup by retrying and using search", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/api/get") return response(520, { message: "origin error" });
+      if (url.pathname === "/api/search" && url.searchParams.has("track_name")) {
+        return response(200, [{
+          trackName: "Keep It Tucked",
+          artistName: "ThxSoMch",
+          duration: 173,
+          syncedLyrics: "[00:01.00]Recovered line",
+          plainLyrics: "Recovered line",
+        }]);
+      }
+      return response(404, { message: "not found" });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await loadLyricsForTrack({ title: "Keep It Tucked", artist: "ThxSoMch", duration: 173 });
+
+    expect(result?.synced).toBe(true);
+    expect(result?.lines[0]?.text).toBe("Recovered line.");
+    expect(fetchMock.mock.calls.filter(([url]) => new URL(String(url)).pathname === "/api/get")).toHaveLength(3);
+    expect(new URL(String(fetchMock.mock.calls[3]?.[0])).pathname).toBe("/api/search");
+  });
+
   it("searches by title alone when the track artist is unknown", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
@@ -118,7 +143,7 @@ describe("LRCLIB-only lyrics service", () => {
     expect(fetchMock.mock.calls.every(([url]) => new URL(String(url)).origin === "https://lrclib.net")).toBe(true);
   });
 
-  it("does not cache a network failure, so a retry makes fresh LRCLIB calls", async () => {
+  it("retries transient network failures within one lookup and caches only the recovered lyrics", async () => {
     const fetchMock = vi.fn()
       .mockRejectedValueOnce(new Error("network unavailable"))
       .mockRejectedValueOnce(new Error("network unavailable"))
@@ -126,11 +151,12 @@ describe("LRCLIB-only lyrics service", () => {
     vi.stubGlobal("fetch", fetchMock);
     const track = { title: "Retry song", artist: "Retry artist" };
 
-    await expect(loadLyricsForTrack(track)).rejects.toThrow(/conectar/);
     const recovered = await loadLyricsForTrack(track);
 
     expect(recovered?.synced).toBe(true);
-    expect(fetchMock.mock.calls.length).toBeGreaterThan(1);
+    expect(fetchMock.mock.calls).toHaveLength(3);
+    expect(await loadLyricsForTrack(track)).toEqual(recovered);
+    expect(fetchMock.mock.calls).toHaveLength(3);
     expect(fetchMock.mock.calls.every(([url]) => new URL(String(url)).origin === "https://lrclib.net")).toBe(true);
   });
 

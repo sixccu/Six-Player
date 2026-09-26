@@ -19,6 +19,9 @@ const requiredMarkers = [
   "ic_menu_close_clear_cancel",
   "Fechar",
   '"playPause", "previousTrack", "nextTrack"',
+  "metadataGeneration",
+  "notificationGeneration",
+  "return@withContext",
 ];
 const missing = requiredMarkers.filter((marker) => !source.includes(marker));
 const hasValidActionFallback =

@@ -47,6 +47,7 @@ import { getWallpaperTheme } from "@/lib/wallpaper-theme";
 import { formatPlaybackSpeed, normalizePlaybackSpeed, playbackSpeedFromOffset, playbackSpeedProgress } from "@/lib/playback-speed";
 import { applyPlaybackRateWithPitchShift } from "@/lib/playback-rate";
 import { loadLyricsForTrack, type LyricsResult } from "@/lib/lyrics";
+import { ensureNativePlaybackStarted } from "@/lib/audio-autoplay";
 import { waitForReplacedSource } from "@/lib/player-transition";
 
 const USER_LOGO = require("../../assets/images/icon.png");
@@ -1153,17 +1154,11 @@ export default function HomeScreen() {
   }
 
   async function playAudioWithRetry(isCurrentOperation?: () => boolean): Promise<boolean> {
-    // Read the synchronous native snapshot: React hook status can remain frozen
-    // while the app is backgrounded and otherwise falsely report the old track.
-    for (let attempt = 0; attempt < 30; attempt += 1) {
-      if (isCurrentOperation && !isCurrentOperation()) return false;
-      if (audioPlayer.currentStatus?.playing) return true;
-      void Promise.resolve(audioPlayer.play()).catch(() => undefined);
-      await new Promise<void>((resolve) => setTimeout(resolve, 100));
-      if (isCurrentOperation && !isCurrentOperation()) return false;
-      if (audioPlayer.currentStatus?.playing) return true;
-    }
-    return false;
+    return ensureNativePlaybackStarted({
+      play: () => audioPlayer.play(),
+      isPlaying: () => audioPlayer.currentStatus?.playing === true,
+      isCurrent: isCurrentOperation,
+    });
   }
 
   const syncMediaControlMetadata = useCallback((track: Track, duration = 0) => {
@@ -1231,7 +1226,7 @@ export default function HomeScreen() {
       // Assets can expose a content URI before MediaLibrary resolves the local file.
       // Resolve it on demand so a freshly scanned track is playable on the first tap.
       let uri = track.uri;
-      if (Platform.OS !== "web" && track.assetId) {
+      if (Platform.OS !== "web" && track.assetId && (!uri || uri.startsWith("content://") || uri.startsWith("ph://"))) {
         const info = await MediaLibrary.getAssetInfoAsync(track.assetId).catch(() => undefined);
         if (!isCurrentOperation()) return;
         uri = info?.localUri ?? uri;
@@ -1282,12 +1277,15 @@ export default function HomeScreen() {
       }
       if (!isCurrentOperation()) return;
       if (options.openPlayer !== false) openPlayer();
-      if (shouldPlay && !(await playAudioWithRetry(isCurrentOperation))) {
-        throw new Error("O player nativo carregou a faixa, mas não confirmou a reprodução.");
-      }
+      // Publish the selected source before waiting for background playback to
+      // confirm. Notification controls must stop showing the previous track
+      // even if Android takes a moment to acknowledge the native play command.
       playbackTransitionRef.current = false;
       setActiveTrack(nextTrack);
       syncMediaControlMetadata(nextTrack, audioPlayer.duration || nextTrack.duration || 0);
+      if (shouldPlay && !(await playAudioWithRetry(isCurrentOperation))) {
+        throw new Error("O player nativo carregou a faixa, mas não confirmou a reprodução.");
+      }
       syncMediaSessionRef.current();
       debugMediaControl(`track active id=${nextTrack.id} playing=${statusRef.current?.playing ?? false} position=${statusRef.current?.currentTime ?? 0} duration=${audioPlayer.duration || nextTrack.duration || 0}`);
 
