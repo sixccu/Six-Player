@@ -25,7 +25,7 @@ describe("audio route and refinement safeguards", () => {
   });
 
   it("keeps the requested visual refinements in the main screen", () => {
-    expect(playerSource).toContain("miniPlayerVisible && activeTrack && !isExpanded");
+    expect(playerSource).toContain("miniPlayerVisible && activeTrack && (!isExpanded || isOpeningPlayerFromMiniDrag)");
     expect(playerSource).toContain("title: \"Player\"");
     expect(playerSource).toContain("backgroundColor: wallpaperTheme.accent");
     expect(playerSource).not.toContain("rgbaFromHex(wallpaperTheme.accent, 0.9)");

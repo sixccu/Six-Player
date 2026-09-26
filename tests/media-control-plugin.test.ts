@@ -123,8 +123,8 @@ describe("media control lifecycle", () => {
   it("attaches the dismiss gesture to the full player and reveals a mini-player", () => {
     expect(playerSource).toContain('<View pointerEvents="box-none" style={styles.playerModalRoot}>');
     expect(playerSource).toContain("<GestureDetector gesture={playerDismissGesture}><ReanimatedAnimated.View");
-    expect(playerSource).toContain("miniPlayerVisible && activeTrack && !isExpanded");
-    expect(playerSource).toContain("miniPlayerReveal.interpolate({ inputRange: [0, 1], outputRange: [28, 0] })");
+    expect(playerSource).toContain("miniPlayerVisible && activeTrack && (!isExpanded || isOpeningPlayerFromMiniDrag)");
+    expect(playerSource).toContain("(1 - miniPlayerReveal.value) * 28 + miniPlayerDragOffset.value");
     expect(playerSource).toContain("runOnJS(beginPlayerMinimize)()");
   });
 

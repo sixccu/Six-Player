@@ -508,17 +508,17 @@ export default function HomeScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const searchInputRef = useRef<TextInput>(null);
-  const openPlayerRef = useRef<() => void>(() => undefined);
   const [activeTrack, setActiveTrack] = useState<Track | null>(null);
   const [actionTrack, setActionTrack] = useState<Track | null>(null);
   const actionSheetOffset = useRef(new Animated.Value(0)).current;
   const playerDismissOffset = useSharedValue(0);
   const playerDismissInProgressValue = useSharedValue(0);
   const playerDismissInProgress = useRef(false);
-  const miniPlayerReveal = useRef(new Animated.Value(0)).current;
-  const miniPlayerDragOffset = useRef(new Animated.Value(0)).current;
+  const miniPlayerReveal = useSharedValue(0);
+  const miniPlayerDragOffset = useSharedValue(0);
   const [isExpanded, setIsExpanded] = useState(false);
   const [miniPlayerVisible, setMiniPlayerVisible] = useState(false);
+  const [isOpeningPlayerFromMiniDrag, setIsOpeningPlayerFromMiniDrag] = useState(false);
   const [appState, setAppState] = useState(AppState.currentState);
   const isLandscape = windowWidth > windowHeight;
   const isCompactWidth = windowWidth < 520 || windowHeight < 760;
@@ -561,6 +561,7 @@ export default function HomeScreen() {
 
   const finishPlayerClose = useCallback(() => {
     setIsExpanded(false);
+    setIsOpeningPlayerFromMiniDrag(false);
     playerDismissOffset.value = 0;
     playerDismissInProgress.current = false;
     playerDismissInProgressValue.value = 0;
@@ -568,21 +569,52 @@ export default function HomeScreen() {
 
   const beginPlayerMinimize = useCallback(() => {
     if (!activeTrackRef.current) return;
+    miniPlayerDragOffset.value = 0;
     setMiniPlayerVisible(true);
-    miniPlayerReveal.setValue(0);
-  }, [miniPlayerReveal]);
+    miniPlayerReveal.value = 0;
+  }, [miniPlayerDragOffset, miniPlayerReveal]);
+
+  const beginPlayerExpandFromMiniDrag = useCallback(() => {
+    if (!activeTrackRef.current || playerDismissInProgress.current) return;
+    playerDismissInProgress.current = true;
+    playerDismissInProgressValue.value = 1;
+    miniPlayerReveal.value = 1;
+    setIsOpeningPlayerFromMiniDrag(true);
+    setMiniPlayerVisible(true);
+    setIsExpanded(true);
+  }, [miniPlayerReveal, playerDismissInProgressValue]);
+
+  const finishMiniPlayerDragOpen = useCallback(() => {
+    setMiniPlayerVisible(false);
+    setIsOpeningPlayerFromMiniDrag(false);
+    miniPlayerReveal.value = 0;
+    miniPlayerDragOffset.value = 0;
+    playerDismissOffset.value = 0;
+    playerDismissInProgress.current = false;
+    playerDismissInProgressValue.value = 0;
+  }, [miniPlayerReveal, miniPlayerDragOffset, playerDismissOffset, playerDismissInProgressValue]);
+
+  const restoreMiniPlayerAfterCancelledDrag = useCallback(() => {
+    setIsExpanded(false);
+    setIsOpeningPlayerFromMiniDrag(false);
+    setMiniPlayerVisible(true);
+    miniPlayerReveal.value = 1;
+    miniPlayerDragOffset.value = 0;
+    playerDismissOffset.value = 0;
+    playerDismissInProgress.current = false;
+    playerDismissInProgressValue.value = 0;
+  }, [miniPlayerReveal, miniPlayerDragOffset, playerDismissInProgressValue, playerDismissOffset]);
 
   function openPlayer() {
     if (playerDismissInProgress.current) return;
     setMiniPlayerVisible(false);
-    miniPlayerReveal.setValue(0);
-    miniPlayerDragOffset.setValue(0);
+    miniPlayerReveal.value = 0;
+    miniPlayerDragOffset.value = 0;
     cancelAnimation(playerDismissOffset);
     playerDismissInProgressValue.value = 0;
     playerDismissOffset.value = windowHeight;
     setIsExpanded(true);
   }
-  openPlayerRef.current = openPlayer;
 
   const closePlayerFromSystemBack = useCallback(() => {
     // Treat Android Back like a downward swipe: preserve playback in the mini-player.
@@ -592,14 +624,13 @@ export default function HomeScreen() {
     finishPlayerClose();
   }, [beginPlayerMinimize, finishPlayerClose, playerDismissOffset]);
 
-  const miniPlayerAnimatedStyle = {
-    opacity: miniPlayerReveal,
+  const miniPlayerAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: miniPlayerReveal.value,
     transform: [
-      { translateY: miniPlayerReveal.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) },
-      { scale: miniPlayerReveal.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1] }) },
-      { translateY: miniPlayerDragOffset },
+      { translateY: (1 - miniPlayerReveal.value) * 28 + miniPlayerDragOffset.value },
+      { scale: 0.97 + miniPlayerReveal.value * 0.03 },
     ],
-  };
+  }));
 
   const playerDismissAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: playerDismissOffset.value }],
@@ -613,8 +644,8 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!miniPlayerVisible || isExpanded) return;
-    Animated.spring(miniPlayerReveal, { toValue: 1, useNativeDriver: true, speed: 22, bounciness: 2 }).start();
-    return () => miniPlayerReveal.stopAnimation();
+    miniPlayerReveal.value = withSpring(1, { damping: 18, stiffness: 200, mass: 0.7 });
+    return () => cancelAnimation(miniPlayerReveal);
   }, [isExpanded, miniPlayerReveal, miniPlayerVisible]);
 
   useEffect(() => {
@@ -643,34 +674,43 @@ export default function HomeScreen() {
     },
   }), [actionSheetOffset]);
 
-  const miniPlayerDragResponder = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => false,
-    onStartShouldSetPanResponderCapture: () => false,
-    onMoveShouldSetPanResponder: (_, gesture) => gesture.dy < -8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
-    onMoveShouldSetPanResponderCapture: (_, gesture) => gesture.dy < -8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
-    onPanResponderGrant: (_, gesture) => miniPlayerDragOffset.setValue(Math.min(0, gesture.dy)),
-    onPanResponderMove: (_, gesture) => miniPlayerDragOffset.setValue(Math.min(0, gesture.dy)),
-    onPanResponderRelease: (_, gesture) => {
-      const shouldExpand = gesture.dy <= -56 || (gesture.vy <= -1.0 && gesture.dy < -20);
-      if (shouldExpand) {
-        Animated.timing(miniPlayerDragOffset, {
-          toValue: Math.min(gesture.dy, -56),
-          duration: 100,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }).start(({ finished }) => {
-          if (!finished) return;
-          miniPlayerDragOffset.setValue(0);
-          openPlayerRef.current();
-        });
-        return;
+  const miniPlayerDragGesture = useMemo(() => Gesture.Pan()
+    .activeOffsetY(-10)
+    .failOffsetX([-28, 28])
+    .shouldCancelWhenOutside(false)
+    .onUpdate((gesture) => {
+      const upwardTranslation = Math.min(0, gesture.translationY);
+      miniPlayerDragOffset.value = upwardTranslation;
+      playerDismissOffset.value = Math.max(0, windowHeight + upwardTranslation);
+      if (playerDismissInProgressValue.value === 0) {
+        playerDismissInProgressValue.value = 1;
+        runOnJS(beginPlayerExpandFromMiniDrag)();
       }
-      Animated.spring(miniPlayerDragOffset, { toValue: 0, useNativeDriver: true, speed: 22, bounciness: 2 }).start();
-    },
-    onPanResponderTerminate: () => {
-      Animated.spring(miniPlayerDragOffset, { toValue: 0, useNativeDriver: true, speed: 22, bounciness: 2 }).start();
-    },
-  }), [miniPlayerDragOffset]);
+    })
+    .onEnd((gesture) => {
+      if (playerDismissInProgressValue.value === 0) return;
+      const distanceThreshold = Math.max(96, windowHeight * 0.16);
+      const shouldExpand = gesture.translationY <= -distanceThreshold
+        || (gesture.velocityY <= -1000 && gesture.translationY < -28);
+      if (shouldExpand) {
+        playerDismissOffset.value = withSpring(0, { damping: 24, stiffness: 190, mass: 0.85 }, (finished) => {
+          if (finished) runOnJS(finishMiniPlayerDragOpen)();
+        });
+      } else {
+        playerDismissOffset.value = withSpring(windowHeight, { damping: 25, stiffness: 190, mass: 0.85 }, (finished) => {
+          if (finished) runOnJS(restoreMiniPlayerAfterCancelledDrag)();
+        });
+        miniPlayerDragOffset.value = withSpring(0, { damping: 22, stiffness: 220, mass: 0.8 });
+      }
+    })
+    .onFinalize((_gesture, success) => {
+      if (!success && playerDismissInProgressValue.value !== 0) {
+        playerDismissOffset.value = withSpring(windowHeight, { damping: 25, stiffness: 190, mass: 0.85 }, (finished) => {
+          if (finished) runOnJS(restoreMiniPlayerAfterCancelledDrag)();
+        });
+        miniPlayerDragOffset.value = withSpring(0, { damping: 22, stiffness: 220, mass: 0.8 });
+      }
+    }), [beginPlayerExpandFromMiniDrag, finishMiniPlayerDragOpen, miniPlayerDragOffset, playerDismissInProgressValue, playerDismissOffset, restoreMiniPlayerAfterCancelledDrag, windowHeight]);
 
   const playerDismissGesture = useMemo(() => Gesture.Pan()
     .activeOffsetY(10)
@@ -689,7 +729,7 @@ export default function HomeScreen() {
       if (shouldDismiss && playerDismissInProgressValue.value === 0) {
         playerDismissInProgressValue.value = 1;
         runOnJS(beginPlayerMinimize)();
-        playerDismissOffset.value = withTiming(windowHeight, { duration: 220, easing: Easing.in(Easing.cubic) }, (finished) => {
+        playerDismissOffset.value = withSpring(windowHeight, { damping: 24, stiffness: 190, mass: 0.85 }, (finished) => {
           if (finished) runOnJS(finishPlayerClose)();
         });
       } else {
@@ -1691,14 +1731,14 @@ export default function HomeScreen() {
             </ScrollView>
           </ScrollView>
         )}
-        {miniPlayerVisible && activeTrack && !isExpanded && <Animated.View {...miniPlayerDragResponder.panHandlers} style={[styles.miniPlayer, { bottom: Math.max(12, insets.bottom + 8), backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }, miniPlayerAnimatedStyle]}>
+        {miniPlayerVisible && activeTrack && (!isExpanded || isOpeningPlayerFromMiniDrag) && <GestureDetector gesture={miniPlayerDragGesture}><ReanimatedAnimated.View style={[styles.miniPlayer, { bottom: 0, backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }, miniPlayerAnimatedStyle]}>
           <Pressable onPress={openPlayer} style={styles.miniPlayerTrack} accessibilityRole="button" accessibilityLabel={`Abrir player: ${activeTrack.title}`}>
             {activeTrack.coverUri ? <Image source={{ uri: activeTrack.coverUri }} style={styles.miniPlayerCover} resizeMode="cover" /> : <View style={styles.miniPlayerCoverPlaceholder}><MaterialIcons name="music-note" size={20} color="#fff" /></View>}
             <View style={styles.miniPlayerInfo}><Text numberOfLines={1} style={styles.miniPlayerTitle}>{activeTrack.title}</Text><Text numberOfLines={1} style={styles.miniPlayerArtist}>{activeTrack.artist}</Text></View>
           </Pressable>
           <Pressable onPress={togglePlay} hitSlop={8} style={styles.miniPlayerControl} accessibilityRole="button" accessibilityLabel={status?.playing ? "Pausar música" : "Reproduzir música"}><MaterialIcons name={status?.playing ? "pause" : "play-arrow"} size={27} color="#fff" /></Pressable>
           <Pressable onPress={openPlayer} hitSlop={8} style={styles.miniPlayerControl} accessibilityRole="button" accessibilityLabel="Expandir player"><MaterialIcons name="keyboard-arrow-up" size={27} color="#fff" /></Pressable>
-        </Animated.View>}
+        </ReanimatedAnimated.View></GestureDetector>}
       </View>
       <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => { if (playerDismissInProgress.current) return; playerDismissInProgressValue.value = 0; playerDismissOffset.value = windowHeight; playerDismissOffset.value = withSpring(0, { damping: 20, stiffness: 180, mass: 0.85 }); }} onRequestClose={closePlayerFromSystemBack}>
         <View pointerEvents="box-none" style={styles.playerModalRoot}><GestureDetector gesture={playerDismissGesture}><ReanimatedAnimated.View style={[styles.playerScreen, isLandscape && styles.playerScreenLandscape, { backgroundColor: "#000", paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }, playerDismissAnimatedStyle]}><SpicyDynamicBackground style={StyleSheet.absoluteFillObject} coverUri={activeTrack?.coverUri ?? APP_LOGO_URI} isPlaying={Boolean(status?.playing)} animationEnabled={isExpanded && appState === "active"} /><View style={[styles.playerColumn, isLandscape && styles.playerColumnLandscape]}><View style={styles.playerTopBar}><View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.35)" }} /></View>
