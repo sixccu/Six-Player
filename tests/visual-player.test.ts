@@ -52,23 +52,22 @@ describe("player visual motion", () => {
     expect(nativeViewSource).toContain("renderer.prepareImage(decoded, blurIntensity = 60)");
   });
 
-  it("keeps player controls, shortens search, anchors the mini-player, and tracks Apple Music-style gestures", () => {
+  it("keeps player controls, shortens search, and tracks player gestures and landscape layout", () => {
     expect(playerSource).toContain("sourceTransitionQueueRef");
     expect(playerSource).toContain("const miniCoverSize = 36");
     expect(playerSource).toContain("const actualCoverSize = Math.min(playerCoverSize, coverLayout.width, coverLayout.height)");
-    expect(playerSource).toContain("onLayout={(event) => setCoverLayout(event.nativeEvent.layout)}");
-    expect(playerSource).toContain("onLayout={(event) => setLyricsHeaderLayout(event.nativeEvent.layout)}");
+    expect(playerSource).toContain("coverRef.current?.measureInWindow((x, y, width, height) => setCoverLayout({ x, y, width, height }))");
+    expect(playerSource).toContain("lyricsHeaderRef.current?.measureInWindow((x, y, width, height) => setLyricsHeaderLayout({ x, y, width, height }))");
     expect(playerSource).toContain("const searchWidth = Math.min(250");
-    expect(playerSource).toContain("miniPlayerDragGesture");
-    expect(playerSource).toContain("onPress={openPlayer}");
+    expect(playerSource).toContain("onPress={() => { if (activeTrack) openPlayer(); }}");
+    expect(playerSource).not.toContain("miniPlayer");
+    expect(playerSource).toContain('accessibilityLabel="Recolher player"');
+    expect(playerSource).toContain('name="keyboard-arrow-down"');
+    expect(playerSource).toContain("styles.playerContentRowLandscape");
+    expect(playerSource).toContain("styles.playerDetailsColumnLandscape");
     expect(playerSource).toContain("bottom: 0");
-    expect(playerSource).toContain("isOpeningPlayerFromMiniDrag");
-    expect(playerSource).toContain("playerDismissOffset.value = Math.max(0, windowHeight + upwardTranslation)");
-    expect(playerSource).toContain("const shouldExpand = gesture.translationY <= -distanceThreshold");
-    expect(playerSource).toContain("gesture.velocityY <= -1000");
     expect(playerSource).toContain("gesture.velocityY >= 1000");
-    expect(playerSource).toContain("runOnJS(restoreMiniPlayerAfterCancelledDrag)()");
-    expect(playerSource).toContain("withSpring(0, { damping: 24, stiffness: 190, mass: 0.85 }");
+    expect(playerSource).toContain("withSpring(0, { damping: 20, stiffness: 180, mass: 0.85 }");
     expect(playerSource).toContain(".activeOffsetY(10)");
     expect(playerSource).toContain("gesture.translationY");
     expect(playerSource).toContain("Math.min(compactAvailableWidth, Math.max(152");

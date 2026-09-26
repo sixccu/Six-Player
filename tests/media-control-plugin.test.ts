@@ -120,12 +120,13 @@ describe("media control lifecycle", () => {
     expect(isPlayerDismissGesture(-80, 24)).toBe(false);
   });
 
-  it("attaches the dismiss gesture to the full player and reveals a mini-player", () => {
+  it("attaches the dismiss gesture and exposes an explicit collapse button without a mini-player", () => {
     expect(playerSource).toContain('<View pointerEvents="box-none" style={styles.playerModalRoot}>');
     expect(playerSource).toContain("<GestureDetector gesture={playerDismissGesture}><ReanimatedAnimated.View");
-    expect(playerSource).toContain("miniPlayerVisible && activeTrack && (!isExpanded || isOpeningPlayerFromMiniDrag)");
-    expect(playerSource).toContain("(1 - miniPlayerReveal.value) * 28 + miniPlayerDragOffset.value");
-    expect(playerSource).toContain("runOnJS(beginPlayerMinimize)()");
+    expect(playerSource).toContain('accessibilityLabel="Recolher player"');
+    expect(playerSource).toContain('name="keyboard-arrow-down"');
+    expect(playerSource).toContain("const collapsePlayer = useCallback");
+    expect(playerSource).not.toContain("miniPlayer");
   });
 
   it("keeps the Apple Music player free of queue and repeat controls", () => {
@@ -139,7 +140,7 @@ describe("media control lifecycle", () => {
 	    expect(playerSource).toContain('pointerEvents="auto"');
 	    expect(playerSource).toContain("isCompactWidth");
 	    expect(playerSource).toContain("playerCoverSize");
-    expect(playerSource).toContain("marginTop: isCompactWidth ? 20 : 64");
+    expect(playerSource).toContain("marginTop: isLandscape ? 0 : isCompactWidth ? 20 : 64");
     expect(playerSource).toContain("playerCoverSize");
 	    expect(playerSource).toContain('fontSize: 18, fontWeight: "800"');
     expect(playerSource).toContain('timeText: { color: "#777", fontSize: 10, fontWeight: "700" }');
