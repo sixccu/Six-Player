@@ -22,6 +22,19 @@ export const users = mysqlTable("users", {
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
 });
 
+/** Durable server-side cache for the plain and time-synchronized LRCLIB variants. */
+export const lyricsCache = mysqlTable("lyrics_cache", {
+  cacheKey: varchar("cacheKey", { length: 64 }).primaryKey(),
+  trackTitle: varchar("trackTitle", { length: 512 }).notNull(),
+  artistName: varchar("artistName", { length: 512 }).notNull(),
+  albumName: varchar("albumName", { length: 512 }),
+  durationSeconds: int("durationSeconds").notNull().default(0),
+  plainLyrics: text("plainLyrics"),
+  syncedLyrics: text("syncedLyrics"),
+  found: int("found").notNull().default(0),
+  cachedAt: timestamp("cachedAt").defaultNow().notNull(),
+});
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 

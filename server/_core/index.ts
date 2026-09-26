@@ -7,6 +7,7 @@ import { registerOAuthRoutes } from "./oauth";
 import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
+import { loadServerLyricsForTrack, LyricsPersistenceError } from "../lyrics";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise((resolve) => {
@@ -60,6 +61,31 @@ async function startServer() {
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true, timestamp: Date.now() });
+  });
+
+  app.get("/api/lyrics", async (req, res) => {
+    const readQuery = (value: unknown) => typeof value === "string" ? value.trim() : "";
+    const title = readQuery(req.query.title);
+    const artist = readQuery(req.query.artist);
+    const album = readQuery(req.query.album);
+    const rawDuration = readQuery(req.query.duration);
+    const duration = rawDuration ? Number(rawDuration) : undefined;
+    if (!title || title.length > 512 || artist.length > 512 || album.length > 512) {
+      res.status(400).json({ error: "Informe uma faixa válida (limite de 512 caracteres por campo)." });
+      return;
+    }
+    if (rawDuration && (!Number.isFinite(duration) || Number(duration) < 1 || Number(duration) > 3600)) {
+      res.status(400).json({ error: "A duração deve estar entre 1 e 3600 segundos." });
+      return;
+    }
+    try {
+      const result = await loadServerLyricsForTrack({ title, artist, album: album || undefined, duration });
+      res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+      res.json(result);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Não foi possível consultar as letras no momento.";
+      res.status(error instanceof LyricsPersistenceError ? 503 : 502).json({ error: message });
+    }
   });
 
   app.use(

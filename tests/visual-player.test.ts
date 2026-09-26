@@ -55,7 +55,8 @@ describe("player visual motion", () => {
   it("keeps player controls and timeline placement and lifts the cover to the lyric header", () => {
     expect(playerSource).toContain("sourceTransitionQueueRef");
     expect(playerSource).toContain("const miniCoverSize = 36");
-    expect(playerSource).toContain("const actualCoverSize = isCompactWidth ? coverSize : playerContentWidth");
+    expect(playerSource).toContain("const actualCoverSize = coverSize");
+    expect(playerSource).toContain("Math.min(compactAvailableWidth, Math.max(152");
     expect(playerSource).toContain("const lyricsProgressTop");
     expect(playerSource).toContain("AppleTransportButton");
     expect(playerSource).toContain('onPress={() => setShowLyrics((visible) => !visible)}');

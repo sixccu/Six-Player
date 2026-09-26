@@ -595,10 +595,19 @@ function patchMediaControlService(projectRoot) {
   apply(
     '        } else {\n          // Load local artwork\n          contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { inputStream ->\n',
     '        } else if (uri.startsWith("file://")) {\n'
-      + '          android.graphics.BitmapFactory.decodeFile(android.net.Uri.parse(uri).path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2; inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 })\n'
+      + '          android.graphics.BitmapFactory.decodeFile(android.net.Uri.parse(uri).path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 1; inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 })\n'
       + '        } else {\n'
       + '          // Load local artwork\n          contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { inputStream ->\n',
   );
+  const normalizedLocalArtwork = source.replace(
+    /(?:        } else if \(uri\.startsWith\("file:\/\/"\)\) \{\n          android\.graphics\.BitmapFactory\.decodeFile\([^\n]+\)\n)+/g,
+    '        } else if (uri.startsWith("file://")) {\n'
+      + '          android.graphics.BitmapFactory.decodeFile(android.net.Uri.parse(uri).path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 1; inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 })\n',
+  );
+  if (normalizedLocalArtwork !== source) {
+    source = normalizedLocalArtwork;
+    changed = true;
+  }
   const sampledArtwork = source.replace(
     'android.graphics.BitmapFactory.decodeStream(inputStream)',
     'android.graphics.BitmapFactory.decodeStream(inputStream, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2; inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 })',

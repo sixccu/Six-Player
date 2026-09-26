@@ -63,6 +63,7 @@ describe("media control lifecycle", () => {
     expect(pluginSource).toContain("metadataGeneration");
     expect(pluginSource).toContain("notificationGeneration");
     expect(pluginSource).toContain("return@withContext");
+    expect(pluginSource).toContain("const normalizedLocalArtwork = source.replace(");
     expect(pluginSource).toContain("withoutStaleVolatileAnnotations");
     expect(pluginSource).toContain("MediaSession play requested");
     expect(pluginSource).toContain("MediaSession pause requested");
@@ -119,10 +120,12 @@ describe("media control lifecycle", () => {
     expect(isPlayerDismissGesture(-80, 24)).toBe(false);
   });
 
-  it("attaches the dismiss responder to the top grab handle so lyrics can scroll", () => {
+  it("attaches the dismiss gesture to the full player and reveals a mini-player", () => {
     expect(playerSource).toContain('<View pointerEvents="box-none" style={styles.playerModalRoot}>');
-    expect(playerSource).toContain("<GestureDetector gesture={playerDismissGesture}><View style={styles.playerTopBar}");
-    expect(playerSource).not.toContain("<GestureDetector gesture={playerDismissGesture}><ReanimatedAnimated.View");
+    expect(playerSource).toContain("<GestureDetector gesture={playerDismissGesture}><ReanimatedAnimated.View");
+    expect(playerSource).toContain("miniPlayerVisible && activeTrack && !isExpanded");
+    expect(playerSource).toContain("miniPlayerReveal.interpolate({ inputRange: [0, 1], outputRange: [28, 0] })");
+    expect(playerSource).toContain("runOnJS(beginPlayerMinimize)()");
   });
 
   it("keeps the Apple Music player free of queue and repeat controls", () => {
@@ -136,8 +139,8 @@ describe("media control lifecycle", () => {
 	    expect(playerSource).toContain('pointerEvents="auto"');
 	    expect(playerSource).toContain("isCompactWidth");
 	    expect(playerSource).toContain("playerCoverSize");
-	    expect(playerSource).toContain('marginTop: isCompactWidth ? 28 : 116');
-	    expect(playerSource).toContain("marginTop: isCompactWidth ? 56 : 194");
+    expect(playerSource).toContain("marginTop: isCompactWidth ? 20 : 64");
+    expect(playerSource).toContain("playerCoverSize");
 	    expect(playerSource).toContain('fontSize: 18, fontWeight: "800"');
     expect(playerSource).toContain('timeText: { color: "#777", fontSize: 10, fontWeight: "700" }');
 	    expect(playerSource).toContain("playButton: { width: 60");
@@ -150,7 +153,7 @@ describe("media control lifecycle", () => {
     expect(playerSource).not.toContain("actionTrack ? 0 : primaryControlsOpacity");
   });
 
-  it("keeps the top-handle dismiss gesture responsive without intercepting content swipes", () => {
+  it("keeps full-surface swipe and scrubbing gesture thresholds responsive", () => {
     expect(playerSource).toContain('playerModalRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.001)" }');
     expect(playerSource).toContain("Gesture.Pan()");
     expect(playerSource).not.toContain(".runOnJS(true)");
@@ -163,6 +166,12 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain("Math.abs(gesture.dx) > Math.abs(gesture.dy)");
     expect(playerSource).toContain("const distanceThreshold = Math.max(120, windowHeight * 0.18)");
     expect(playerSource).toContain("playerDismissOffset.value = Math.max(0, gesture.translationY)");
+    expect(playerSource).toContain("onPanResponderRelease: () =>");
+    expect(playerSource).toContain("audioPlayer.seekTo(finalTime)");
+    const seekResponder = playerSource.slice(playerSource.indexOf("const seekResponder"));
+    const cancelSeek = seekResponder.match(/onPanResponderTerminate: \(\) => \{([^}]+)\}/)?.[1] ?? "";
+    expect(cancelSeek).toContain("publishSeekPreview(null)");
+    expect(cancelSeek).not.toContain("audioPlayer.seekTo");
     expect(playerSource).not.toContain("playerDismissOffset.setValue(Math.max(0, gesture.translationY))");
   });
 
@@ -173,5 +182,19 @@ describe("media control lifecycle", () => {
     expect(enable).toBeGreaterThan(reset);
     expect(playerSource).toContain('debugMediaControl("reset: previous media notification removed")');
     expect(playerSource).toContain('debugMediaControl("initialized from clean notification state")');
+  });
+
+  it("uses full-resolution local album art and removes glow around the player cover", () => {
+    expect(pluginSource).toContain("decodeFile(android.net.Uri.parse(uri).path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 1");
+    expect(playerSource).not.toContain('shadowColor: "#fff", shadowOpacity: 0.12');
+    expect(playerSource).toContain("const enrichedById = new Map(validEnriched.map");
+    expect(playerSource).toContain("for (let start = 0; start < audioAssets.length; start += 8)");
+  });
+
+  it("keeps the player adaptable to split screen and keyboard resizing", () => {
+    expect(configSource).toContain('orientation: "default"');
+    expect(configSource).toContain('softwareKeyboardLayoutMode: "resize"');
+    expect(playerSource).toContain("const playerCoverSize = Math.floor(");
+    expect(playerSource).toContain("const searchWidth = Math.min(320");
   });
 });

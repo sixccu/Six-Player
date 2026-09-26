@@ -43,7 +43,7 @@ const config: ExpoConfig = {
   slug: env.appSlug,
   owner: "onexxem",
   version: "1.0.0",
-  orientation: "portrait",
+  orientation: "default",
   icon: "./assets/images/icon.png",
   scheme: env.scheme,
   userInterfaceStyle: "automatic",
@@ -63,7 +63,7 @@ const config: ExpoConfig = {
       monochromeImage: "./assets/images/android_icon_monochrome.png",
     },
     edgeToEdgeEnabled: true,
-    softwareKeyboardLayoutMode: "pan",
+    softwareKeyboardLayoutMode: "resize",
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
     permissions: [
@@ -91,12 +91,7 @@ const config: ExpoConfig = {
   plugins: [
     "./plugins/with-one-audio-metadata.cjs",
     "expo-router",
-    [
-      "expo-screen-orientation",
-      {
-        initialOrientation: "PORTRAIT",
-      },
-    ],
+    "expo-screen-orientation",
     "expo-asset",
     "expo-font",
     "expo-web-browser",
