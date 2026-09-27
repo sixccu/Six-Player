@@ -165,17 +165,17 @@ class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) 
           BitmapFactory.decodeByteArray(picture, 0, picture.size, bounds)
           val maxDimension = maxOf(bounds.outWidth, bounds.outHeight)
           var sampleSize = 1
-          while (maxDimension / sampleSize > 768) sampleSize *= 2
+          while (maxDimension / sampleSize > 1024) sampleSize *= 2
           val options = BitmapFactory.Options()
           options.inSampleSize = sampleSize
-          options.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+          options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
           val bitmap = BitmapFactory.decodeByteArray(picture, 0, picture.size, options)
           if (bitmap != null) {
             // Persist only the sampled square-friendly source used by the UI and
             // notification. This prevents ImageView/blur from decoding a 4K
             // embedded original during a track change.
             val cover = File(reactContext.filesDir, "one-cover-\${stableHash(uriString)}.jpg")
-            FileOutputStream(cover).use { output -> bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 86, output) }
+            FileOutputStream(cover).use { output -> bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 94, output) }
             result.putString("coverUri", Uri.fromFile(cover).toString())
             val step = maxOf(1, maxOf(bitmap.width, bitmap.height) / 48)
             var red = 0L

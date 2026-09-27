@@ -74,7 +74,12 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('zIndex: showLyrics ? 1 : 5');
     expect(playerSource).toContain('alignSelf: "stretch", minHeight: 0, maxWidth: 520');
     expect(playerSource).toContain("top: insets.top + 4 - 48");
-    expect(playerSource).toContain('justifyContent: "space-between", gap: 32, paddingHorizontal: 24');
+    expect(playerSource).toContain('justifyContent: "space-between", gap: 24, paddingHorizontal: 20');
+    expect(playerSource).toContain("playerAreaSwipeResponder");
+    expect(playerSource).toContain("Image.prefetch");
+    expect(playerSource).toContain("trackSwitchProgress");
+    expect(playerSource).toContain("actionSheetEntrance");
+    expect(playerSource).toContain("searchReveal");
     expect(playerSource).not.toContain("measureInWindow");
     expect(playerSource).toContain("bottom: 0");
     expect(playerSource).toContain("getCoverSwipeAction(gesture.dx, gesture.dy, gesture.vx, gesture.vy)");

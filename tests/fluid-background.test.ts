@@ -180,8 +180,8 @@ describe("native cover palette extraction", () => {
   it("samples large native artwork and adapts visual complexity without touching audio", () => {
     expect(pluginSource).toContain("inJustDecodeBounds = true");
     expect(pluginSource).toContain("options.inSampleSize = sampleSize");
-    expect(pluginSource).toContain("inPreferredConfig = android.graphics.Bitmap.Config.RGB_565");
-    expect(pluginSource).toContain("bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 86, output)");
+    expect(pluginSource).toContain("inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888");
+    expect(pluginSource).toContain("bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 94, output)");
     expect(pluginSource).toContain("result.putString(\"coverUri\", Uri.fromFile(cover).toString())");
     expect(fieldSource).toContain('quality === "low" ? 3 : quality === "medium" ? 4 : 6');
     expect(backgroundSource).toContain('quality="medium"');
