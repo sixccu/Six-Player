@@ -124,7 +124,8 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain('<View pointerEvents="box-none" style={styles.playerModalRoot}>');
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
     expect(playerSource).toContain("onStartShouldSetPanResponder: () => true");
-    expect(playerSource).toContain("else togglePlayRef.current();");
+    expect(playerSource).toContain("Math.abs(gesture.dx) < 12 && Math.abs(gesture.dy) < 12");
+    expect(playerSource).toContain("ignoreCoverTapUntilRef");
     expect(playerSource).toContain("lyricsSwipeResponder");
     expect(playerSource).not.toContain("GestureDetector");
     expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');
@@ -152,7 +153,8 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain('playerModalRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.001)" }');
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
     expect(playerSource).toContain("onStartShouldSetPanResponder: () => true");
-    expect(playerSource).toContain("else togglePlayRef.current();");
+    expect(playerSource).toContain("Math.abs(gesture.dx) < 12 && Math.abs(gesture.dy) < 12");
+    expect(playerSource).toContain("ignoreCoverTapUntilRef");
     expect(playerSource).toContain("lyricsSwipeResponder");
     expect(playerSource).toContain("getCoverSwipeAction(gesture.dx, gesture.dy, gesture.vx, gesture.vy)");
     expect(playerSource).toContain("isHorizontalCoverSwipe");

@@ -65,7 +65,8 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain("isLandscape = windowWidth > windowHeight");
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
     expect(playerSource).toContain("onStartShouldSetPanResponder: () => true");
-    expect(playerSource).toContain("else togglePlayRef.current();");
+    expect(playerSource).toContain("Math.abs(gesture.dx) < 12 && Math.abs(gesture.dy) < 12");
+    expect(playerSource).toContain("ignoreCoverTapUntilRef");
     expect(playerSource).toContain("lyricsSwipeResponder");
     expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');
     expect(playerSource).not.toContain('name="keyboard-arrow-down"');
