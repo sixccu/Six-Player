@@ -60,7 +60,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("onLayout={(event) => setLyricsHeaderLayout(event.nativeEvent.layout)}");
     expect(playerSource).toContain("const searchWidth = Math.min(250");
     expect(playerSource).toContain("miniPlayer");
-    expect(playerSource).toContain("miniPlayerResponder");
+    expect(playerSource).not.toContain("miniPlayerResponder");
     expect(playerSource).toContain("appleTransportRow");
     expect(playerSource).not.toContain("isLandscape = windowWidth > windowHeight");
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");

@@ -130,7 +130,7 @@ describe("media control lifecycle", () => {
     expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');
     expect(playerSource).not.toContain('accessibilityLabel={showLyrics ? "Fechar letras" : "Abrir letras"}');
     expect(playerSource).toContain("playerBottomActions");
-    expect(playerSource).toContain("miniPlayerResponder");
+    expect(playerSource).not.toContain("miniPlayerResponder");
   });
 
   it("keeps the Apple Music player free of queue and repeat controls", () => {
