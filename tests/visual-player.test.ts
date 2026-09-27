@@ -62,6 +62,9 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("onPress={() => { if (activeTrack) openPlayer(); }}");
     expect(playerSource).not.toContain("miniPlayer");
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
+    expect(playerSource).toContain("onStartShouldSetPanResponder: () => true");
+    expect(playerSource).toContain("else togglePlayRef.current();");
+    expect(playerSource).toContain("lyricsSwipeResponder");
     expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');
     expect(playerSource).not.toContain('name="keyboard-arrow-down"');
     expect(playerSource).not.toContain('name="lyrics"');
@@ -76,14 +79,13 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("bottom: 0");
     expect(playerSource).toContain("getCoverSwipeAction(gesture.dx, gesture.dy, gesture.vx, gesture.vy)");
     expect(playerSource).toContain("isHorizontalCoverSwipe");
-    expect(playerSource).toContain("onPress={togglePlay}");
     expect(playerSource).toContain('if (action === "show-lyrics") setShowLyrics(true)');
     expect(playerSource).toContain('if (action === "collapse-player")');
     expect(playerSource).not.toContain("playerDismissGesture");
     expect(playerSource).toContain("Math.min(compactAvailableWidth, Math.max(152");
     expect(playerSource).toContain("const lyricsProgressTop");
     expect(playerSource).toContain('accessibilityHint={showLyrics ? "Deslize para baixo para recolher o player." : "Deslize para cima para abrir as letras ou para baixo para recolher o player."}');
-    expect(playerSource).toContain('else collapsePlayer();');
+    expect(playerSource).toContain('else if (action === "collapse-player") collapsePlayer();');
     expect(playerSource).toContain('if (action === "next-track") skipRef.current(1, false);');
     expect(playerSource).toContain('if (action === "previous-track") skipRef.current(-1, false);');
     expect(playerSource).toContain("styles.timeRowLandscape");

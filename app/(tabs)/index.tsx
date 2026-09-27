@@ -606,22 +606,31 @@ export default function HomeScreen() {
     },
   }), [actionSheetOffset]);
 
+  const togglePlayRef = useRef<() => void>(() => undefined);
   const coverSwipeResponder = useMemo(() => PanResponder.create({
-    // Let taps pass through; claim the touch only after a clear one-finger swipe.
-    onStartShouldSetPanResponder: () => false,
+    // Capture the touch immediately so Pressable/ScrollView cannot steal it.
+    onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: (_, gesture) => isVerticalCoverSwipe(gesture.dx, gesture.dy) || isHorizontalCoverSwipe(gesture.dx, gesture.dy),
     onPanResponderTerminationRequest: () => false,
     onPanResponderRelease: (_, gesture) => {
       const action = getCoverSwipeAction(gesture.dx, gesture.dy, gesture.vx, gesture.vy);
       if (action === "show-lyrics") setShowLyrics(true);
-      if (action === "collapse-player") {
-        if (showLyrics) setShowLyrics(false);
-        else collapsePlayer();
-      }
-      if (action === "next-track") skipRef.current(1, false);
-      if (action === "previous-track") skipRef.current(-1, false);
+      else if (action === "collapse-player") collapsePlayer();
+      else if (action === "next-track") skipRef.current(1, false);
+      else if (action === "previous-track") skipRef.current(-1, false);
+      else togglePlayRef.current();
     },
-  }), [collapsePlayer, showLyrics]);
+  }), [collapsePlayer]);
+  const lyricsSwipeResponder = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: (_, gesture) => isVerticalCoverSwipe(gesture.dx, gesture.dy),
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderRelease: (_, gesture) => {
+      const action = getCoverSwipeAction(gesture.dx, gesture.dy, gesture.vx, gesture.vy);
+      if (action === "show-lyrics") setShowLyrics(true);
+      if (action === "collapse-player") setShowLyrics(false);
+    },
+  }), []);
 
   const endHandled = useRef(false);
   const coverScanId = useRef(0);
@@ -1357,7 +1366,7 @@ export default function HomeScreen() {
     };
   }, [audioPlayer]);
 
-  function togglePlay() {
+  togglePlayRef.current = useCallback(() => {
     if (!activeTrack) return;
     debugMediaControl(`play/pause requested track=${activeTrack.id} current=${status?.playing ? "playing" : "paused"}`);
     if (status?.playing) {
@@ -1368,7 +1377,7 @@ export default function HomeScreen() {
       }
       audioPlayer.play();
     }
-  }
+  }, [activeTrack, audioPlayer, status?.currentTime, status?.duration, status?.playing]);
 
   function publishSeekPreview(value: number | null) {
     seekPreviewRef.current = value;
@@ -1621,7 +1630,7 @@ export default function HomeScreen() {
         </View>
           {activeTrack && <>
             <View style={[styles.playerContentRow, isLandscape && styles.playerContentRowLandscape]}>
-            <Pressable onPress={togglePlay} accessibilityRole="button" accessibilityLabel={status?.playing ? "Pausar música" : "Retomar música"} accessibilityHint="Deslize para cima ou para baixo para navegar no player" style={styles.coverTouchTarget}><Animated.View {...coverSwipeResponder.panHandlers} onLayout={(event) => setCoverLayout(event.nativeEvent.layout)} accessibilityRole="image" accessibilityLabel={`${activeTrack.title} — capa do álbum`} accessibilityHint={showLyrics ? "Deslize para baixo para recolher o player." : "Deslize para cima para abrir as letras ou para baixo para recolher o player."} style={[styles.cover, isLandscape && styles.coverLandscape, { width: playerCoverSize, height: playerCoverSize, aspectRatio: 1, marginTop: isLandscape ? 0 : isCompactWidth ? 20 : 64, zIndex: showLyrics ? 1 : 5, transform: [{ translateX: coverTranslateX }, { translateY: coverTranslateY }, { scale: coverScale }, { scale: lyricsCoverScale }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" resizeMethod="scale" fadeDuration={0} /></Animated.View></Pressable>
+            <Animated.View {...coverSwipeResponder.panHandlers} accessibilityRole="button" accessibilityLabel={status?.playing ? "Pausar música" : "Retomar música"} onLayout={(event) => setCoverLayout(event.nativeEvent.layout)} accessibilityHint={showLyrics ? "Deslize para baixo para recolher o player." : "Deslize para cima para abrir as letras ou para baixo para recolher o player."} style={[styles.cover, isLandscape && styles.coverLandscape, { width: playerCoverSize, height: playerCoverSize, aspectRatio: 1, marginTop: isLandscape ? 0 : isCompactWidth ? 20 : 64, zIndex: showLyrics ? 1 : 5, transform: [{ translateX: coverTranslateX }, { translateY: coverTranslateY }, { scale: coverScale }, { scale: lyricsCoverScale }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" resizeMethod="scale" fadeDuration={0} /></Animated.View>
             <View style={[styles.playerDetailsColumn, isLandscape && styles.playerDetailsColumnLandscape]}>
             <Animated.View pointerEvents={showLyrics ? "none" : "auto"} style={{ opacity: primaryPlayerOpacity, display: showLyrics ? "none" : "flex" }}>
               <View style={[styles.playerMetaRow, isLandscape && styles.playerMetaRowLandscape, { marginTop: isLandscape ? 0 : playerCoverSize + (isCompactWidth ? 20 : 64) + 34 }]}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text></View><Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text></View><View style={styles.playerMetaActions}><Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={28} color="#fff" /></Pressable><Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name="more-vert" size={28} color="#fff" /></Pressable></View></View>
@@ -1643,7 +1652,7 @@ export default function HomeScreen() {
               </View>
             </Animated.View>
             </View>
-            <Animated.View {...coverSwipeResponder.panHandlers} pointerEvents={showLyrics ? "auto" : "none"} style={[StyleSheet.absoluteFillObject, { top: lyricsPanelTop, bottom: lyricsPanelBottom, overflow: "hidden", zIndex: 2 }, { opacity: lyricsPanelOpacity }]}>
+            <Animated.View {...lyricsSwipeResponder.panHandlers} pointerEvents={showLyrics ? "auto" : "none"} style={[StyleSheet.absoluteFillObject, { top: lyricsPanelTop, bottom: lyricsPanelBottom, overflow: "hidden", zIndex: 2 }, { opacity: lyricsPanelOpacity }]}>
               <PlayerLyrics
                 result={lyrics}
                 loading={lyricsLoading}

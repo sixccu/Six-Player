@@ -26,7 +26,6 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain("mediaControlEnabledRef");
     expect(playerSource).toContain('}, [audioPlayer]);');
     expect(playerSource).not.toContain('}, [audioPlayer, activeTrack?.id]);');
-    expect(playerSource).not.toContain("togglePlayRef");
     expect(playerSource).toContain('event.command === mediaControl.Command.PLAY || command === "play"');
     expect(playerSource).toContain('event.command === mediaControl.Command.PAUSE || command === "pause"');
     expect(playerSource).toContain('event.command === mediaControl.Command.STOP || command === "stop"');
@@ -124,6 +123,9 @@ describe("media control lifecycle", () => {
   it("attaches gestures only to the cover and has no dedicated collapse/lyrics buttons", () => {
     expect(playerSource).toContain('<View pointerEvents="box-none" style={styles.playerModalRoot}>');
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
+    expect(playerSource).toContain("onStartShouldSetPanResponder: () => true");
+    expect(playerSource).toContain("else togglePlayRef.current();");
+    expect(playerSource).toContain("lyricsSwipeResponder");
     expect(playerSource).not.toContain("GestureDetector");
     expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');
     expect(playerSource).not.toContain('accessibilityLabel={showLyrics ? "Fechar letras" : "Abrir letras"}');
@@ -138,7 +140,6 @@ describe("media control lifecycle", () => {
   });
 
   it("keeps playback controls touch-only and the cover crisp", () => {
-    expect(playerSource).toContain('onPress={togglePlay}');
     expect(playerSource).toContain('resizeMethod="scale"');
     expect(playerSource).toContain("isCompactWidth");
     expect(playerSource).toContain("playerCoverSize");
@@ -150,6 +151,9 @@ describe("media control lifecycle", () => {
   it("keeps cover-only vertical gestures and horizontal scrubbing responsive", () => {
     expect(playerSource).toContain('playerModalRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.001)" }');
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
+    expect(playerSource).toContain("onStartShouldSetPanResponder: () => true");
+    expect(playerSource).toContain("else togglePlayRef.current();");
+    expect(playerSource).toContain("lyricsSwipeResponder");
     expect(playerSource).toContain("getCoverSwipeAction(gesture.dx, gesture.dy, gesture.vx, gesture.vy)");
     expect(playerSource).toContain("isHorizontalCoverSwipe");
     expect(playerSource).toContain('if (action === "show-lyrics") setShowLyrics(true)');
