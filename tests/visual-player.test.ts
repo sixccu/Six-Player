@@ -59,8 +59,10 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("onLayout={(event) => setCoverLayout(event.nativeEvent.layout)}");
     expect(playerSource).toContain("onLayout={(event) => setLyricsHeaderLayout(event.nativeEvent.layout)}");
     expect(playerSource).toContain("const searchWidth = Math.min(250");
-    expect(playerSource).toContain("onPress={() => { if (activeTrack) openPlayer(); }}");
-    expect(playerSource).not.toContain("miniPlayer");
+    expect(playerSource).toContain("miniPlayer");
+    expect(playerSource).toContain("miniPlayerResponder");
+    expect(playerSource).toContain("appleTransportRow");
+    expect(playerSource).not.toContain("isLandscape = windowWidth > windowHeight");
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
     expect(playerSource).toContain("onStartShouldSetPanResponder: () => true");
     expect(playerSource).toContain("else togglePlayRef.current();");
@@ -75,7 +77,6 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('alignSelf: "stretch", minHeight: 0, maxWidth: 520');
     expect(playerSource).toContain("top: insets.top + 4 - 48");
     expect(playerSource).toContain('justifyContent: "space-between", gap: 24, paddingHorizontal: 20');
-    expect(playerSource).toContain("playerAreaSwipeResponder");
     expect(playerSource).toContain("Image.prefetch");
     expect(playerSource).toContain("trackSwitchProgress");
     expect(playerSource).toContain("actionSheetEntrance");

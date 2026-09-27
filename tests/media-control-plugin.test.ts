@@ -131,7 +131,7 @@ describe("media control lifecycle", () => {
     expect(playerSource).not.toContain('accessibilityLabel={showLyrics ? "Fechar letras" : "Abrir letras"}');
     expect(playerSource).not.toContain("playerBottomActions");
     expect(playerSource).toContain("const collapsePlayer = useCallback");
-    expect(playerSource).not.toContain("miniPlayer");
+    expect(playerSource).toContain("miniPlayerResponder");
   });
 
   it("keeps the Apple Music player free of queue and repeat controls", () => {
@@ -191,7 +191,7 @@ describe("media control lifecycle", () => {
   });
 
   it("keeps the player adaptable to split screen and keyboard resizing", () => {
-    expect(configSource).toContain('orientation: "default"');
+    expect(configSource).toContain('orientation: "portrait"');
     expect(configSource).toContain('softwareKeyboardLayoutMode: "resize"');
     expect(playerSource).toContain("const playerCoverSize = Math.floor(");
     expect(playerSource).toContain("const searchWidth = Math.min(250");
