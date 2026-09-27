@@ -43,14 +43,22 @@ export function parsePlainLyrics(value: string): LyricsLine[] {
 /** Return the timestamped line in force at the playback position, without leading the vocal. */
 export function getActiveLyricIndex(lines: LyricsLine[], currentTime: number) {
   if (lines.length === 0 || !Number.isFinite(currentTime)) return -1;
+  // LRC lines are sorted once at parse time; use an upper-bound search so the
+  // native player's frequent status updates do not scan the whole lyric.
+  let low = 0;
+  let high = lines.length - 1;
   let activeIndex = -1;
-  let activeTime = -1;
-  for (let index = 0; index < lines.length; index += 1) {
-    const time = lines[index].time;
-    if (time < 0) continue;
-    if (time > currentTime) break;
-    if (time > activeTime) { activeTime = time; activeIndex = index; }
+  while (low <= high) {
+    const middle = Math.floor((low + high) / 2);
+    const time = lines[middle].time;
+    if (time < 0 || time > currentTime) {
+      high = middle - 1;
+    } else {
+      activeIndex = middle;
+      low = middle + 1;
+    }
   }
+  while (activeIndex > 0 && lines[activeIndex - 1].time === lines[activeIndex].time) activeIndex -= 1;
   return activeIndex;
 }
 /** Fraction of the current timed line elapsed before the next timestamp. */
