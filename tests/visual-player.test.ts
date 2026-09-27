@@ -43,7 +43,7 @@ describe("player visual motion", () => {
 
   it("uses the current cover and stops rendering while the player is not visible", () => {
     expect(playerSource).toContain("coverUri={activeTrack?.coverUri ?? APP_LOGO_URI}");
-    expect(playerSource).toContain('animationEnabled={false}');
+    expect(playerSource).toContain('animationEnabled={isExpanded && appState === "active"}');
     expect(nativeViewSource).toContain("onWindowVisibilityChanged");
     expect(nativeViewSource).toContain("onVisibilityChanged");
     expect(nativeViewSource).toContain("stopFrameLoop()");
@@ -63,7 +63,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("miniPlayerResponder");
     expect(playerSource).toContain("appleTransportRow");
     expect(playerSource).not.toContain("isLandscape = windowWidth > windowHeight");
-    expect(playerSource).not.toContain("{...coverSwipeResponder.panHandlers}");
+    expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
     expect(playerSource).toContain("playerBottomActions");
     expect(playerSource).toContain("playerListMode");
     expect(playerSource).not.toContain("lyricsSwipeResponder");

@@ -27,7 +27,7 @@ describe("audio route and refinement safeguards", () => {
   it("keeps the requested visual refinements in the main screen", () => {
     expect(playerSource).toContain("miniPlayer");
     expect(playerSource).toContain("miniPlayerResponder");
-    expect(playerSource).not.toContain("{...coverSwipeResponder.panHandlers}");
+    expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
     expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');
     expect(playerSource).not.toContain("title: \"Player\"");
     expect(playerSource).toContain("backgroundColor: wallpaperTheme.accent");

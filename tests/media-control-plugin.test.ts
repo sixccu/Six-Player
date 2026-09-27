@@ -122,7 +122,7 @@ describe("media control lifecycle", () => {
 
   it("attaches gestures only to the cover and has no dedicated collapse/lyrics buttons", () => {
     expect(playerSource).toContain('<View pointerEvents="box-none" style={styles.playerModalRoot}>');
-    expect(playerSource).not.toContain("{...coverSwipeResponder.panHandlers}");
+    expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
     expect(playerSource).toContain("playerBottomActions");
     expect(playerSource).toContain("playerListMode");
     expect(playerSource).not.toContain("lyricsSwipeResponder");
@@ -149,7 +149,7 @@ describe("media control lifecycle", () => {
 
   it("keeps cover-only vertical gestures and horizontal scrubbing responsive", () => {
     expect(playerSource).toContain('playerModalRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.001)" }');
-    expect(playerSource).not.toContain("{...coverSwipeResponder.panHandlers}");
+    expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
     expect(playerSource).toContain("playerBottomActions");
     expect(playerSource).toContain("playerListMode");
     expect(playerSource).not.toContain("lyricsSwipeResponder");

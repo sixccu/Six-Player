@@ -43,6 +43,7 @@ import { PlayerLyrics } from "@/components/player-lyrics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path, Rect } from "react-native-svg";
 import { getWallpaperTheme } from "@/lib/wallpaper-theme";
+import { getCoverSwipeAction, isHorizontalCoverSwipe, isVerticalCoverSwipe } from "@/lib/cover-swipe-action";
 import { formatPlaybackSpeed, normalizePlaybackSpeed, playbackSpeedFromOffset, playbackSpeedProgress } from "@/lib/playback-speed";
 import { applyPlaybackRateWithPitchShift } from "@/lib/playback-rate";
 import { loadLyricsForTrack, type LyricsResult } from "@/lib/lyrics";
@@ -515,6 +516,8 @@ export default function HomeScreen() {
   const playerDismissInProgressValue = useSharedValue(0);
   const playerDismissInProgress = useRef(false);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [appState, setAppState] = useState(AppState.currentState);
+  const miniDragOpenedRef = useRef(false);
   const isLandscape = false;
   const isCompactWidth = windowWidth < 520 || windowHeight < 760;
   const compactAvailableWidth = Math.max(160, windowWidth - insets.left - insets.right - 40);
@@ -603,29 +606,74 @@ export default function HomeScreen() {
   const miniPlayerResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
     onMoveShouldSetPanResponder: (_, gesture) => gesture.dy < -5 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onPanResponderGrant: () => {
+      miniDragOpenedRef.current = false;
+      cancelAnimation(playerDismissOffset);
+    },
     onPanResponderMove: (_, gesture) => {
-      // The mini player bar stays docked. Only its artwork travels toward the full player.
-      miniPlayerOffset.setValue(Math.max(-windowHeight * 0.72, Math.min(0, gesture.dy)));
+      if (gesture.dy >= -5) return;
+      if (!miniDragOpenedRef.current) {
+        miniDragOpenedRef.current = true;
+        playerDismissInProgress.current = true;
+        playerDismissOffset.value = windowHeight;
+        setIsExpanded(true);
+      }
+      // The mini bar stays fixed/fades; the complete player follows the finger.
+      miniPlayerOffset.setValue(Math.max(-windowHeight * 0.72, gesture.dy));
+      playerDismissOffset.value = Math.max(0, Math.min(windowHeight, windowHeight + gesture.dy));
     },
     onPanResponderRelease: (_, gesture) => {
-      if (gesture.dy < -70 || gesture.vy < -0.65) {
-        // The bar stays fixed in place and fades; the full player enters underneath it.
-        Animated.timing(miniPlayerOffset, { toValue: -windowHeight * 0.72, duration: 180, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(({ finished }) => {
-          if (finished) openPlayer();
+      if (!miniDragOpenedRef.current) {
+        Animated.spring(miniPlayerOffset, { toValue: 0, useNativeDriver: true, speed: 20, bounciness: 5 }).start();
+        return;
+      }
+      const shouldOpen = gesture.dy < -windowHeight * 0.5 || gesture.vy < -0.7;
+      if (shouldOpen) {
+        playerDismissInProgress.current = false;
+        playerDismissOffset.value = withSpring(0, { damping: 22, stiffness: 220 });
+      } else {
+        playerDismissInProgress.current = true;
+        playerDismissOffset.value = withTiming(windowHeight, { duration: 180 }, (finished) => {
+          if (finished) runOnJS(finishPlayerClose)();
         });
+      }
+      miniPlayerOffset.setValue(0);
+      miniDragOpenedRef.current = false;
+    },
+    onPanResponderTerminate: () => {
+      if (miniDragOpenedRef.current) {
+        playerDismissInProgress.current = true;
+        playerDismissOffset.value = withTiming(windowHeight, { duration: 180 }, (finished) => {
+          if (finished) runOnJS(finishPlayerClose)();
+        });
+        miniDragOpenedRef.current = false;
       } else {
         Animated.spring(miniPlayerOffset, { toValue: 0, useNativeDriver: true, speed: 20, bounciness: 5 }).start();
       }
     },
-    onPanResponderTerminate: () => {
-      Animated.spring(miniPlayerOffset, { toValue: 0, useNativeDriver: true, speed: 20, bounciness: 5 }).start();
+  }), [finishPlayerClose, miniPlayerOffset, playerDismissOffset, windowHeight]);
+  const coverSwipeResponder = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: (_, gesture) => isVerticalCoverSwipe(gesture.dx, gesture.dy) || isHorizontalCoverSwipe(gesture.dx, gesture.dy),
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderRelease: (_, gesture) => {
+      const action = getCoverSwipeAction(gesture.dx, gesture.dy, gesture.vx, gesture.vy);
+      if (action === "show-lyrics") setShowLyrics(true);
+      else if (action === "collapse-player") {
+        playerDismissInProgress.current = true;
+        playerDismissOffset.value = withTiming(windowHeight, { duration: 220 }, (finished) => {
+          if (finished) runOnJS(finishPlayerClose)();
+        });
+      } else if (action === "next-track") skipRef.current(1, false);
+      else if (action === "previous-track") skipRef.current(-1, false);
+      else if (Math.abs(gesture.dx) < 12 && Math.abs(gesture.dy) < 12) togglePlayRef.current();
     },
-  }), [miniPlayerOffset, openPlayer, windowHeight]);
+  }), [finishPlayerClose, playerDismissOffset, windowHeight]);
   const playerVerticalResponder = useMemo(() => PanResponder.create({
     // Reference architecture: the expanded player itself is the draggable surface.
     // The mini bar stays anchored; only the full-screen container follows the finger.
     onStartShouldSetPanResponder: () => false,
-    onMoveShouldSetPanResponderCapture: (_, gesture) => gesture.dy > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onMoveShouldSetPanResponderCapture: (_, gesture) => Boolean(showLyrics || playerListMode) && gesture.dy > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
     onMoveShouldSetPanResponder: (_, gesture) => gesture.dy > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
     onPanResponderGrant: () => {
       cancelAnimation(playerDismissOffset);
@@ -649,7 +697,7 @@ export default function HomeScreen() {
     onPanResponderTerminate: () => {
       playerDismissOffset.value = withSpring(0, { damping: 22, stiffness: 220 });
     },
-  }), [finishPlayerClose, playerDismissInProgressValue, playerDismissOffset, windowHeight]);
+  }), [finishPlayerClose, playerDismissInProgressValue, playerDismissOffset, playerListMode, showLyrics, windowHeight]);
   const actionSheetResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: (_, gesture) => gesture.dy > 4 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
@@ -839,6 +887,7 @@ export default function HomeScreen() {
   useEffect(() => {
     if (Platform.OS === "web") return;
     const subscription = AppState.addEventListener("change", (nextState) => {
+      setAppState(nextState);
       debugMediaControl(`app state: ${nextState} track=${activeTrackRef.current?.id ?? "none"} playing=${statusRef.current?.playing ?? false} position=${statusRef.current?.currentTime ?? 0} duration=${statusRef.current?.duration ?? 0}`);
       if (nextState === "background" || nextState === "inactive") {
         void savePlaybackResume();
@@ -1681,11 +1730,11 @@ export default function HomeScreen() {
         </Pressable>
       </Animated.View>}
       <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => { if (playerDismissInProgress.current) return; playerDismissInProgressValue.value = 0; playerDismissOffset.value = windowHeight; playerDismissOffset.value = withSpring(0, { damping: 20, stiffness: 180, mass: 0.85 }); }} onRequestClose={closePlayerFromSystemBack}>
-        <View pointerEvents="box-none" style={styles.playerModalRoot}><ReanimatedAnimated.View {...playerVerticalResponder.panHandlers} style={[styles.playerScreen, { backgroundColor: "#000", paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }, playerDismissAnimatedStyle]}><SpicyDynamicBackground style={StyleSheet.absoluteFillObject} coverUri={activeTrack?.coverUri ?? APP_LOGO_URI} isPlaying={Boolean(status?.playing)} animationEnabled={false} /><View style={styles.playerColumn}><View style={[styles.playerTopBar, isLandscape && styles.playerTopBarLandscape]}>
+        <View pointerEvents="box-none" style={styles.playerModalRoot}><ReanimatedAnimated.View {...playerVerticalResponder.panHandlers} style={[styles.playerScreen, { backgroundColor: "#000", paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }, playerDismissAnimatedStyle]}><SpicyDynamicBackground style={StyleSheet.absoluteFillObject} coverUri={activeTrack?.coverUri ?? APP_LOGO_URI} isPlaying={Boolean(status?.playing)} animationEnabled={isExpanded && appState === "active"} /><View style={styles.playerColumn}><View style={[styles.playerTopBar, isLandscape && styles.playerTopBarLandscape]}>
         </View>
           {activeTrack && <>
             <View style={[styles.playerContentRow, isLandscape && styles.playerContentRowLandscape]}>
-            <Animated.View accessible={false} onLayout={(event) => setCoverLayout(event.nativeEvent.layout)} style={[styles.cover, isLandscape && styles.coverLandscape, { width: playerCoverSize, height: playerCoverSize, aspectRatio: 1, marginTop: isLandscape ? 0 : isCompactWidth ? 20 : 64, zIndex: showLyrics ? 1 : 5, transform: [{ translateX: coverTranslateX }, { translateY: coverTranslateY }, { scale: coverScale }, { scale: lyricsCoverScale }, { scale: trackSwitchProgress }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" resizeMethod="scale" fadeDuration={0} /></Animated.View>
+            <Animated.View {...coverSwipeResponder.panHandlers} accessibilityRole="button" accessibilityLabel={status?.playing ? "Pausar música" : "Retomar música"} onLayout={(event) => setCoverLayout(event.nativeEvent.layout)} style={[styles.cover, isLandscape && styles.coverLandscape, { width: playerCoverSize, height: playerCoverSize, aspectRatio: 1, marginTop: isLandscape ? 0 : isCompactWidth ? 20 : 64, zIndex: showLyrics ? 1 : 5, transform: [{ translateX: coverTranslateX }, { translateY: coverTranslateY }, { scale: coverScale }, { scale: lyricsCoverScale }, { scale: trackSwitchProgress }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" resizeMethod="scale" fadeDuration={0} /></Animated.View>
             <View style={[styles.playerDetailsColumn, isLandscape && styles.playerDetailsColumnLandscape]}>
             <Animated.View pointerEvents={showLyrics ? "none" : "auto"} style={{ opacity: primaryPlayerOpacity, display: showLyrics ? "none" : "flex" }}>
               <View style={[styles.playerMetaRow, isLandscape && styles.playerMetaRowLandscape, { marginTop: isLandscape ? 0 : playerCoverSize + (isCompactWidth ? 20 : 64) + 34 }]}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text></View><Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text></View><View style={styles.playerMetaActions}><Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={28} color="#fff" /></Pressable><Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name="more-vert" size={28} color="#fff" /></Pressable></View></View>
