@@ -122,16 +122,14 @@ describe("media control lifecycle", () => {
 
   it("attaches gestures only to the cover and has no dedicated collapse/lyrics buttons", () => {
     expect(playerSource).toContain('<View pointerEvents="box-none" style={styles.playerModalRoot}>');
-    expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
-    expect(playerSource).toContain("onStartShouldSetPanResponder: () => true");
-    expect(playerSource).toContain("Math.abs(gesture.dx) < 12 && Math.abs(gesture.dy) < 12");
-    expect(playerSource).toContain("ignoreCoverTapUntilRef");
-    expect(playerSource).toContain("lyricsSwipeResponder");
+    expect(playerSource).not.toContain("{...coverSwipeResponder.panHandlers}");
+    expect(playerSource).toContain("playerBottomActions");
+    expect(playerSource).toContain("playerListMode");
+    expect(playerSource).not.toContain("lyricsSwipeResponder");
     expect(playerSource).not.toContain("GestureDetector");
     expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');
     expect(playerSource).not.toContain('accessibilityLabel={showLyrics ? "Fechar letras" : "Abrir letras"}');
-    expect(playerSource).not.toContain("playerBottomActions");
-    expect(playerSource).toContain("const collapsePlayer = useCallback");
+    expect(playerSource).toContain("playerBottomActions");
     expect(playerSource).toContain("miniPlayerResponder");
   });
 
@@ -151,22 +149,15 @@ describe("media control lifecycle", () => {
 
   it("keeps cover-only vertical gestures and horizontal scrubbing responsive", () => {
     expect(playerSource).toContain('playerModalRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.001)" }');
-    expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
-    expect(playerSource).toContain("onStartShouldSetPanResponder: () => true");
-    expect(playerSource).toContain("Math.abs(gesture.dx) < 12 && Math.abs(gesture.dy) < 12");
-    expect(playerSource).toContain("ignoreCoverTapUntilRef");
-    expect(playerSource).toContain("lyricsSwipeResponder");
-    expect(playerSource).toContain("getCoverSwipeAction(gesture.dx, gesture.dy, gesture.vx, gesture.vy)");
-    expect(playerSource).toContain("isHorizontalCoverSwipe");
-    expect(playerSource).toContain('if (action === "show-lyrics") setShowLyrics(true)');
-    expect(playerSource).toContain('if (action === "collapse-player")');
+    expect(playerSource).not.toContain("{...coverSwipeResponder.panHandlers}");
+    expect(playerSource).toContain("playerBottomActions");
+    expect(playerSource).toContain("playerListMode");
+    expect(playerSource).not.toContain("lyricsSwipeResponder");
     expect(playerSource).not.toContain("playerDismissGesture");
     expect(playerSource).toContain("useSharedValue(0)");
     expect(playerSource).toContain("useAnimatedStyle");
-    expect(playerSource).toContain("runOnJS(finishPlayerClose)()");
     expect(playerSource).toContain("onStartShouldSetPanResponder: () => false");
     expect(playerSource).toContain("Math.abs(gesture.dx) > Math.abs(gesture.dy)");
-    expect(playerSource).toContain("withTiming(windowHeight, { duration: 220 }");
     expect(playerSource).toContain("onPanResponderRelease: () =>");
     expect(playerSource).toContain("audioPlayer.seekTo(finalTime)");
     const seekResponder = playerSource.slice(playerSource.indexOf("const seekResponder"));

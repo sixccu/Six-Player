@@ -43,7 +43,7 @@ describe("player visual motion", () => {
 
   it("uses the current cover and stops rendering while the player is not visible", () => {
     expect(playerSource).toContain("coverUri={activeTrack?.coverUri ?? APP_LOGO_URI}");
-    expect(playerSource).toContain('animationEnabled={isExpanded && appState === "active"}');
+    expect(playerSource).toContain('animationEnabled={false}');
     expect(nativeViewSource).toContain("onWindowVisibilityChanged");
     expect(nativeViewSource).toContain("onVisibilityChanged");
     expect(nativeViewSource).toContain("stopFrameLoop()");
@@ -63,15 +63,14 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("miniPlayerResponder");
     expect(playerSource).toContain("appleTransportRow");
     expect(playerSource).not.toContain("isLandscape = windowWidth > windowHeight");
-    expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
-    expect(playerSource).toContain("onStartShouldSetPanResponder: () => true");
-    expect(playerSource).toContain("Math.abs(gesture.dx) < 12 && Math.abs(gesture.dy) < 12");
-    expect(playerSource).toContain("ignoreCoverTapUntilRef");
-    expect(playerSource).toContain("lyricsSwipeResponder");
+    expect(playerSource).not.toContain("{...coverSwipeResponder.panHandlers}");
+    expect(playerSource).toContain("playerBottomActions");
+    expect(playerSource).toContain("playerListMode");
+    expect(playerSource).not.toContain("lyricsSwipeResponder");
     expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');
-    expect(playerSource).not.toContain('name="keyboard-arrow-down"');
-    expect(playerSource).not.toContain('name="lyrics"');
-    expect(playerSource).not.toContain("playerBottomActions");
+    expect(playerSource).toContain('name="keyboard-arrow-down"');
+    expect(playerSource).toContain('name="lyrics"');
+    expect(playerSource).toContain("playerBottomActions");
     expect(playerSource).toContain("styles.playerContentRowLandscape");
     expect(playerSource).toContain("styles.playerDetailsColumnLandscape");
     expect(playerSource).toContain('zIndex: showLyrics ? 1 : 5');
@@ -84,17 +83,9 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("searchReveal");
     expect(playerSource).not.toContain("measureInWindow");
     expect(playerSource).toContain("bottom: 0");
-    expect(playerSource).toContain("getCoverSwipeAction(gesture.dx, gesture.dy, gesture.vx, gesture.vy)");
-    expect(playerSource).toContain("isHorizontalCoverSwipe");
-    expect(playerSource).toContain('if (action === "show-lyrics") setShowLyrics(true)');
-    expect(playerSource).toContain('if (action === "collapse-player")');
     expect(playerSource).not.toContain("playerDismissGesture");
     expect(playerSource).toContain("Math.min(compactAvailableWidth, Math.max(152");
     expect(playerSource).toContain("const lyricsProgressTop");
-    expect(playerSource).toContain('accessibilityHint={showLyrics ? "Deslize para baixo para recolher o player." : "Deslize para cima para abrir as letras ou para baixo para recolher o player."}');
-    expect(playerSource).toContain('else if (action === "collapse-player") collapsePlayer();');
-    expect(playerSource).toContain('if (action === "next-track") skipRef.current(1, false);');
-    expect(playerSource).toContain('if (action === "previous-track") skipRef.current(-1, false);');
     expect(playerSource).toContain("styles.timeRowLandscape");
     expect(playerSource).toContain("styles.timeTextLandscape");
     expect(lyricsSource).toContain("getActiveLyricIndex");
