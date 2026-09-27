@@ -52,7 +52,7 @@ describe("player visual motion", () => {
     expect(nativeViewSource).toContain("renderer.prepareImage(decoded, blurIntensity = 60)");
   });
 
-  it("keeps player controls, shortens search, and tracks player gestures and landscape layout", () => {
+  it("keeps touch-only playback, cover gestures, search, and landscape layout", () => {
     expect(playerSource).toContain("sourceTransitionQueueRef");
     expect(playerSource).toContain("const miniCoverSize = 36");
     expect(playerSource).toContain("const actualCoverSize = Math.min(playerCoverSize, coverLayout.width, coverLayout.height)");
@@ -74,18 +74,20 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('justifyContent: "space-between", gap: 32, paddingHorizontal: 24');
     expect(playerSource).not.toContain("measureInWindow");
     expect(playerSource).toContain("bottom: 0");
-    expect(playerSource).toContain("getCoverSwipeAction(gesture.dx, gesture.dy, gesture.vy)");
+    expect(playerSource).toContain("getCoverSwipeAction(gesture.dx, gesture.dy, gesture.vx, gesture.vy)");
+    expect(playerSource).toContain("isHorizontalCoverSwipe");
+    expect(playerSource).toContain("onPress={togglePlay}");
     expect(playerSource).toContain('if (action === "show-lyrics") setShowLyrics(true)');
     expect(playerSource).toContain('if (action === "collapse-player")');
     expect(playerSource).not.toContain("playerDismissGesture");
     expect(playerSource).toContain("Math.min(compactAvailableWidth, Math.max(152");
     expect(playerSource).toContain("const lyricsProgressTop");
-    expect(playerSource).toContain("AppleTransportButton");
     expect(playerSource).toContain('accessibilityHint={showLyrics ? "Deslize para baixo para recolher o player." : "Deslize para cima para abrir as letras ou para baixo para recolher o player."}');
-    expect(playerSource).toMatch(/if \(showLyrics\) setShowLyrics\(false\);\s+collapsePlayer\(\);/);
+    expect(playerSource).toContain('else collapsePlayer();');
+    expect(playerSource).toContain('if (action === "next-track") skipRef.current(1, false);');
+    expect(playerSource).toContain('if (action === "previous-track") skipRef.current(-1, false);');
     expect(playerSource).toContain("styles.timeRowLandscape");
     expect(playerSource).toContain("styles.timeTextLandscape");
-    expect(playerSource).toContain("styles.primaryControlsLandscape");
     expect(lyricsSource).toContain("getActiveLyricIndex");
     expect(lyricsSource).toContain("compactLineButton");
     expect(lyricsSource).toContain("LRCLIB");

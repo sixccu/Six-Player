@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { getCoverSwipeAction, isVerticalCoverSwipe } from "../lib/cover-swipe-action";
+import { getCoverSwipeAction, isHorizontalCoverSwipe, isVerticalCoverSwipe } from "../lib/cover-swipe-action";
 
 const patchSource = readFileSync(join(process.cwd(), "patches", "expo-media-control@1.0.12.patch"), "utf8");
 const playerSource = readFileSync(join(process.cwd(), "app", "(tabs)", "index.tsx"), "utf8");
@@ -137,30 +137,21 @@ describe("media control lifecycle", () => {
     expect(playerSource).not.toContain('name="format-list-bulleted"');
   });
 
-	  it("keeps the transport controls visible while the options menu is open", () => {
-	    expect(playerSource).toContain("primaryControlsOpacity");
-	    expect(playerSource).toContain("toValue: 1");
-	    expect(playerSource).toContain('pointerEvents="auto"');
-	    expect(playerSource).toContain("isCompactWidth");
-	    expect(playerSource).toContain("playerCoverSize");
-    expect(playerSource).toContain("marginTop: isLandscape ? 0 : isCompactWidth ? 20 : 64");
+  it("keeps playback controls touch-only and the cover crisp", () => {
+    expect(playerSource).toContain('onPress={togglePlay}');
+    expect(playerSource).toContain('resizeMethod="scale"');
+    expect(playerSource).toContain("isCompactWidth");
     expect(playerSource).toContain("playerCoverSize");
-	    expect(playerSource).toContain('fontSize: 18, fontWeight: "800"');
-    expect(playerSource).toContain('timeText: { color: "#777", fontSize: 10, fontWeight: "700" }');
-	    expect(playerSource).toContain("playButton: { width: 60");
-    expect(playerSource).toContain("AppleTransportButton");
-	    expect(playerSource).toContain('backgroundColor: "rgba(255,255,255,0.07)"');
-    expect(playerSource).toContain('type="previous"');
-    expect(playerSource).toContain('type={status?.playing ? "pause" : "play"}');
-    expect(playerSource).toContain('type="next"');
-    expect(playerSource).not.toContain('backgroundColor: "rgba(255,255,255,0.10)"');
-    expect(playerSource).not.toContain("actionTrack ? 0 : primaryControlsOpacity");
+    expect(playerSource).not.toContain("AppleTransportButton");
+    expect(playerSource).not.toContain('type="previous"');
+    expect(playerSource).not.toContain('type="next"');
   });
 
   it("keeps cover-only vertical gestures and horizontal scrubbing responsive", () => {
     expect(playerSource).toContain('playerModalRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.001)" }');
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
-    expect(playerSource).toContain("getCoverSwipeAction(gesture.dx, gesture.dy, gesture.vy)");
+    expect(playerSource).toContain("getCoverSwipeAction(gesture.dx, gesture.dy, gesture.vx, gesture.vy)");
+    expect(playerSource).toContain("isHorizontalCoverSwipe");
     expect(playerSource).toContain('if (action === "show-lyrics") setShowLyrics(true)');
     expect(playerSource).toContain('if (action === "collapse-player")');
     expect(playerSource).not.toContain("playerDismissGesture");

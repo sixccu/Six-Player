@@ -48,7 +48,7 @@ import { applyPlaybackRateWithPitchShift } from "@/lib/playback-rate";
 import { loadLyricsForTrack, type LyricsResult } from "@/lib/lyrics";
 import { ensureNativePlaybackStarted } from "@/lib/audio-autoplay";
 import { waitForReplacedSource } from "@/lib/player-transition";
-import { getCoverSwipeAction, isVerticalCoverSwipe } from "@/lib/cover-swipe-action";
+import { getCoverSwipeAction, isHorizontalCoverSwipe, isVerticalCoverSwipe } from "@/lib/cover-swipe-action";
 
 const USER_LOGO = require("../../assets/images/icon.png");
 const APP_LOGO_ASSET = Asset.fromModule(USER_LOGO);
@@ -484,23 +484,6 @@ function ShareExternalIcon({ color }: { color: string }) {
   );
 }
 
-function AppleTransportIcon({ type, color = "#fff", size = 52 }: { type: "previous" | "play" | "pause" | "next"; color?: string; size?: number }) {
-  if (type === "pause") {
-    return <Svg width={size} height={size} viewBox="0 0 52 52" fill={color} pointerEvents="none"><Path d="M15 12.5C15 11.12 16.12 10 17.5 10H21.5C22.88 10 24 11.12 24 12.5V39.5C24 40.88 22.88 42 21.5 42H17.5C16.12 42 15 40.88 15 39.5V12.5Z" /><Path d="M28 12.5C28 11.12 29.12 10 30.5 10H34.5C35.88 10 37 11.12 37 12.5V39.5C37 40.88 35.88 42 34.5 42H30.5C29.12 42 28 40.88 28 39.5V12.5Z" /></Svg>;
-  }
-  if (type === "play") {
-    return <Svg width={size} height={size} viewBox="0 0 52 52" fill={color} pointerEvents="none"><Path d="M16.5 10.8C14.28 9.45 11.5 11.04 11.5 13.65V38.35C11.5 40.96 14.28 42.55 16.5 41.2L39.5 27.2C41.61 25.92 41.61 24.08 39.5 22.8L16.5 10.8Z" /></Svg>;
-  }
-  const previous = type === "previous";
-  return <Svg width={size} height={size} viewBox="0 0 60 52" fill={color} pointerEvents="none"><Path d={previous ? "M6 26L24 13V39L6 26ZM22 26L43 11V41L22 26ZM46 11H53V41H46V11Z" : "M54 26L36 13V39L54 26ZM38 26L17 11V41L38 26ZM14 11H7V41H14V11Z"} /></Svg>;
-}
-
-function AppleTransportButton({ type, onPress, accessibilityLabel, size = 52 }: { type: "previous" | "play" | "pause" | "next"; onPress: () => void; accessibilityLabel: string; size?: number }) {
-  const scale = useRef(new Animated.Value(1)).current;
-  const animate = (toValue: number) => Animated.spring(scale, { toValue, useNativeDriver: true, speed: 28, bounciness: 0 }).start();
-  return <Pressable onPress={onPress} onPressIn={() => animate(0.88)} onPressOut={() => animate(1)} style={styles.appleTransportButton} accessibilityRole="button" accessibilityLabel={accessibilityLabel}><Animated.View style={{ transform: [{ scale }] }}><AppleTransportIcon type={type} size={size} /></Animated.View></Pressable>;
-}
-
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -624,16 +607,19 @@ export default function HomeScreen() {
   }), [actionSheetOffset]);
 
   const coverSwipeResponder = useMemo(() => PanResponder.create({
+    // Let taps pass through; claim the touch only after a clear one-finger swipe.
     onStartShouldSetPanResponder: () => false,
-    onMoveShouldSetPanResponder: (_, gesture) => isVerticalCoverSwipe(gesture.dx, gesture.dy),
+    onMoveShouldSetPanResponder: (_, gesture) => isVerticalCoverSwipe(gesture.dx, gesture.dy) || isHorizontalCoverSwipe(gesture.dx, gesture.dy),
     onPanResponderTerminationRequest: () => false,
     onPanResponderRelease: (_, gesture) => {
-      const action = getCoverSwipeAction(gesture.dx, gesture.dy, gesture.vy);
+      const action = getCoverSwipeAction(gesture.dx, gesture.dy, gesture.vx, gesture.vy);
       if (action === "show-lyrics") setShowLyrics(true);
       if (action === "collapse-player") {
         if (showLyrics) setShowLyrics(false);
-        collapsePlayer();
+        else collapsePlayer();
       }
+      if (action === "next-track") skipRef.current(1, false);
+      if (action === "previous-track") skipRef.current(-1, false);
     },
   }), [collapsePlayer, showLyrics]);
 
@@ -1632,11 +1618,10 @@ export default function HomeScreen() {
       </View>
       <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => { if (playerDismissInProgress.current) return; playerDismissInProgressValue.value = 0; playerDismissOffset.value = windowHeight; playerDismissOffset.value = withSpring(0, { damping: 20, stiffness: 180, mass: 0.85 }); }} onRequestClose={closePlayerFromSystemBack}>
         <View pointerEvents="box-none" style={styles.playerModalRoot}><ReanimatedAnimated.View style={[styles.playerScreen, isLandscape && styles.playerScreenLandscape, { backgroundColor: "#000", paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }, playerDismissAnimatedStyle]}><SpicyDynamicBackground style={StyleSheet.absoluteFillObject} coverUri={activeTrack?.coverUri ?? APP_LOGO_URI} isPlaying={Boolean(status?.playing)} animationEnabled={isExpanded && appState === "active"} /><View style={[styles.playerColumn, isLandscape && styles.playerColumnLandscape]}><View style={[styles.playerTopBar, isLandscape && styles.playerTopBarLandscape]}>
-          {isLandscape && activeTrack && <Text numberOfLines={1} style={styles.landscapeTopTitle}>{activeTrack.title}</Text>}
         </View>
           {activeTrack && <>
             <View style={[styles.playerContentRow, isLandscape && styles.playerContentRowLandscape]}>
-            <Animated.View {...coverSwipeResponder.panHandlers} onLayout={(event) => setCoverLayout(event.nativeEvent.layout)} accessibilityRole="image" accessibilityLabel={`${activeTrack.title} — capa do álbum`} accessibilityHint={showLyrics ? "Deslize para baixo para recolher o player." : "Deslize para cima para abrir as letras ou para baixo para recolher o player."} style={[styles.cover, isLandscape && styles.coverLandscape, { width: playerCoverSize, height: playerCoverSize, aspectRatio: 1, marginTop: isLandscape ? 0 : isCompactWidth ? 20 : 64, zIndex: showLyrics ? 1 : 5, transform: [{ translateX: coverTranslateX }, { translateY: coverTranslateY }, { scale: coverScale }, { scale: lyricsCoverScale }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" /></Animated.View>
+            <Pressable onPress={togglePlay} accessibilityRole="button" accessibilityLabel={status?.playing ? "Pausar música" : "Retomar música"} accessibilityHint="Deslize para cima ou para baixo para navegar no player" style={styles.coverTouchTarget}><Animated.View {...coverSwipeResponder.panHandlers} onLayout={(event) => setCoverLayout(event.nativeEvent.layout)} accessibilityRole="image" accessibilityLabel={`${activeTrack.title} — capa do álbum`} accessibilityHint={showLyrics ? "Deslize para baixo para recolher o player." : "Deslize para cima para abrir as letras ou para baixo para recolher o player."} style={[styles.cover, isLandscape && styles.coverLandscape, { width: playerCoverSize, height: playerCoverSize, aspectRatio: 1, marginTop: isLandscape ? 0 : isCompactWidth ? 20 : 64, zIndex: showLyrics ? 1 : 5, transform: [{ translateX: coverTranslateX }, { translateY: coverTranslateY }, { scale: coverScale }, { scale: lyricsCoverScale }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" resizeMethod="scale" fadeDuration={0} /></Animated.View></Pressable>
             <View style={[styles.playerDetailsColumn, isLandscape && styles.playerDetailsColumnLandscape]}>
             <Animated.View pointerEvents={showLyrics ? "none" : "auto"} style={{ opacity: primaryPlayerOpacity, display: showLyrics ? "none" : "flex" }}>
               <View style={[styles.playerMetaRow, isLandscape && styles.playerMetaRowLandscape, { marginTop: isLandscape ? 0 : playerCoverSize + (isCompactWidth ? 20 : 64) + 34 }]}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text></View><Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text></View><View style={styles.playerMetaActions}><Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={28} color="#fff" /></Pressable><Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name="more-vert" size={28} color="#fff" /></Pressable></View></View>
@@ -1644,11 +1629,6 @@ export default function HomeScreen() {
               <View style={[styles.progressArea, isLandscape && styles.progressAreaLandscape, showLyrics && { position: "absolute", top: Math.max(0, lyricsProgressTop - lyricsDetailOffset), left: 0, right: 0, marginTop: 0, zIndex: 3 }]}><View style={styles.progressToolbar}><View {...seekResponder.panHandlers} style={styles.progressTrackWrap}><View onLayout={(event) => { progressWidth.current = Math.max(1, event.nativeEvent.layout.width); }} style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
   <View pointerEvents="none" style={[styles.progressThumb, seekActive && styles.progressThumbActive, { left: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
   </View></View></View><View style={[styles.timeRow, isLandscape && styles.timeRowLandscape]}><Text style={[styles.timeText, isLandscape && styles.timeTextLandscape, { color: wallpaperTheme.accentText }]}>{formatTime(displayedCurrentTime)}</Text><Text style={[styles.timeText, isLandscape && styles.timeTextLandscape, { color: wallpaperTheme.accentText }]}>{formatTime(progressDuration)}</Text></View></View>
-              <Animated.View pointerEvents="auto" style={[styles.primaryControls, isLandscape && styles.primaryControlsLandscape, showLyrics ? { position: "absolute", top: Math.max(0, lyricsProgressTop + (isLandscape ? 64 : 82) - lyricsDetailOffset), left: 0, right: 0, marginTop: 0, zIndex: 4, gap: 12 } : { marginTop: isLandscape ? 10 : Math.max(12, Math.min(72, (windowHeight - playerCoverSize - 280) * 0.22)) }, { opacity: primaryControlsOpacity }]}>
-                <AppleTransportButton type="previous" onPress={() => skip(-1, false)} accessibilityLabel="Faixa anterior" size={28} />
-                <AppleTransportButton type={status?.playing ? "pause" : "play"} onPress={togglePlay} accessibilityLabel={status?.playing ? "Pausar" : "Reproduzir"} size={36} />
-                <AppleTransportButton type="next" onPress={() => skip(1, false)} accessibilityLabel="Próxima faixa" size={28} />
-              </Animated.View>
               {infoExpanded && !showLyrics && <View style={styles.playerInfoCard}><Text style={styles.infoEyebrow}>INFORMAÇÕES</Text><Text style={styles.infoTitle}>{activeTrack.title}</Text><Text style={styles.infoArtist}>{activeTrack.artist}</Text></View>}
             </View>
             <Animated.View onLayout={(event) => setLyricsHeaderLayout(event.nativeEvent.layout)} pointerEvents={showLyrics ? "auto" : "none"} style={[{ position: "absolute", left: 0, right: 0 }, { top: insets.top + 4 - 48, height: 42, flexDirection: "row", alignItems: "center", gap: 6, opacity: lyricsPanelOpacity, zIndex: 7 }]}>
@@ -1663,7 +1643,7 @@ export default function HomeScreen() {
               </View>
             </Animated.View>
             </View>
-            <Animated.View pointerEvents={showLyrics ? "auto" : "none"} style={[StyleSheet.absoluteFillObject, { top: lyricsPanelTop, bottom: lyricsPanelBottom, overflow: "hidden", zIndex: 2 }, { opacity: lyricsPanelOpacity }]}>
+            <Animated.View {...coverSwipeResponder.panHandlers} pointerEvents={showLyrics ? "auto" : "none"} style={[StyleSheet.absoluteFillObject, { top: lyricsPanelTop, bottom: lyricsPanelBottom, overflow: "hidden", zIndex: 2 }, { opacity: lyricsPanelOpacity }]}>
               <PlayerLyrics
                 result={lyrics}
                 loading={lyricsLoading}
@@ -1773,6 +1753,7 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  coverTouchTarget: { alignSelf: "center" },
   landscapeTopTitle: { flex: 1, marginLeft: 12, color: "rgba(255,255,255,0.78)", fontSize: 14, fontWeight: "700" },
   playerContentRow: { minWidth: 0, position: "relative" },
   playerContentRowLandscape: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 32, paddingHorizontal: 24 },
