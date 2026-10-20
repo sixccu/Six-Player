@@ -29,8 +29,8 @@ describe("player layout", () => {
     expect(layout.compressed).toBe(false);
     expect(layout.cover).toMatchObject({ y: 130, size: 440 });
     expect(layout.metaTop).toBe(604);
-    // Previous placement: 48 + 82 + 440 + 34 + 52 + 30 + 27 + 204 = 917.
-    expect(layout.transportTop).toBe(917 - 26);
+    // The current transport is 54 dp higher than the original 917 dp anchor.
+    expect(layout.transportTop).toBe(917 - 54);
     expect(layout.bottomActionsTop).toBe(1061 - 20 - 8 - 52);
     expectNoCollisions(layout);
   });

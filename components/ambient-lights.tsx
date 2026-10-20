@@ -14,13 +14,18 @@ type AmbientLightsProps = {
   colors?: string[];
   audioPlayer?: AudioPlayer;
   audioSamplingEnabled?: boolean;
+  active?: boolean;
 };
-export function AmbientLights({ color = "#303030", colors, audioPlayer, audioSamplingEnabled = false }: AmbientLightsProps) {
+export function AmbientLights({ color = "#303030", colors, audioPlayer, audioSamplingEnabled = false, active = true }: AmbientLightsProps) {
   const drift = useRef(new Animated.Value(0)).current;
   const audioPulse = useRef(new Animated.Value(0)).current;
   const audioMotion = useRef(new Animated.Value(0)).current;
   const palette = colors?.length ? colors : [color, color];
   useEffect(() => {
+    if (!active) {
+      drift.stopAnimation();
+      return undefined;
+    }
     const driftAnimation = Animated.loop(
       Animated.sequence([
         Animated.timing(drift, { toValue: 1, duration: 18000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
@@ -28,8 +33,11 @@ export function AmbientLights({ color = "#303030", colors, audioPlayer, audioSam
       ]),
     );
     driftAnimation.start();
-    return () => driftAnimation.stop();
-  }, [drift]);
+    return () => {
+      driftAnimation.stop();
+      drift.stopAnimation();
+    };
+  }, [active, drift]);
   useEffect(() => {
     audioPulse.stopAnimation();
     audioMotion.stopAnimation();

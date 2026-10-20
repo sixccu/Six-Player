@@ -193,6 +193,16 @@ describe("media control lifecycle", () => {
     expect(configSource).toContain('orientation: "portrait"');
     expect(configSource).toContain('softwareKeyboardLayoutMode: "resize"');
     expect(playerSource).toContain("const playerCoverSize = Math.floor(");
-    expect(playerSource).toContain("const searchWidth = Math.min(250");
+    expect(playerSource).toContain("const searchWidth = Math.min(190");
+    expect(configSource).toContain('minSdkVersion: 24');
+    expect(configSource).toContain('buildArchs: ["armeabi-v7a", "arm64-v8a", "x86", "x86_64"]');
+  });
+
+  it("builds and uploads both Android install formats", () => {
+    const workflow = readFileSync(join(process.cwd(), ".github", "workflows", "build-android.yml"), "utf8");
+    expect(workflow).toContain("./gradlew assembleRelease");
+    expect(workflow).toContain("./gradlew bundleRelease");
+    expect(workflow).toContain("android/app/build/outputs/apk/release/app-release.apk");
+    expect(workflow).toContain("android/app/build/outputs/bundle/release/app-release.aab");
   });
 });

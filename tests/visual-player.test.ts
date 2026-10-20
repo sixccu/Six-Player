@@ -17,7 +17,9 @@ describe("player visual motion", () => {
     expect(ambientSource).not.toContain("styles.ambientThree");
     expect(ambientSource).toContain("width: 350, height: 350");
     expect(ambientSource).toContain("width: 320, height: 320");
-    expect(playerSource).toContain("<AmbientLights color={wallpaperTheme.accent} />");
+    expect(playerSource).toContain('<AmbientLights color={wallpaperTheme.accent} active={!isExpanded && appState === "active"} />');
+    expect(ambientSource).toContain("if (!active)");
+    expect(ambientSource).toContain("driftAnimation.stop()");
     expect(playerSource).not.toContain("!isExpanded && <AmbientLights");
     // The player is an in-window layer (no Modal window that dims the lights).
     expect(playerSource).not.toContain("<Modal visible={isExpanded}");
@@ -69,7 +71,11 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('applePlayButton: { width: 64, height: 64');
     expect(playerSource).toContain('gap: 24 }');
     expect(playerSource).toContain('width="10.5" height="34" rx="2" fill="#fff"');
-    expect(lyricsSource).toContain("compactLines: { paddingTop: 0, paddingBottom: 160 }");
+    expect(lyricsSource).toContain("paddingTop: Math.max(0, (measuredViewportHeight - 68) / 2)");
+    expect(lyricsSource).toContain("lineCenter - viewportHeight.current / 2");
+    expect(lyricsSource).toContain("compactLineButton: { minHeight: 68");
+    expect(lyricsSource).toContain("activeLineTranslateY");
+    expect(lyricsSource).toContain("compactContainer: { paddingHorizontal: 12");
     expect(lyricsSource).toContain("includeFontPadding: false");
     expect(lyricsSource).toContain('textBreakStrategy="simple"');
     expect(lyricsSource).toContain("lineHeight: 32");
@@ -81,7 +87,11 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("const x = expandedX + (morphMiniX - expandedX) * collapse;");
     expect(playerSource).toContain("borderRadius: radius / scale");
     expect(playerSource).not.toContain("setCoverLayout");
-    expect(playerSource).toContain("const searchWidth = Math.min(250");
+    expect(playerSource).toContain("const searchWidth = Math.min(190");
+    expect(playerSource).toContain("setMaintenanceNoticeOpen");
+    expect(playerSource).toContain("O app está recebendo atualizações importantes.");
+    expect(playerSource).toContain('accessibilityLabel="Aviso sobre atualizações"');
+    expect(playerSource).toContain("updateInterval: 200");
     expect(playerSource).toContain("miniPlayer");
     expect(playerSource).not.toContain('id: "player", title: "Player"');
     expect(playerSource).toContain("styles.miniPlayerBar");
@@ -93,6 +103,8 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
     expect(playerSource).toContain("playerBottomActions");
     expect(playerSource).toContain("playerListMode");
+    expect(playerSource).toContain("{playerListMode && <Animated.View pointerEvents=\"auto\"");
+    expect(playerSource).toContain("playerMusicPanel: { paddingTop: 4, paddingHorizontal: 12");
     expect(playerSource).not.toContain("lyricsSwipeResponder");
     expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');
     expect(playerSource).toContain('name="keyboard-arrow-down"');

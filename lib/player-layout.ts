@@ -82,8 +82,8 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
   let coverSize = Math.floor(Math.min(contentWidth, Math.max(152, Math.min(height * 0.42, verticalBudget))));
   let metaGap = 34;
   let progressGap = 30;
-  // One text line (26 dp) higher than the previous full-screen placement.
-  let transportGap = Math.max(132, Math.min(178, height * 0.23 - 26));
+  // Raise transport by one additional line while preserving bottom-action clearance.
+  let transportGap = Math.max(100, Math.min(150, height * 0.23 - 54));
 
   const bottomActionsTop = height - insets.bottom - PLAYER_BOTTOM_ACTIONS_GAP - PLAYER_BOTTOM_ACTIONS_HEIGHT;
   const transportLimit = bottomActionsTop - PLAYER_TRANSPORT_CLEARANCE;
