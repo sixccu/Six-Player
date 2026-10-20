@@ -55,13 +55,13 @@ describe("player visual motion", () => {
   it("positions transport controls responsively and prevents Android lyric glyph clipping", () => {
     expect(playerSource).toContain("const playerTransportSpacing = Math.max(158, Math.min(204, windowHeight * 0.23))");
     expect(playerSource).toContain("style={[styles.appleTransportRow, { marginTop: playerTransportSpacing }]}");
-    expect(playerSource).toContain("const playerCoverTopMargin = isLandscape ? 0 : isCompactWidth ? 42 : 86");
+    expect(playerSource).toContain("const playerCoverTopMargin = isLandscape ? 0 : isCompactWidth ? 82 : 126");
     expect(playerSource).toContain("playerBottomActions, { bottom: playerBottomInset }");
     expect(playerSource).toContain('onLayout={(event) => setPlayerListHeaderLayout(event.nativeEvent.layout)}');
     expect(playerSource).toContain("const showPanel = showLyrics || Boolean(playerListMode)");
     expect(playerSource).toContain("lyricsPanelTop - 48 + targetLayout.y + targetLayout.height / 2");
     expect(playerSource).toContain('playerBottomAction: { flex: 1, minWidth: 0, minHeight: 52');
-    expect(playerSource).toContain('applePlayButton: { width: 74, height: 74');
+    expect(playerSource).toContain('applePlayButton: { width: 52, height: 58');
     expect(playerSource).toContain('rx="2" fill="#fff"');
     expect(lyricsSource).toContain("includeFontPadding: false");
     expect(lyricsSource).toContain('textBreakStrategy="simple"');
@@ -76,7 +76,11 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("onLayout={(event) => setLyricsHeaderLayout(event.nativeEvent.layout)}");
     expect(playerSource).toContain("const searchWidth = Math.min(250");
     expect(playerSource).toContain("miniPlayer");
-    expect(playerSource).not.toContain("miniPlayerResponder");
+    expect(playerSource).not.toContain('id: "player", title: "Player"');
+    expect(playerSource).toContain("styles.miniPlayerDock");
+    expect(playerSource).toContain("miniPlayerOpacity.setValue(Math.max(0, 1 - openProgress * 1.6))");
+    expect(playerSource).toContain("const miniPlayerResponder = useMemo");
+    expect(playerSource).toContain("gesture.dy < -56");
     expect(playerSource).toContain("appleTransportRow");
     expect(playerSource).not.toContain("isLandscape = windowWidth > windowHeight");
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
@@ -99,6 +103,9 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("searchReveal");
     expect(playerSource).not.toContain("measureInWindow");
     expect(playerSource).toContain("bottom: 0");
+    expect(playerSource).toContain("onMoveShouldSetPanResponderCapture: (_, gesture) => gesture.dy > 8");
+    expect(playerSource).toContain("playerDismissOffset.value = 0;");
+    expect(playerSource).toContain("appleTransportButton: { width: 52, height: 58");
     expect(playerSource).not.toContain("playerDismissGesture");
     expect(playerSource).toContain("Math.min(compactAvailableWidth, Math.max(152");
     expect(playerSource).toContain("const lyricsProgressTop");

@@ -26,10 +26,12 @@ describe("audio route and refinement safeguards", () => {
 
   it("keeps the requested visual refinements in the main screen", () => {
     expect(playerSource).toContain("miniPlayer");
-    expect(playerSource).not.toContain("miniPlayerResponder");
+    expect(playerSource).toContain("const miniPlayerResponder = useMemo");
+    expect(playerSource).toContain("gesture.dy < -56");
+    expect(playerSource).toContain("styles.miniPlayerDock");
+    expect(playerSource).not.toContain('id: "player", title: "Player"');
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
     expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');
-    expect(playerSource).toContain("title: \"Player\"");
     expect(playerSource).toContain("backgroundColor: wallpaperTheme.accent");
     expect(playerSource).not.toContain("rgbaFromHex(wallpaperTheme.accent, 0.9)");
     expect(playerSource).toContain('artistLabel: { width: "100%"');
