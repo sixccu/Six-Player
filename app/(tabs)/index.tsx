@@ -26,9 +26,11 @@ import {
   View,
   NativeModules,
   DeviceEventEmitter,
+  BackHandler,
   useWindowDimensions,
 } from "react-native";
 import ReanimatedAnimated, {
+  Easing as ReanimatedEasing,
   cancelAnimation,
   runOnJS,
   useAnimatedStyle,
@@ -49,6 +51,7 @@ import { applyPlaybackRateWithPitchShift } from "@/lib/playback-rate";
 import { loadLyricsForTrack, type LyricsResult } from "@/lib/lyrics";
 import { ensureNativePlaybackStarted } from "@/lib/audio-autoplay";
 import { waitForReplacedSource } from "@/lib/player-transition";
+import { computePlayerLayout, MINI_PLAYER_COVER_RADIUS, MINI_PLAYER_HEIGHT, PLAYER_COVER_RADIUS } from "@/lib/player-layout";
 
 
 const USER_LOGO = require("../../assets/images/icon.png");
@@ -475,9 +478,11 @@ function TrackFolderCard({ folder, accent, onPress, onLongPress }: { folder: Tra
   );
 }
 
-function PlayPauseGlyph({ playing }: { playing: boolean }) {
-  return <Svg width={44} height={44} viewBox="0 0 54 54" accessibilityElementsHidden>
-    {playing ? <><Rect x="14" y="10" width="9" height="34" rx="2" fill="#fff" /><Rect x="31" y="10" width="9" height="34" rx="2" fill="#fff" /></> : <Path d="M18 9.5C18 7.5 20.3 6.3 22 7.4L42.8 20.9C44.9 22.3 44.9 25.7 42.8 27.1L22 40.6C20.3 41.7 18 40.5 18 38.5V9.5Z" fill="#fff" stroke="#fff" strokeWidth="1.8" strokeLinejoin="round" />}
+function PlayPauseGlyph({ playing, size = 54 }: { playing: boolean; size?: number }) {
+  // Both states share the same 54-unit optical box, so the button never jumps
+  // when the song toggles. The pause bars are thicker and only softly rounded.
+  return <Svg width={size} height={size} viewBox="0 0 54 54" accessibilityElementsHidden>
+    {playing ? <><Rect x="13" y="10" width="10.5" height="34" rx="2" fill="#fff" /><Rect x="30.5" y="10" width="10.5" height="34" rx="2" fill="#fff" /></> : <Path d="M18 11.2C18 8.9 20.5 7.5 22.4 8.8L44.2 24.1C46 25.4 46 28.6 44.2 29.9L22.4 45.2C20.5 46.5 18 45.1 18 42.8V11.2Z" fill="#fff" />}
   </Svg>;
 }
 
@@ -510,17 +515,26 @@ export default function HomeScreen() {
   const actionSheetOffset = useRef(new Animated.Value(0)).current;
   const actionSheetEntrance = useRef(new Animated.Value(1)).current;
   const searchReveal = useRef(new Animated.Value(0)).current;
-  const trackSwitchProgress = useRef(new Animated.Value(1)).current;
-  const playerDismissOffset = useSharedValue(0);
-  const playerDismissInProgressValue = useSharedValue(0);
-  const playerDismissInProgress = useRef(false);
+  // Shared values drive the sheet, the travelling cover and the panel morph on
+  // the UI thread. playerDismissOffset: 0 = open, layout height = collapsed.
+  const trackSwitchProgress = useSharedValue(1);
+  const coverPlayScale = useSharedValue(1);
+  const panelProgress = useSharedValue(0);
+  const playerDismissOffset = useSharedValue(windowHeight);
   const [isExpanded, setIsExpanded] = useState(false);
+  const isExpandedRef = useRef(false);
   const [appState, setAppState] = useState(AppState.currentState);
   const isLandscape = false;
-  const isCompactWidth = windowWidth < 520 || windowHeight < 760;
-  const compactAvailableWidth = Math.max(160, windowWidth - insets.left - insets.right - 40);
-  const playerVerticalBudget = Math.max(152, windowHeight - insets.top - insets.bottom - 330);
-  const playerCoverSize = Math.floor(Math.min(compactAvailableWidth, Math.max(152, Math.min(windowHeight * 0.42, playerVerticalBudget))));
+  // Measured size of the app window (split screen / pop-up view aware).
+  const [playerFrame, setPlayerFrame] = useState<{ width: number; height: number } | null>(null);
+  const playerLayout = useMemo(() => computePlayerLayout({
+    width: playerFrame?.width ?? windowWidth,
+    height: playerFrame?.height ?? windowHeight,
+    insets: { top: insets.top, bottom: insets.bottom, left: insets.left, right: insets.right },
+  }), [insets.bottom, insets.left, insets.right, insets.top, playerFrame?.height, playerFrame?.width, windowHeight, windowWidth]);
+  const playerLayoutRef = useRef(playerLayout);
+  playerLayoutRef.current = playerLayout;
+  const playerCoverSize = Math.floor(playerLayout.cover.size);
   const [playMode, setPlayMode] = useState<PlaybackMode>("off");
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
@@ -535,18 +549,26 @@ export default function HomeScreen() {
   const [favoriteTrackIds, setFavoriteTrackIds] = useState<string[]>([]);
   const [selectedFolder, setSelectedFolder] = useState<TrackFolder | null>(null);
   const primaryControlsOpacity = useRef(new Animated.Value(1)).current;
-  const miniPlayerOpacity = useRef(new Animated.Value(1)).current;
-  const openFromMiniGesture = useRef(false);
-  const coverScale = useRef(new Animated.Value(1)).current;
-  const lyricsCoverScale = useRef(new Animated.Value(1)).current;
-  const coverTranslateX = useRef(new Animated.Value(0)).current;
-  const coverTranslateY = useRef(new Animated.Value(0)).current;
-  const [coverLayout, setCoverLayout] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
-  const [lyricsHeaderLayout, setLyricsHeaderLayout] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
-  const [playerListHeaderLayout, setPlayerListHeaderLayout] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  const panelReveal = useRef(new Animated.Value(0)).current;
   const lyricsReveal = useRef(new Animated.Value(0)).current;
   const [showLyrics, setShowLyrics] = useState(false);
   const [playerListMode, setPlayerListMode] = useState<"playlist" | "tracks" | null>(null);
+  const panelMode = showLyrics || Boolean(playerListMode);
+  const panelModeRef = useRef(false);
+  panelModeRef.current = panelMode;
+  const touchStartYRef = useRef(0);
+  const closePlayerRef = useRef<() => void>(() => undefined);
+  const animatePlayerOpenRef = useRef<() => void>(() => undefined);
+  // While a new track is being prepared the native status briefly reports
+  // "paused". playIntent keeps the requested state on screen instead.
+  const [playIntent, setPlayIntent] = useState<boolean | null>(null);
+  const playIntentRef = useRef<boolean | null>(null);
+  const userPausedOperationRef = useRef(0);
+  const trackStartedAtRef = useRef(0);
+  const updatePlayIntent = useCallback((value: boolean | null) => {
+    playIntentRef.current = value;
+    setPlayIntent(value);
+  }, []);
   const playerListReveal = useRef(new Animated.Value(0)).current;
   const [lyrics, setLyrics] = useState<LyricsResult | null>(null);
   const [lyricsLoading, setLyricsLoading] = useState(false);
@@ -560,33 +582,99 @@ export default function HomeScreen() {
     ?? tracks.find((track) => track.id === activeTrack?.id)?.dominantColor;
   const wallpaperTheme = useMemo(() => getWallpaperTheme(activeTrackColor), [activeTrackColor]);
 
+  isExpandedRef.current = isExpanded;
   const finishPlayerClose = useCallback(() => {
+    isExpandedRef.current = false;
     setIsExpanded(false);
-    playerDismissOffset.value = 0;
-    playerDismissInProgress.current = false;
-    playerDismissInProgressValue.value = 0;
-    miniPlayerOpacity.setValue(1);
-    openFromMiniGesture.current = false;
-  }, [miniPlayerOpacity, playerDismissInProgressValue, playerDismissOffset]);
+    playerDismissOffset.value = playerLayoutRef.current.height;
+  }, [playerDismissOffset]);
+
+  const animatePlayerOpen = useCallback(() => {
+    cancelAnimation(playerDismissOffset);
+    isExpandedRef.current = true;
+    setIsExpanded(true);
+    playerDismissOffset.value = withTiming(0, { duration: 320, easing: ReanimatedEasing.out(ReanimatedEasing.cubic) });
+  }, [playerDismissOffset]);
+  animatePlayerOpenRef.current = animatePlayerOpen;
+
+  const animatePlayerClose = useCallback(() => {
+    cancelAnimation(playerDismissOffset);
+    playerDismissOffset.value = withTiming(playerLayoutRef.current.height, { duration: 280, easing: ReanimatedEasing.out(ReanimatedEasing.cubic) }, (finished) => {
+      if (finished) runOnJS(finishPlayerClose)();
+    });
+  }, [finishPlayerClose, playerDismissOffset]);
+  closePlayerRef.current = animatePlayerClose;
 
   const openPlayer = useCallback(() => {
-    cancelAnimation(playerDismissOffset);
-    playerDismissInProgress.current = false;
-    playerDismissInProgressValue.value = 0;
-    playerDismissOffset.value = windowHeight;
-    miniPlayerOpacity.stopAnimation();
-    Animated.timing(miniPlayerOpacity, { toValue: 0, duration: 180, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-    setIsExpanded(true);
-  }, [miniPlayerOpacity, playerDismissOffset, playerDismissInProgressValue, windowHeight]);
+    if (!isExpandedRef.current) {
+      cancelAnimation(playerDismissOffset);
+      playerDismissOffset.value = playerLayoutRef.current.height;
+    }
+    animatePlayerOpen();
+  }, [animatePlayerOpen, playerDismissOffset]);
 
-  const closePlayerFromSystemBack = useCallback(() => {
-    cancelAnimation(playerDismissOffset);
-    finishPlayerClose();
-  }, [finishPlayerClose, playerDismissOffset]);
+  useEffect(() => {
+    // Keep the collapsed sheet exactly one window below when the window is
+    // resized (split screen, rotation, pop-up view).
+    if (!isExpandedRef.current) playerDismissOffset.value = playerLayout.height;
+  }, [playerDismissOffset, playerLayout.height]);
 
-  const playerDismissAnimatedStyle = useAnimatedStyle(() => ({
+  useEffect(() => {
+    if (!isExpanded) return undefined;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (showLyrics || playerListMode) {
+        setShowLyrics(false);
+        setPlayerListMode(null);
+        return true;
+      }
+      closePlayerRef.current();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [isExpanded, playerListMode, showLyrics]);
+
+  const playerSheetAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: playerDismissOffset.value }],
   }));
+
+  // The cover is one object that travels between three slots: the mini player
+  // (collapsed), the big artwork (expanded) and the Lyrics/Playlist header.
+  const morphHeight = playerLayout.height;
+  const morphNormalX = playerLayout.cover.x;
+  const morphNormalY = playerLayout.cover.y;
+  const morphNormalSize = Math.max(1, playerCoverSize);
+  const morphHeaderX = playerLayout.headerCover.x;
+  const morphHeaderY = playerLayout.headerCover.y;
+  const morphHeaderSize = playerLayout.headerCover.size;
+  const morphMiniX = playerLayout.miniCover.x;
+  const morphMiniY = playerLayout.miniCover.y;
+  const morphMiniSize = playerLayout.miniCover.size;
+  const coverMorphAnimatedStyle = useAnimatedStyle(() => {
+    const collapse = Math.min(1, Math.max(0, playerDismissOffset.value / Math.max(1, morphHeight)));
+    const panel = Math.min(1, Math.max(0, panelProgress.value));
+    const expandedX = morphNormalX + (morphHeaderX - morphNormalX) * panel;
+    const expandedY = morphNormalY + (morphHeaderY - morphNormalY) * panel;
+    const expandedSize = morphNormalSize + (morphHeaderSize - morphNormalSize) * panel;
+    const expandedRadius = PLAYER_COVER_RADIUS + (MINI_PLAYER_COVER_RADIUS - PLAYER_COVER_RADIUS) * panel;
+    const x = expandedX + (morphMiniX - expandedX) * collapse;
+    const y = expandedY + (morphMiniY - expandedY) * collapse;
+    const size = expandedSize + (morphMiniSize - expandedSize) * collapse;
+    const radius = expandedRadius + (MINI_PLAYER_COVER_RADIUS - expandedRadius) * collapse;
+    const stateScale = 1 + (coverPlayScale.value * trackSwitchProgress.value - 1) * (1 - collapse) * (1 - panel);
+    const scale = Math.max(0.01, (size / morphNormalSize) * stateScale);
+    return {
+      borderRadius: radius / scale,
+      transform: [
+        { translateX: x + size / 2 - (morphNormalX + morphNormalSize / 2) },
+        { translateY: y + size / 2 - (morphNormalY + morphNormalSize / 2) },
+        { scale },
+      ],
+    };
+  }, [morphHeaderSize, morphHeaderX, morphHeaderY, morphHeight, morphMiniSize, morphMiniX, morphMiniY, morphNormalSize, morphNormalX, morphNormalY]);
+  const miniPlayerContentAnimatedStyle = useAnimatedStyle(() => {
+    const collapse = playerDismissOffset.value / Math.max(1, morphHeight);
+    return { opacity: Math.min(1, Math.max(0, (collapse - 0.55) / 0.45)) };
+  }, [morphHeight]);
 
   useEffect(() => {
     setSpeedOptionsOpen(false);
@@ -606,81 +694,74 @@ export default function HomeScreen() {
   }, [searchOpen]);
 
   const coverSwipeResponder = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: (_, gesture) => isVerticalCoverSwipe(gesture.dx, gesture.dy) || isHorizontalCoverSwipe(gesture.dx, gesture.dy),
+    onStartShouldSetPanResponder: () => isExpandedRef.current,
+    onMoveShouldSetPanResponder: (_, gesture) => isExpandedRef.current && (isVerticalCoverSwipe(gesture.dx, gesture.dy) || isHorizontalCoverSwipe(gesture.dx, gesture.dy)),
+    // A downward drag that starts on the artwork belongs to the sheet.
     onPanResponderTerminationRequest: (_, gesture) => gesture.dy > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
     onPanResponderRelease: (_, gesture) => {
       const action = getCoverSwipeAction(gesture.dx, gesture.dy, gesture.vx, gesture.vy);
-      if (action === "show-lyrics") setShowLyrics(true);
-      else if (action === "collapse-player") {
-        playerDismissInProgress.current = true;
-        playerDismissOffset.value = withTiming(windowHeight, { duration: 220 }, (finished) => {
-          if (finished) runOnJS(finishPlayerClose)();
-        });
-      } else if (action === "next-track") skipRef.current(1, false);
+      if (action === "show-lyrics") { setPlayerListMode(null); setShowLyrics(true); }
+      else if (action === "collapse-player") closePlayerRef.current();
+      else if (action === "next-track") skipRef.current(1, false);
       else if (action === "previous-track") skipRef.current(-1, false);
-      else if (Math.abs(gesture.dx) < 12 && Math.abs(gesture.dy) < 12) togglePlayRef.current();
+      else if (Math.abs(gesture.dx) < 12 && Math.abs(gesture.dy) < 12 && Date.now() >= ignoreCoverTapUntilRef.current) togglePlayRef.current();
     },
-  }), [finishPlayerClose, playerDismissOffset, windowHeight]);
+  }), []);
+  // Touches inside the Lyrics/Playlist scroll area keep scrolling the list.
+  const isPlayerPanelTouch = (pageY: number) => panelModeRef.current && pageY >= playerLayoutRef.current.panelTop;
   const playerVerticalResponder = useMemo(() => PanResponder.create({
-    // Reference architecture: the expanded player itself is the draggable surface.
-    // The mini bar stays anchored; only the full-screen container follows the finger.
-    onStartShouldSetPanResponder: () => false,
-    onMoveShouldSetPanResponderCapture: (_, gesture) => gesture.dy > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
-    onMoveShouldSetPanResponder: (_, gesture) => gesture.dy > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    // Reference architecture: the whole expanded player (including the empty
+    // background) is the draggable surface. Claiming empty-surface touches at
+    // touch-down makes the drag work even when no button is under the finger.
+    onStartShouldSetPanResponder: (event) => isExpandedRef.current && !isPlayerPanelTouch(event.nativeEvent.pageY),
+    onMoveShouldSetPanResponderCapture: (_, gesture) => isExpandedRef.current && !isPlayerPanelTouch(touchStartYRef.current) && gesture.dy > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onMoveShouldSetPanResponder: (_, gesture) => isExpandedRef.current && !isPlayerPanelTouch(touchStartYRef.current) && gesture.dy > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: () => {
       cancelAnimation(playerDismissOffset);
-      playerDismissInProgress.current = false;
     },
     onPanResponderMove: (_, gesture) => {
-      playerDismissOffset.value = Math.max(0, Math.min(windowHeight, gesture.dy));
+      const height = playerLayoutRef.current.height;
+      playerDismissOffset.value = Math.max(0, Math.min(height, gesture.dy));
     },
     onPanResponderRelease: (_, gesture) => {
-      const shouldCollapse = gesture.dy > windowHeight * 0.5 || gesture.vy > 0.7;
-      if (shouldCollapse) {
-        playerDismissInProgress.current = true;
-        playerDismissInProgressValue.value = 1;
-        playerDismissOffset.value = withTiming(windowHeight, { duration: 220 }, (finished) => {
-          if (finished) runOnJS(finishPlayerClose)();
-        });
-      } else {
-        playerDismissOffset.value = 0;
-      }
+      const height = playerLayoutRef.current.height;
+      const shouldCollapse = gesture.dy > height * 0.5 || (gesture.vy > 0.75 && gesture.dy > 24);
+      if (shouldCollapse) closePlayerRef.current();
+      else playerDismissOffset.value = 0;
     },
     onPanResponderTerminate: () => {
       playerDismissOffset.value = 0;
     },
-  }), [finishPlayerClose, playerDismissInProgressValue, playerDismissOffset, windowHeight]);
+  }), [playerDismissOffset]);
   const miniPlayerResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
-    onMoveShouldSetPanResponderCapture: (_, gesture) => gesture.dy < -6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
-    onMoveShouldSetPanResponder: (_, gesture) => gesture.dy < -6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onMoveShouldSetPanResponderCapture: (_, gesture) => !isExpandedRef.current && gesture.dy < -6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onMoveShouldSetPanResponder: (_, gesture) => !isExpandedRef.current && gesture.dy < -6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: () => {
       cancelAnimation(playerDismissOffset);
-      playerDismissOffset.value = windowHeight;
-      miniPlayerOpacity.setValue(1);
+      playerDismissOffset.value = playerLayoutRef.current.height;
+      isExpandedRef.current = true;
+      setIsExpanded(true);
     },
     onPanResponderMove: (_, gesture) => {
-      const openProgress = Math.max(0, Math.min(1, -gesture.dy / Math.max(1, windowHeight * 0.72)));
-      playerDismissOffset.value = Math.max(0, Math.min(windowHeight, windowHeight + gesture.dy));
-      miniPlayerOpacity.setValue(Math.max(0, 1 - openProgress * 1.6));
+      // The sheet and the cover follow the finger 1:1.
+      const height = playerLayoutRef.current.height;
+      playerDismissOffset.value = Math.max(0, Math.min(height, height + gesture.dy));
     },
     onPanResponderRelease: (_, gesture) => {
-      if (gesture.dy < -56 || gesture.vy < -0.45) {
-        openFromMiniGesture.current = true;
-        playerDismissInProgress.current = false;
-        playerDismissInProgressValue.value = 0;
-        setIsExpanded(true);
-      } else {
-        playerDismissOffset.value = windowHeight;
-        miniPlayerOpacity.setValue(1);
-      }
+      const height = playerLayoutRef.current.height;
+      const offset = Math.max(0, Math.min(height, height + gesture.dy));
+      // Past the middle (or a quick flick) the player finishes opening by
+      // itself; otherwise it goes back down into the mini player.
+      if (offset < height * 0.5 || gesture.vy < -0.6) animatePlayerOpenRef.current();
+      else closePlayerRef.current();
     },
     onPanResponderTerminate: () => {
-      playerDismissOffset.value = windowHeight;
-      miniPlayerOpacity.setValue(1);
+      closePlayerRef.current();
     },
-  }), [miniPlayerOpacity, playerDismissInProgressValue, playerDismissOffset, windowHeight]);
+  }), [playerDismissOffset]);
   const actionSheetResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: (_, gesture) => gesture.dy > 4 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
@@ -902,9 +983,16 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!activeTrack || !currentPlaybackDuration) return;
+    // Ignore stale status while a track change is still settling: the previous
+    // song's position/didJustFinish could otherwise pause or skip again.
+    if (playbackTransitionRef.current || playIntentRef.current !== null) return;
+    if (audioSourceTrackRef.current && audioSourceTrackRef.current.id !== activeTrack.id) return;
+    if (Date.now() - trackStartedAtRef.current < 1500) return;
+    const liveDuration = audioPlayer.duration || currentPlaybackDuration;
+    const liveTime = audioPlayer.currentTime ?? currentPlaybackTime;
     // didJustFinish is emitted by ExoPlayer even when the app is backgrounded;
     // the position fallback keeps this compatible with older expo-audio builds.
-    const trackFinished = status?.didJustFinish === true || currentPlaybackTime >= currentPlaybackDuration - 0.25;
+    const trackFinished = status?.didJustFinish === true || (currentPlaybackTime >= currentPlaybackDuration - 0.25 && liveTime >= liveDuration - 0.25);
     if (trackFinished && !endHandled.current) {
       endHandled.current = true;
       const playbackQueue = selectedFolderRef.current?.tracks.length ? selectedFolderRef.current.tracks : tracks;
@@ -1284,6 +1372,7 @@ export default function HomeScreen() {
     const isCurrentOperation = () => operationId === playOperationId.current;
     const shouldPlay = options.autoPlay !== false;
     playbackTransitionRef.current = true;
+    updatePlayIntent(shouldPlay ? true : null);
     try {
       // A saved position is only valid when restoring the app session. Normal
       // track changes (including auto-next and repeat) must always start at 0.
@@ -1299,7 +1388,7 @@ export default function HomeScreen() {
         if (!isCurrentOperation()) return;
         uri = info?.localUri ?? uri;
       }
-      if (!uri) { playbackTransitionRef.current = false; requestedTrackRef.current = activeTrackRef.current; return; }
+      if (!uri) { playbackTransitionRef.current = false; requestedTrackRef.current = activeTrackRef.current; updatePlayIntent(null); return; }
       const nextTrack = { ...track, uri };
       const coverPromise = track.coverUri ? Promise.resolve(track.coverUri) : readEmbeddedCover(uri);
       if (!isCurrentOperation()) return;
@@ -1349,10 +1438,17 @@ export default function HomeScreen() {
       // confirm. Notification controls must stop showing the previous track
       // even if Android takes a moment to acknowledge the native play command.
       playbackTransitionRef.current = false;
+      trackStartedAtRef.current = Date.now();
       setActiveTrack(nextTrack);
       syncMediaControlMetadata(nextTrack, audioPlayer.duration || nextTrack.duration || 0);
-      if (shouldPlay && !(await playAudioWithRetry(isCurrentOperation))) {
+      const autoPlayAllowed = () => isCurrentOperation() && userPausedOperationRef.current !== operationId;
+      if (shouldPlay && autoPlayAllowed() && !(await playAudioWithRetry(autoPlayAllowed)) && autoPlayAllowed()) {
         throw new Error("O player nativo carregou a faixa, mas não confirmou a reprodução.");
+      }
+      if (isCurrentOperation()) {
+        const pausedByUser = userPausedOperationRef.current === operationId;
+        updatePlayIntent(null);
+        if (pausedByUser && audioPlayer.currentStatus?.playing) audioPlayer.pause();
       }
       syncMediaSessionRef.current();
       debugMediaControl(`track active id=${nextTrack.id} playing=${statusRef.current?.playing ?? false} position=${statusRef.current?.currentTime ?? 0} duration=${audioPlayer.duration || nextTrack.duration || 0}`);
@@ -1369,6 +1465,7 @@ export default function HomeScreen() {
     } catch {
       playbackTransitionRef.current = false;
       if (!isCurrentOperation()) return;
+      updatePlayIntent(null);
       const loadedTrack = audioSourceTrackRef.current;
       if (loadedTrack && audioPlayer.currentStatus?.isLoaded) {
         if (loadedTrack.id !== track.id) {
@@ -1439,7 +1536,21 @@ export default function HomeScreen() {
 
   togglePlayRef.current = useCallback(() => {
     if (!activeTrack) return;
-    debugMediaControl(`play/pause requested track=${activeTrack.id} current=${status?.playing ? "playing" : "paused"}`);
+    debugMediaControl(`play/pause requested track=${activeTrack.id} current=${status?.playing ? "playing" : "paused"} intent=${playIntentRef.current}`);
+    const intent = playIntentRef.current;
+    if (intent !== null) {
+      // A track change is still being prepared: flip the requested state
+      // instead of reading the transient native "paused" status.
+      if (intent) {
+        userPausedOperationRef.current = playOperationId.current;
+        updatePlayIntent(false);
+        audioPlayer.pause();
+      } else {
+        userPausedOperationRef.current = 0;
+        updatePlayIntent(true);
+      }
+      return;
+    }
     if (status?.playing) {
       audioPlayer.pause();
     } else {
@@ -1448,7 +1559,7 @@ export default function HomeScreen() {
       }
       audioPlayer.play();
     }
-  }, [activeTrack, audioPlayer, status?.currentTime, status?.duration, status?.playing]);
+  }, [activeTrack, audioPlayer, status?.currentTime, status?.duration, status?.playing, updatePlayIntent]);
 
   function publishSeekPreview(value: number | null) {
     seekPreviewRef.current = value;
@@ -1459,23 +1570,29 @@ export default function HomeScreen() {
     });
   }
 
+  const seekTrackLeftRef = useRef(0);
+  seekTrackLeftRef.current = playerLayout.progressTrackLeft;
+  const seekTimeAt = (pageX: number) => {
+    const duration = statusRef.current?.duration || activeTrackRef.current?.duration || 0;
+    if (!duration || !progressWidth.current) return null;
+    const x = pageX - seekTrackLeftRef.current;
+    return Math.max(0, Math.min(duration, (x / progressWidth.current) * duration));
+  };
   const seekResponder = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => false,
+    // The timeline has a tall invisible touch strip and claims the touch at
+    // touch-down, so tapping or sliding anywhere on it moves the song.
+    onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 4 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
-    onPanResponderGrant: (event, gesture) => {
-      const duration = statusRef.current?.duration || activeTrack?.duration || 0;
-      // PanResponder may grant only after the horizontal threshold is crossed;
-      // subtract the already-travelled delta so the preview starts at touch-down.
-      const locationX = Math.max(0, (event.nativeEvent.locationX ?? 0) - gesture.dx);
-      const tappedTime = duration && progressWidth.current ? Math.max(0, Math.min(duration, (locationX / progressWidth.current) * duration)) : 0;
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: (event) => {
+      const tappedTime = seekTimeAt(event.nativeEvent.pageX) ?? statusRef.current?.currentTime ?? 0;
       seekStartTime.current = tappedTime;
       setSeekActive(true);
       publishSeekPreview(tappedTime);
     },
     onPanResponderMove: (_, gesture) => {
-      const duration = statusRef.current?.duration || activeTrack?.duration || 0;
-      if (!duration || !progressWidth.current) return;
-      const nextTime = Math.max(0, Math.min(duration, seekStartTime.current + (gesture.dx / progressWidth.current) * duration));
+      const nextTime = seekTimeAt(gesture.moveX);
+      if (nextTime === null) return;
       publishSeekPreview(nextTime);
     },
     onPanResponderRelease: () => {
@@ -1513,9 +1630,9 @@ export default function HomeScreen() {
     // Advance the ref immediately so consecutive notification taps calculate
     // from the latest requested track instead of the still-rendering old one.
     requestedTrackRef.current = nextTrack;
-    trackSwitchProgress.stopAnimation();
-    trackSwitchProgress.setValue(0.94);
-    Animated.spring(trackSwitchProgress, { toValue: 1, useNativeDriver: true, speed: 18, bounciness: 6 }).start();
+    cancelAnimation(trackSwitchProgress);
+    trackSwitchProgress.value = 0.94;
+    trackSwitchProgress.value = withSpring(1, { damping: 16, stiffness: 240, mass: 0.8 });
     void playTrack(nextTrack, { openPlayer, autoPlay: true });
   }
   playTrackRef.current = playTrack;
@@ -1535,16 +1652,11 @@ export default function HomeScreen() {
   const progressDuration = status?.duration || activeTrack?.duration || 1;
   const displayedCurrentTime = seekPreviewTime ?? status?.currentTime ?? 0;
   const progressPercent = Math.max(0, Math.min(100, (displayedCurrentTime / progressDuration) * 100));
-  const playerCoverTopMargin = isLandscape ? 0 : isCompactWidth ? 82 : 126;
-  const playerTransportSpacing = Math.max(158, Math.min(204, windowHeight * 0.23));
-  const playerBottomInset = insets.bottom + 8;
-  const lyricsProgressTop = isLandscape
-    ? Math.max(insets.top + 52, windowHeight - insets.bottom - 96)
-    : Math.min(Math.max(300, windowHeight * 0.68), windowHeight - insets.bottom - 210);
-  const lyricsPanelTop = isLandscape ? insets.top + 44 : Math.max(insets.top + 88, windowHeight * 0.13);
-  const lyricsPanelBottom = isLandscape ? insets.bottom + 122 : Math.max(insets.bottom + 80, windowHeight - lyricsProgressTop + 44);
-  const primaryPlayerOpacity = lyricsReveal.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
+  const lyricsPanelTop = playerLayout.panelTop;
+  // Lyrics and Playlist now run all the way down to the bottom safe area.
+  const lyricsPanelBottom = playerLayout.panelBottom;
   const lyricsPanelOpacity = lyricsReveal.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
+  const visualPlaying = playIntent ?? Boolean(status?.playing);
 
   useEffect(() => {
     Animated.spring(playerListReveal, { toValue: playerListMode ? 1 : 0, useNativeDriver: true, speed: 18, bounciness: 4 }).start();
@@ -1558,13 +1670,8 @@ export default function HomeScreen() {
   }, [primaryControlsOpacity]);
 
   useEffect(() => {
-    Animated.spring(coverScale, {
-      toValue: status?.playing ? 1 : 0.95,
-      useNativeDriver: true,
-      speed: 18,
-      bounciness: 4,
-    }).start();
-  }, [coverScale, status?.playing]);
+    coverPlayScale.value = withSpring(visualPlaying ? 1 : 0.95, { damping: 18, stiffness: 220, mass: 0.9 });
+  }, [coverPlayScale, visualPlaying]);
 
   // Keep the lookup stable when only non-lyric fields (such as the cover) update.
   const lyricsTrackId = activeTrack?.id;
@@ -1618,49 +1725,36 @@ export default function HomeScreen() {
   }, [lyricsTrack, lyricsReloadAttempt]);
 
   useEffect(() => {
-    if (!coverLayout || !lyricsHeaderLayout) return;
-    const miniCoverSize = 36;
-    const actualCoverSize = Math.min(playerCoverSize, coverLayout.width, coverLayout.height);
-    const coverCenterX = coverLayout.x + coverLayout.width / 2;
-    const coverCenterY = coverLayout.y + coverLayout.height / 2;
-    const targetLayout = playerListMode ? playerListHeaderLayout : lyricsHeaderLayout;
-    const targetCenterX = targetLayout ? targetLayout.x + 28 : lyricsHeaderLayout.x + 28;
-    const targetCenterY = playerListMode && targetLayout
-      ? lyricsPanelTop - 48 + targetLayout.y + targetLayout.height / 2
-      : lyricsHeaderLayout.y + lyricsHeaderLayout.height / 2;
-    const showPanel = showLyrics || Boolean(playerListMode);
+    // Lyrics and Playlist share the same header: the cover shrinks into it.
+    panelProgress.value = withTiming(panelMode ? 1 : 0, { duration: 320, easing: ReanimatedEasing.out(ReanimatedEasing.cubic) });
     Animated.parallel([
-      Animated.spring(lyricsCoverScale, {
-        toValue: showPanel ? miniCoverSize / Math.max(1, actualCoverSize) : 1,
-        useNativeDriver: true,
-        speed: 16,
-        bounciness: 3,
-      }),
-      Animated.spring(coverTranslateX, {
-        toValue: showPanel ? targetCenterX - coverCenterX : 0,
-        useNativeDriver: true,
-        speed: 16,
-        bounciness: 3,
-      }),
-      Animated.spring(coverTranslateY, {
-        toValue: showPanel ? targetCenterY - coverCenterY : 0,
-        useNativeDriver: true,
-        speed: 16,
-        bounciness: 3,
-      }),
       Animated.timing(lyricsReveal, {
         toValue: showLyrics ? 1 : 0,
         duration: 280,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
+      Animated.timing(panelReveal, {
+        toValue: panelMode ? 1 : 0,
+        duration: 260,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
     ]).start();
-  }, [coverLayout, coverTranslateX, coverTranslateY, lyricsCoverScale, lyricsHeaderLayout, lyricsPanelTop, lyricsReveal, playerCoverSize, playerListHeaderLayout, playerListMode, showLyrics]);
+  }, [lyricsReveal, panelMode, panelProgress, panelReveal, showLyrics]);
 
   return (
+    <View
+      style={styles.appRoot}
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout;
+        setPlayerFrame((current) => current && Math.abs(current.width - width) < 0.5 && Math.abs(current.height - height) < 0.5 ? current : { width, height });
+      }}
+    >
     <ScreenContainer edges={["bottom"]} containerClassName="bg-black">
         <View style={[styles.screen, isLandscape && styles.screenLandscape]}>
-          {!isExpanded && <AmbientLights color={wallpaperTheme.accent} />}
+          {/* Always mounted: opening or dragging the player never dims or resets the lights. */}
+          <AmbientLights color={wallpaperTheme.accent} />
           <View style={[styles.header, { justifyContent: "flex-end" }]}>
           <View style={styles.headerActions}>
             {searchOpen ? (
@@ -1714,83 +1808,132 @@ export default function HomeScreen() {
             </ScrollView>
           </ScrollView>
         )}
-        {activeTrack && !isExpanded && <Animated.View {...miniPlayerResponder.panHandlers} style={[styles.miniPlayerDock, { bottom: insets.bottom + 10, opacity: miniPlayerOpacity }]}>
-          <Pressable onPress={openPlayer} style={styles.miniPlayerTouch} accessibilityRole="button" accessibilityLabel={`Abrir player: ${activeTrack.title}`}>
-            {activeTrack.coverUri ? <Image source={{ uri: activeTrack.coverUri }} style={styles.miniPlayerCover} resizeMode="cover" /> : <View style={styles.miniPlayerCoverFallback}><Logo size={24} /></View>}
-            <View style={styles.miniPlayerInfo}>
-              <Text numberOfLines={1} style={styles.miniPlayerTitle}>{activeTrack.title}</Text>
-              <Text numberOfLines={1} style={styles.miniPlayerArtist}>{activeTrack.artist}</Text>
-            </View>
-            <Pressable onPress={(event) => { event.stopPropagation(); togglePlayRef.current(); }} hitSlop={8} style={styles.miniPlayerPlay} accessibilityRole="button" accessibilityLabel={status?.playing ? "Pausar" : "Reproduzir"}>
-              <PlayPauseGlyph playing={Boolean(status?.playing)} />
-            </Pressable>
-          </Pressable>
-        </Animated.View>}
       </View>
-      <Modal visible={isExpanded} transparent animationType="none" statusBarTranslucent onShow={() => { if (playerDismissInProgress.current) return; playerDismissInProgressValue.value = 0; if (openFromMiniGesture.current) { openFromMiniGesture.current = false; playerDismissOffset.value = withSpring(0, { damping: 20, stiffness: 180, mass: 0.85 }); return; } playerDismissOffset.value = windowHeight; playerDismissOffset.value = withSpring(0, { damping: 20, stiffness: 180, mass: 0.85 }); }} onRequestClose={closePlayerFromSystemBack}>
-        <View pointerEvents="box-none" style={styles.playerModalRoot}><ReanimatedAnimated.View {...playerVerticalResponder.panHandlers} style={[styles.playerScreen, { backgroundColor: "#000", paddingTop: 0, paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }, playerDismissAnimatedStyle]}><SpicyDynamicBackground style={StyleSheet.absoluteFillObject} coverUri={activeTrack?.coverUri ?? APP_LOGO_URI} isPlaying={Boolean(status?.playing)} animationEnabled={isExpanded && appState === "active"} /><View style={styles.playerColumn}><View style={[styles.playerTopBar, isLandscape && styles.playerTopBarLandscape]}>
-        </View>
-          {activeTrack && <>
-            <View style={[styles.playerContentRow, isLandscape && styles.playerContentRowLandscape]}>
-            <Animated.View {...coverSwipeResponder.panHandlers} accessibilityRole="button" accessibilityLabel={status?.playing ? "Pausar música" : "Retomar música"} onLayout={(event) => setCoverLayout(event.nativeEvent.layout)} style={[styles.cover, isLandscape && styles.coverLandscape, { width: playerCoverSize, height: playerCoverSize, aspectRatio: 1, marginTop: playerCoverTopMargin, zIndex: showLyrics || playerListMode ? 1 : 5, transform: [{ translateX: coverTranslateX }, { translateY: coverTranslateY }, { scale: coverScale }, { scale: lyricsCoverScale }, { scale: trackSwitchProgress }] }]}><Image source={activeCover} style={styles.coverImage} resizeMode="cover" resizeMethod="scale" fadeDuration={0} /></Animated.View>
-            <View style={[styles.playerDetailsColumn, isLandscape && styles.playerDetailsColumnLandscape]}>
-            <Animated.View pointerEvents={showLyrics || playerListMode ? "none" : "auto"} style={{ opacity: primaryPlayerOpacity, display: showLyrics || playerListMode ? "none" : "flex" }}>
-              <View style={[styles.playerMetaRow, isLandscape && styles.playerMetaRowLandscape, { marginTop: isLandscape ? 0 : playerCoverSize + playerCoverTopMargin + 34 }]}><View style={styles.playerMeta}><View style={styles.playerTitleLine}><Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text></View><Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text></View><View style={styles.playerMetaActions}><Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={28} color="#fff" /></Pressable><Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}><MaterialIcons name="more-vert" size={28} color="#fff" /></Pressable></View></View>
-            </Animated.View>
-              {!showLyrics && !playerListMode && <View style={[styles.progressArea, isLandscape && styles.progressAreaLandscape]}><View style={styles.progressToolbar}><View {...seekResponder.panHandlers} style={styles.progressTrackWrap}><View onLayout={(event) => { progressWidth.current = Math.max(1, event.nativeEvent.layout.width); }} style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
-  <View pointerEvents="none" style={[styles.progressThumb, seekActive && styles.progressThumbActive, { left: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
-  </View></View></View><View style={[styles.timeRow, isLandscape && styles.timeRowLandscape]}><Text style={[styles.timeText, isLandscape && styles.timeTextLandscape, { color: wallpaperTheme.accentText }]}>{formatTime(displayedCurrentTime)}</Text><Text style={[styles.timeText, isLandscape && styles.timeTextLandscape, { color: wallpaperTheme.accentText }]}>{formatTime(progressDuration)}</Text></View></View>}
-              {!showLyrics && !playerListMode && <View style={[styles.appleTransportRow, { marginTop: playerTransportSpacing }]} accessibilityLabel="Controles de reprodução">
-                <Pressable onPress={() => skipRef.current(-1, false)} style={({ pressed }) => [styles.appleTransportButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Faixa anterior"><TransportGlyph direction="previous" /></Pressable>
-                <Pressable onPress={() => togglePlayRef.current()} style={({ pressed }) => [styles.applePlayButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel={status?.playing ? "Pausar música" : "Reproduzir música"}><PlayPauseGlyph playing={Boolean(status?.playing)} /></Pressable>
-                <Pressable onPress={() => skipRef.current(1, false)} style={({ pressed }) => [styles.appleTransportButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Próxima faixa"><TransportGlyph direction="next" /></Pressable>
-              </View>}
-              {!showLyrics && !playerListMode && <View style={[styles.playerBottomActions, { bottom: playerBottomInset }]} accessibilityLabel="Opções do player">
-                <Pressable onPress={() => { setPlayerListMode(null); setShowLyrics(true); }} style={({ pressed }) => [styles.playerBottomAction, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Abrir letras"><MaterialIcons name="lyrics" size={25} color="#fff" /></Pressable>
-                <Pressable onPress={() => { setShowLyrics(false); setPlayerListMode("playlist"); }} style={({ pressed }) => [styles.playerBottomAction, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Abrir playlist" accessibilityState={{ selected: Boolean(playerListMode) }}><MaterialIcons name="queue-music" size={25} color="#fff" /></Pressable>
-              </View>}
-              {infoExpanded && !showLyrics && !playerListMode && <View style={styles.playerInfoCard}><Text style={styles.infoEyebrow}>INFORMAÇÕES</Text><Text style={styles.infoTitle}>{activeTrack.title}</Text><Text style={styles.infoArtist}>{activeTrack.artist}</Text></View>}
+    </ScreenContainer>
+      {activeTrack && <View {...miniPlayerResponder.panHandlers} style={[styles.miniPlayerBar, { height: MINI_PLAYER_HEIGHT + insets.bottom, paddingBottom: insets.bottom, paddingLeft: insets.left + 12, paddingRight: insets.right + 6 }]}>
+        <Pressable onPress={openPlayer} style={styles.miniPlayerTouch} accessibilityRole="button" accessibilityLabel={`Abrir player: ${activeTrack.title}`}>
+          {/* The real artwork is the travelling cover drawn above this slot. */}
+          <View style={styles.miniPlayerCoverSlot} />
+          <ReanimatedAnimated.View style={[styles.miniPlayerInfo, miniPlayerContentAnimatedStyle]}>
+            <Text numberOfLines={1} style={styles.miniPlayerTitle}>{activeTrack.title}</Text>
+            <Text numberOfLines={1} style={styles.miniPlayerArtist}>{activeTrack.artist}</Text>
+          </ReanimatedAnimated.View>
+          <ReanimatedAnimated.View style={miniPlayerContentAnimatedStyle}>
+            <Pressable onPress={(event) => { event.stopPropagation(); togglePlayRef.current(); }} hitSlop={8} style={styles.miniPlayerPlay} accessibilityRole="button" accessibilityLabel={visualPlaying ? "Pausar" : "Reproduzir"}>
+              <PlayPauseGlyph playing={visualPlaying} size={34} />
+            </Pressable>
+          </ReanimatedAnimated.View>
+        </Pressable>
+      </View>}
+      {activeTrack && <View
+        pointerEvents="box-none"
+        style={[StyleSheet.absoluteFill, styles.playerLayer]}
+        onTouchStart={(event) => { touchStartYRef.current = event.nativeEvent.pageY; }}
+        {...playerVerticalResponder.panHandlers}
+      >
+        <ReanimatedAnimated.View pointerEvents={isExpanded ? "auto" : "none"} accessibilityViewIsModal={isExpanded} style={[styles.playerScreen, { height: playerLayout.height }, playerSheetAnimatedStyle]}>
+          <SpicyDynamicBackground style={StyleSheet.absoluteFillObject} coverUri={activeTrack?.coverUri ?? APP_LOGO_URI} isPlaying={visualPlaying} animationEnabled={isExpanded && appState === "active"} />
+          <Animated.View pointerEvents={panelMode ? "auto" : "none"} style={[styles.playerPanelHeaderBar, { top: playerLayout.headerTop, left: playerLayout.contentLeft, right: playerLayout.contentRight, opacity: panelReveal }]}>
+            <View style={styles.playerPanelHeaderCoverSlot} />
+            <View style={styles.playerPanelHeaderText}>
+              <Text numberOfLines={1} style={styles.playerPanelHeaderTitle}>{activeTrack.title}</Text>
+              <Text numberOfLines={1} style={styles.playerPanelHeaderArtist}>{activeTrack.artist}</Text>
             </View>
-            <Animated.View onLayout={(event) => setLyricsHeaderLayout(event.nativeEvent.layout)} pointerEvents={showLyrics ? "auto" : "none"} style={[{ position: "absolute", left: 0, right: 0 }, { top: insets.top + 4 - 48, height: 42, flexDirection: "row", alignItems: "center", gap: 6, opacity: lyricsPanelOpacity, zIndex: 7 }]}>
-              <View style={{ width: 56 }} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text numberOfLines={1} style={{ color: "#fff", fontSize: 15, fontWeight: "700" }}>{activeTrack.title}</Text>
-                <Text numberOfLines={1} style={{ color: "rgba(255,255,255,0.56)", fontSize: 14, marginTop: 2 }}>{activeTrack.artist}</Text>
-              </View>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Favoritar faixa" style={{ width: 30, height: 30, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.11)" }}><MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={19} color="#fff" /></Pressable>
-                <Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={{ width: 30, height: 30, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.11)" }}><MaterialIcons name="more-vert" size={19} color="#fff" /></Pressable>
-                <Pressable onPress={() => setShowLyrics(false)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Voltar para o player" style={{ width: 30, height: 30, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.11)" }}><MaterialIcons name="keyboard-arrow-down" size={21} color="#fff" /></Pressable>
-              </View>
-            </Animated.View>
+            <View style={styles.playerPanelHeaderActions}>
+              <Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Favoritar faixa" style={styles.playerPanelHeaderButton}>
+                <MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={19} color="#fff" />
+              </Pressable>
+              <Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={styles.playerPanelHeaderButton}>
+                <MaterialIcons name="more-vert" size={19} color="#fff" />
+              </Pressable>
+              <Pressable onPress={() => { setShowLyrics(false); setPlayerListMode(null); }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Voltar para o player" style={styles.playerPanelHeaderButton}>
+                <MaterialIcons name="keyboard-arrow-down" size={21} color="#fff" />
+              </Pressable>
             </View>
-            <Animated.View pointerEvents={playerListMode ? "auto" : "none"} style={[StyleSheet.absoluteFillObject, { top: lyricsPanelTop, bottom: lyricsPanelBottom, overflow: "hidden", zIndex: 3, opacity: playerListReveal, transform: [{ translateY: playerListReveal.interpolate({ inputRange: [0, 1], outputRange: [windowHeight * 0.18, 0] }) }] }]}>
-              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.playerMusicPanel}>
-                <Text style={styles.playerPanelEyebrow}>{playerListMode === "playlist" ? "PLAYLIST" : "MÚSICAS"}</Text>
-                <View onLayout={(event) => setPlayerListHeaderLayout(event.nativeEvent.layout)} style={styles.playerPanelHeader}><View><Text style={styles.playerPanelTitle}>{playerListMode === "playlist" ? (selectedFolder?.title ?? "Pasta atual") : "Todas as músicas"}</Text></View><Pressable onPress={() => setPlayerListMode(null)} style={styles.playerPanelClose} accessibilityRole="button" accessibilityLabel="Voltar para o player"><MaterialIcons name="keyboard-arrow-down" size={26} color="#fff" /></Pressable></View>
-                {(playerListMode === "playlist" ? (selectedFolder?.tracks ?? tracks) : visibleTracks).map((track) => <Pressable key={track.id} onPress={() => { void playTrack(track, { openPlayer: false, autoPlay: true }); }} style={({ pressed }) => [styles.playerMusicRow, pressed && styles.playerMusicRowPressed]} accessibilityRole="button" accessibilityLabel={`Tocar ${track.title}`}>
-                  {track.coverUri ? <Image source={{ uri: track.coverUri }} style={styles.playerMusicThumb} resizeMode="cover" /> : <View style={styles.playerMusicThumbFallback}><MaterialIcons name="music-note" size={18} color="#fff" /></View>}
-                  <View style={styles.playerMusicInfo}><Text numberOfLines={1} style={styles.playerMusicTitle}>{track.title}</Text><Text numberOfLines={1} style={styles.playerMusicArtist}>{track.artist}</Text></View>
-                  {track.id === activeTrack.id && <MaterialIcons name="equalizer" size={18} color={wallpaperTheme.accentText} />}
-                </Pressable>)}
-              </ScrollView>
-            </Animated.View>
-            <Animated.View pointerEvents={showLyrics ? "auto" : "none"} style={[StyleSheet.absoluteFillObject, { top: lyricsPanelTop, bottom: lyricsPanelBottom, overflow: "hidden", zIndex: 2 }, { opacity: lyricsPanelOpacity }]}>
-              <PlayerLyrics
-                result={lyrics}
-                loading={lyricsLoading}
-                error={lyricsError ?? undefined}
-                onRetry={() => setLyricsReloadAttempt((attempt) => attempt + 1)}
-                currentTime={displayedCurrentTime}
-                accentColor={wallpaperTheme.accentText}
-                compact
-                onSeek={(time) => audioPlayer.seekTo(time)}
-              />
-            </Animated.View>
-          </>}
-          </View>
-        </ReanimatedAnimated.View></View>
-      </Modal>
+          </Animated.View>
+          {!panelMode && <View style={[styles.playerMetaBlock, { top: playerLayout.metaTop, left: playerLayout.contentLeft, right: playerLayout.contentRight }]}>
+            <View style={styles.playerMetaRow}>
+              <View style={styles.playerMeta}>
+                <View style={styles.playerTitleLine}>
+                  <Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text>
+                </View>
+                <Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text>
+              </View>
+              <View style={styles.playerMetaActions}>
+                <Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}>
+                  <MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={28} color="#fff" />
+                </Pressable>
+                <Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={({ pressed }) => [styles.playerMetaAction, playerMetaGlassButton, pressed && { opacity: 0.72 }]}>
+                  <MaterialIcons name="more-vert" size={28} color="#fff" />
+                </Pressable>
+              </View>
+            </View>
+            <View style={[styles.progressArea, { marginTop: playerLayout.progressGap - 14 }]}>
+              <View style={styles.progressToolbar}>
+                <View {...seekResponder.panHandlers} style={styles.progressTrackWrap} accessibilityRole="adjustable" accessibilityLabel="Tempo da música">
+                  <View onLayout={(event) => { progressWidth.current = Math.max(1, event.nativeEvent.layout.width); }} style={styles.progressTrack}>
+                    <View style={[styles.progressFill, { width: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
+                    <View pointerEvents="none" style={[styles.progressThumb, seekActive && styles.progressThumbActive, { left: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
+                  </View>
+                </View>
+              </View>
+              <View pointerEvents="none" style={styles.timeRow}>
+                <Text style={[styles.timeText, { color: wallpaperTheme.accentText }]}>{formatTime(displayedCurrentTime)}</Text>
+                <Text style={[styles.timeText, { color: wallpaperTheme.accentText }]}>{formatTime(progressDuration)}</Text>
+              </View>
+            </View>
+            {infoExpanded && <View style={styles.playerInfoCard}><Text style={styles.infoEyebrow}>INFORMAÇÕES</Text><Text style={styles.infoTitle}>{activeTrack.title}</Text><Text style={styles.infoArtist}>{activeTrack.artist}</Text></View>}
+          </View>}
+          {!panelMode && <View style={[styles.appleTransportRow, { top: playerLayout.transportTop, left: playerLayout.contentLeft, right: playerLayout.contentRight }]} accessibilityLabel="Controles de reprodução">
+            <Pressable onPress={() => skipRef.current(-1, false)} style={({ pressed }) => [styles.appleTransportButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Faixa anterior"><TransportGlyph direction="previous" /></Pressable>
+            <Pressable onPress={() => togglePlayRef.current()} style={({ pressed }) => [styles.applePlayButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel={visualPlaying ? "Pausar música" : "Reproduzir música"}>
+              <PlayPauseGlyph playing={visualPlaying} />
+            </Pressable>
+            <Pressable onPress={() => skipRef.current(1, false)} style={({ pressed }) => [styles.appleTransportButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Próxima faixa"><TransportGlyph direction="next" /></Pressable>
+          </View>}
+          {!panelMode && <View style={[styles.playerBottomActions, { top: playerLayout.bottomActionsTop, left: playerLayout.contentLeft, right: playerLayout.contentRight }]} accessibilityLabel="Opções do player">
+            <Pressable onPress={() => { setPlayerListMode(null); setShowLyrics(true); }} style={({ pressed }) => [styles.playerBottomAction, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Abrir letras">
+              <MaterialIcons name="lyrics" size={25} color="#fff" />
+            </Pressable>
+            <Pressable onPress={() => { setShowLyrics(false); setPlayerListMode("playlist"); }} style={({ pressed }) => [styles.playerBottomAction, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Abrir playlist" accessibilityState={{ selected: Boolean(playerListMode) }}>
+              <MaterialIcons name="queue-music" size={25} color="#fff" />
+            </Pressable>
+          </View>}
+          <Animated.View pointerEvents={playerListMode ? "auto" : "none"} style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: playerLayout.contentLeft, right: playerLayout.contentRight, zIndex: 3, opacity: playerListReveal, transform: [{ translateY: playerListReveal.interpolate({ inputRange: [0, 1], outputRange: [playerLayout.height * 0.12, 0] }) }] }]}>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.playerMusicPanel}>
+              <Text style={styles.playerPanelEyebrow}>{playerListMode === "playlist" ? "PLAYLIST" : "MÚSICAS"}</Text>
+              <Text numberOfLines={1} style={styles.playerPanelTitle}>{playerListMode === "playlist" ? (selectedFolder?.title ?? "Pasta atual") : "Todas as músicas"}</Text>
+              {(playerListMode === "playlist" ? (selectedFolder?.tracks ?? tracks) : visibleTracks).map((track) => <Pressable key={track.id} onPress={() => { void playTrack(track, { openPlayer: false, autoPlay: true }); }} style={({ pressed }) => [styles.playerMusicRow, pressed && styles.playerMusicRowPressed]} accessibilityRole="button" accessibilityLabel={`Tocar ${track.title}`}>
+                {track.coverUri ? <Image source={{ uri: track.coverUri }} style={styles.playerMusicThumb} resizeMode="cover" /> : <View style={styles.playerMusicThumbFallback}><MaterialIcons name="music-note" size={18} color="#fff" /></View>}
+                <View style={styles.playerMusicInfo}><Text numberOfLines={1} style={styles.playerMusicTitle}>{track.title}</Text><Text numberOfLines={1} style={styles.playerMusicArtist}>{track.artist}</Text></View>
+                {track.id === activeTrack.id && <MaterialIcons name="equalizer" size={18} color={wallpaperTheme.accentText} />}
+              </Pressable>)}
+            </ScrollView>
+          </Animated.View>
+          <Animated.View pointerEvents={showLyrics ? "auto" : "none"} style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: playerLayout.contentLeft, right: playerLayout.contentRight, zIndex: 2, opacity: lyricsPanelOpacity }]}>
+            <PlayerLyrics
+              result={lyrics}
+              loading={lyricsLoading}
+              error={lyricsError ?? undefined}
+              onRetry={() => setLyricsReloadAttempt((attempt) => attempt + 1)}
+              currentTime={displayedCurrentTime}
+              accentColor={wallpaperTheme.accentText}
+              compact
+              onSeek={(time) => audioPlayer.seekTo(time)}
+            />
+          </Animated.View>
+        </ReanimatedAnimated.View>
+        {/* One cover travels between the mini player, the player and the Lyrics/Playlist header. */}
+        <ReanimatedAnimated.View
+          {...coverSwipeResponder.panHandlers}
+          pointerEvents={isExpanded && !panelMode ? "auto" : "none"}
+          accessibilityRole="button"
+          accessibilityLabel={visualPlaying ? "Pausar música" : "Retomar música"}
+          style={[styles.cover, { left: playerLayout.cover.x, top: playerLayout.cover.y, width: playerCoverSize, height: playerCoverSize }, coverMorphAnimatedStyle]}
+        >
+          <Image source={activeCover} style={styles.coverImage} resizeMode="cover" resizeMethod="scale" fadeDuration={0} />
+        </ReanimatedAnimated.View>
+      </View>}
       <Modal visible={actionTrack !== null} transparent animationType="slide" onRequestClose={() => { setActionTrack(null); }}>
         <Pressable style={styles.actionSheetOverlay} onPress={() => { setActionTrack(null); }}>
           <Pressable style={styles.actionSheetTouchTarget} onPress={(event) => event.stopPropagation()}>
@@ -1880,7 +2023,7 @@ export default function HomeScreen() {
           </Pressable>
         </Pressable>
       </Modal>
-    </ScreenContainer>
+    </View>
   );
 }
 
@@ -1891,6 +2034,17 @@ const styles = StyleSheet.create({
   playerContentRowLandscape: { flex: 1, flexDirection: "row", alignItems: "stretch", justifyContent: "space-between", gap: 24, paddingHorizontal: 20 },
   playerDetailsColumn: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, minWidth: 0 },
   playerDetailsColumnLandscape: { position: "relative", left: 0, right: 0, top: 0, flex: 1, alignSelf: "stretch", minHeight: 0, maxWidth: 520, justifyContent: "center" },
-  screen: { flex: 1, backgroundColor: "#000", overflow: "hidden" }, screenLandscape: { width: "100%", marginLeft: 0, marginRight: 0 }, deviceStatusBanner: { position: "absolute", top: 68, right: 18, zIndex: 20, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 16, backgroundColor: "#202020", borderWidth: 1, borderColor: "#383838" }, deviceStatusText: { color: "#fff", fontSize: 12, fontWeight: "700" }, swipeRowContainer: { position: "relative", overflow: "hidden" }, swipeRow: { flexDirection: "row", alignItems: "center", minWidth: 0 }, trackRowMain: { flex: 1, minWidth: 0 }, moreButton: { width: 48, minHeight: 76, alignItems: "center", justifyContent: "center" }, deleteButton: { minHeight: 44, marginRight: 14, paddingHorizontal: 12, borderRadius: 10, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: "#7d2525" }, deleteButtonText: { color: "#fff", fontSize: 13, fontWeight: "700" }, deleteReveal: { position: "absolute", left: 0, top: 0, bottom: 0, width: 150, alignItems: "flex-end", justifyContent: "center", paddingRight: 22, backgroundColor: "#3a1717" }, header: { width: "100%", minWidth: 0, height: 76, paddingHorizontal: 22, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },   headerActions: { flexDirection: "row", alignItems: "center", gap: 8 }, searchButton: { width: 42, height: 42, borderRadius: 13, borderWidth: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#151515" }, settingsButton: { width: 42, height: 42, borderRadius: 0, borderWidth: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#151515" }, searchBox: { flexGrow: 0, flexShrink: 1, width: 190, maxWidth: "100%", height: 42, paddingHorizontal: 10, borderRadius: 13, borderWidth: 1, backgroundColor: "#151515", flexDirection: "row", alignItems: "center", gap: 7, overflow: "hidden" }, settingsPanel: { marginTop: 10, marginBottom: 4, borderRadius: 14, backgroundColor: "#111", borderWidth: 1, borderColor: "#222", overflow: "hidden" }, settingsRow: { minHeight: 48, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, settingsRowLabel: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }, settingsText: { color: "#ddd", fontSize: 14 }, wallpaperOptions: { paddingHorizontal: 8, paddingBottom: 8 }, wallpaperOption: { minHeight: 48, paddingHorizontal: 8, borderRadius: 10, flexDirection: "row", alignItems: "center", gap: 10 }, wallpaperOptionActive: { backgroundColor: "#1d1d1d" }, wallpaperPreview: { width: 30, height: 30, borderRadius: 8, borderWidth: 1, borderColor: "#333" }, wallpaperPreviewAmbient: { backgroundColor: "#251919" }, wallpaperPreviewBlack: { backgroundColor: "#000" }, searchInput: { flex: 1, minWidth: 0, height: 42, color: "#fff", backgroundColor: "transparent", borderWidth: 0, paddingHorizontal: 0, paddingVertical: 0, fontSize: 15, lineHeight: 21, textAlign: "left", textAlignVertical: "center", includeFontPadding: false }, brand: { flexDirection: "row", alignItems: "center", gap: 10 }, brandName: { color: "#fff", fontSize: 22, fontWeight: "700", letterSpacing: -0.5 },   tabHeading: { flexDirection: "row", gap: 24, paddingHorizontal: 22, paddingBottom: 16 }, heading: { color: "#555", fontSize: 16, fontWeight: "700" }, headingActive: { color: "#fff" }, list: { paddingBottom: 24 }, loader: { marginTop: 80 }, trackRow: { minHeight: 76, paddingHorizontal: 22, paddingVertical: 12, flexDirection: "row", alignItems: "center", borderBottomColor: "#101010", borderBottomWidth: 1, gap: 15 }, trackThumb: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#151515", alignItems: "center", justifyContent: "center", overflow: "hidden" }, trackThumbImage: { width: "100%", height: "100%" }, trackInfo: { flex: 1, minWidth: 0 }, artistLabel: { width: "100%", minWidth: 0, flexShrink: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, artistText: { flex: 1, minWidth: 0 }, artistBitrate: { marginLeft: 8, fontSize: 11, fontWeight: "700", letterSpacing: 0.2 }, trackTitle: { color: "#f5f5f5", fontSize: 15, fontWeight: "700" }, trackArtist: { color: "#777", fontSize: 13, marginTop: 4 }, empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 24 }, emptyTitle: { color: "rgba(255,255,255,0.68)", fontSize: 15, fontWeight: "600" }, emptyRefresh: { flexGrow: 1, minHeight: 420 }, emptyHint: { color: "#555", fontSize: 12, marginTop: 8 }, emptyText: { color: "#777", marginTop: 18, fontSize: 14 }, bottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, height: 82, paddingBottom: 12, backgroundColor: "#000", borderTopColor: "#111", borderTopWidth: 1, flexDirection: "row", justifyContent: "space-around", alignItems: "center" }, bottomItem: { alignItems: "center", gap: 3, minWidth: 110 }, bottomText: { color: "#666", fontSize: 12 }, bottomTextActive: { color: "#fff" },   playerScreen: { flex: 1, backgroundColor: "#000", paddingTop: 0, paddingHorizontal: 20, overflow: "hidden" }, playerScreenLandscape: { flexDirection: "row", paddingTop: 8, paddingBottom: 8, paddingHorizontal: 0 }, playerModalRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.001)" }, playerColumn: { flex: 1, minWidth: 0 }, playerColumnLandscape: { flex: 1, width: "100%", maxWidth: 980, minHeight: 0, alignSelf: "center", paddingHorizontal: 16 }, landscapeRail: { flex: 1, flexBasis: 0, minWidth: 0, borderLeftWidth: 1, borderLeftColor: "#171717", paddingLeft: 28, paddingRight: 12, paddingTop: 8, paddingBottom: 0 }, landscapeInfoPanel: { flex: 1, justifyContent: "center" }, landscapeTrackRow: { paddingHorizontal: 8 }, playerTopBar: { height: 48, flexDirection: "row", alignItems: "center", justifyContent: "flex-start" }, playerHandleButton: { width: 64, height: 48, marginLeft: 8, alignItems: "flex-start", justifyContent: "center" }, playerHandle: { gap: 5, paddingLeft: 4 }, playerHandleBarSmall: { width: 13, height: 4, borderRadius: 4, backgroundColor: "rgba(255,255,255,0.82)" }, playerHandleBarLarge: { width: 30, height: 4, borderRadius: 4, backgroundColor: "rgba(255,255,255,0.82)" }, playerStatus: { flexDirection: "row", alignItems: "center", gap: 10 }, playerBattery: { color: "rgba(255,255,255,0.72)", fontSize: 12, fontWeight: "700" }, playerTopBarLandscape: { height: 48 }, closeButton: { height: 40, width: 40, alignItems: "flex-start", justifyContent: "center" }, closeButtonLandscape: { transform: [{ translateY: 0 }] }, infoButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "#111", borderWidth: 1, borderColor: "#2c2c2c" }, infoButtonActive: { backgroundColor: "#242424", borderColor: "#555" }, miniPlayerDock: { position: "absolute", left: 14, right: 14, zIndex: 30, borderRadius: 16, backgroundColor: "#171717", overflow: "hidden", elevation: 9 }, miniPlayerTouch: { minHeight: 70, paddingHorizontal: 12, paddingVertical: 10, flexDirection: "row", alignItems: "center", gap: 12 }, miniPlayerCover: { width: 50, height: 50, borderRadius: 11, backgroundColor: "#151515" }, miniPlayerCoverFallback: { width: 50, height: 50, borderRadius: 11, backgroundColor: "#252525", alignItems: "center", justifyContent: "center" }, miniPlayerInfo: { flex: 1, minWidth: 0 }, miniPlayerTitle: { color: "#fff", fontSize: 14, fontWeight: "700" }, miniPlayerArtist: { color: "#888", fontSize: 12, marginTop: 3 }, miniPlayerPlay: { width: 44, height: 44, alignItems: "center", justifyContent: "center" }, appleTransportRow: { marginTop: 158, paddingHorizontal: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 0 }, appleTransportButton: { width: 52, height: 58, alignItems: "center", justifyContent: "center" }, applePlayButton: { width: 52, height: 58, alignItems: "center", justifyContent: "center" }, appleTransportPressed: { opacity: 0.52, transform: [{ scale: 0.92 }] }, cover: { alignSelf: "center", width: 290, height: 290, borderRadius: 20, backgroundColor: "#151515", marginTop: 10, overflow: "hidden" }, coverImage: { width: "100%", height: "100%" }, coverLandscape: { width: 220, height: 220, borderRadius: 22, marginTop: 0 }, playerMetaRow: { marginTop: 34, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }, playerMeta: { flex: 1 }, playerMetaRowLandscape: { marginTop: 0, paddingHorizontal: 0, gap: 10 }, playerTitleLine: { width: "100%", flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }, playerTitle: { flex: 1, minWidth: 0, color: "#fff", fontSize: 18, fontWeight: "800" }, playerArtist: { color: "#777", fontSize: 15, marginTop: 8 }, playerMetaActions: { flexDirection: "row", alignItems: "center", gap: 12 }, playerMetaAction: { width: 42, height: 42, borderRadius: 21, borderWidth: 0, borderColor: "transparent", alignItems: "center", justifyContent: "center" }, instagramButton: { width: 42, height: 42, alignItems: "center", justifyContent: "center" }, progressArea: { marginTop: 30, paddingHorizontal: 12 }, progressAreaLandscape: { marginTop: 12, paddingHorizontal: 0, width: "100%" }, timeRowLandscape: { marginTop: 5, paddingHorizontal: 2, alignItems: "center" }, timeTextLandscape: { minWidth: 44, fontSize: 12, fontVariant: ["tabular-nums"] }, primaryControlsLandscape: { marginTop: 0, width: "100%", alignSelf: "stretch", gap: 24 }, progressToolbar: { flexDirection: "row", alignItems: "center", gap: 12 }, progressModeButton: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" }, progressTrackWrap: { flex: 1 }, progressTrack: { height: 5, borderRadius: 3, backgroundColor: "#383838", overflow: "hidden" }, progressFill: { height: 5, borderRadius: 3, backgroundColor: "#fff" }, progressThumb: { position: "absolute", top: -2.5, marginLeft: -4, width: 8, height: 8, borderRadius: 4, backgroundColor: "#fff" }, progressThumbActive: { transform: [{ scale: 1.35 }] }, timeRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 8 }, timeText: { color: "#777", fontSize: 10, fontWeight: "700" }, infoEyebrow: { color: "#666", fontSize: 10, letterSpacing: 1.2, fontWeight: "700" }, infoTitle: { color: "#fff", fontSize: 17, fontWeight: "700", marginTop: 8 }, infoArtist: { color: "#888", fontSize: 14, marginTop: 5 }, infoMetaRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 14 }, infoMetaLabel: { color: "#666", fontSize: 12 },   infoMetaValue: { color: "#aaa", fontSize: 12 }, controlsLandscape: { marginTop: 14, paddingHorizontal: 4, paddingBottom: 0, justifyContent: "space-around" }, portraitQueue: { flex: 1, minHeight: 0, marginTop: 12 }, playerBottomActions: { position: "absolute", left: 0, right: 0, marginTop: 0, paddingHorizontal: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 18 }, playerBottomAction: { flex: 1, minWidth: 0, minHeight: 52, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 0, borderWidth: 0, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" }, playerBottomActionPressed: { opacity: 0.58, transform: [{ scale: 0.96 }] }, playerBottomActionText: { color: "rgba(255,255,255,0.84)", fontSize: 11, fontWeight: "700" }, playerMusicPanel: { paddingTop: 22, paddingHorizontal: 18, paddingBottom: 110 }, playerPanelEyebrow: { color: "rgba(255,255,255,0.5)", fontSize: 11, fontWeight: "800", letterSpacing: 1.5 }, playerPanelHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }, playerPanelTitle: { color: "#fff", fontSize: 25, fontWeight: "800", marginTop: 5 }, playerPanelClose: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.1)" }, playerMusicRow: { minHeight: 62, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 14, flexDirection: "row", alignItems: "center", gap: 12 }, playerMusicRowPressed: { backgroundColor: "rgba(255,255,255,0.1)" }, playerMusicThumb: { width: 46, height: 46, borderRadius: 9, backgroundColor: "#1a1a1a" }, playerMusicThumbFallback: { width: 46, height: 46, borderRadius: 9, backgroundColor: "#262626", alignItems: "center", justifyContent: "center" }, playerMusicInfo: { flex: 1, minWidth: 0 }, playerMusicTitle: { color: "#fff", fontSize: 14, fontWeight: "700" }, playerMusicArtist: { color: "rgba(255,255,255,0.5)", fontSize: 12, marginTop: 3 }, playerInfoCard: { marginTop: 14, padding: 16, borderRadius: 16, backgroundColor: "rgba(0,0,0,0.2)" }, playerQueue: { marginTop: 20, paddingBottom: 24 }, playerQueueRail: { gap: 10, paddingHorizontal: 2 }, playerQueueCard: { width: 112, minHeight: 150, padding: 8, borderRadius: 14, borderWidth: 1, borderColor: "transparent", backgroundColor: "rgba(0,0,0,0.16)" }, playerQueueThumb: { width: 94, height: 94, borderRadius: 10, overflow: "hidden", backgroundColor: "#171717", alignItems: "center", justifyContent: "center", marginBottom: 7 }, playerQueueImage: { width: "100%", height: "100%" }, playerQueueTrackTitle: { color: "#fff", fontSize: 12, fontWeight: "700" }, playerQueueArtist: { color: "#777", fontSize: 10, marginTop: 2 }, primaryControls: { marginTop: 34, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 42 }, secondaryControls: { marginTop: 16, paddingHorizontal: 38, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, playButton: { width: 60, height: 60, borderRadius: 30, borderWidth: 0, borderColor: "transparent", alignItems: "center", justifyContent: "center" }, oldTransportButton: { width: 68, height: 68, alignItems: "center", justifyContent: "center" }, playButtonLandscape: { width: 58, height: 58 }, skipButton: { width: 60, height: 60, borderRadius: 30, borderWidth: 0, borderColor: "transparent", alignItems: "center", justifyContent: "center" }, skipButtonLandscape: { width: 32, height: 32 }, modeButton: { width: 44, height: 44, borderRadius: 0, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" }, modeButtonLandscape: { width: 40, height: 40, borderRadius: 0 },   modeButtonActive: { borderRadius: 22, backgroundColor: "transparent" }, repeatButton: { width: 44, height: 44, borderRadius: 0 }, repeatButtonLandscape: { width: 40, height: 40, borderRadius: 0 }, repeatIcon: { width: 30, height: 30, alignItems: "center", justifyContent: "center" }, repeatOneBadge: { position: "absolute", right: 2, bottom: 1, fontSize: 10, lineHeight: 11, fontWeight: "800" },   queue: { marginTop: 18 }, actionSheetOverlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "transparent" },   actionSheetActions: { flexDirection: "row", gap: 10 }, actionSheetInfoButton: { minHeight: 52, marginTop: 10, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 }, metadataPanel: { marginTop: 10, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, borderWidth: 1, gap: 2 }, metadataRow: { minHeight: 32, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }, metadataLabel: { flexShrink: 0, color: "rgba(255,255,255,0.48)", fontSize: 12 }, metadataValue: { flex: 1, color: "rgba(255,255,255,0.86)", fontSize: 12, textAlign: "right" }, actionSheetAction: { flex: 1, minHeight: 52, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: "#151515" }, speedOptions: { marginTop: 10, padding: 0, borderRadius: 22, borderWidth: 0, overflow: "hidden" }, speedSliderContainer: { gap: 0, paddingHorizontal: 0 }, speedSliderLabels: { display: "none" }, speedSliderLabel: { fontSize: 12, fontWeight: "700" }, speedSliderValue: { fontSize: 16, fontWeight: "800" }, speedSliderTrack: { height: 58, marginHorizontal: 2, borderRadius: 22, position: "relative", justifyContent: "center", overflow: "hidden" }, speedSliderFill: { position: "absolute", left: 0, top: 0, bottom: 0, borderRadius: 22, zIndex: 1 }, trackActionSheet: { width: "100%", alignSelf: "stretch", paddingTop: 10, paddingHorizontal: 20, borderRadius: 0, backgroundColor: "#000", borderWidth: 0, overflow: "hidden" }, actionSheetHandle: { alignSelf: "center", width: 42, height: 4, borderRadius: 2, marginBottom: 20, backgroundColor: "#666" }, actionSheetTrack: { flexDirection: "row", alignItems: "center", gap: 12, paddingBottom: 20 }, actionSheetCover: { width: 48, height: 48, borderRadius: 12, borderWidth: 1, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: "#252525" }, actionSheetCoverImage: { width: "100%", height: "100%" }, actionSheetTrackInfo: { flex: 1, minWidth: 0 }, actionSheetTitle: { color: "#fff", fontSize: 16, fontWeight: "700" }, actionSheetArtist: { color: "#888", fontSize: 13, marginTop: 5 }, actionSheetShare: { width: 44, height: 44, borderRadius: 22, borderWidth: 0, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" }, actionSheetDelete: { minHeight: 52, paddingHorizontal: 16, borderRadius: 16, borderWidth: 1, flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#151515" }, actionSheetDeleteText: { color: "#fff", fontSize: 15, fontWeight: "700" },
+  screen: { flex: 1, backgroundColor: "#000", overflow: "hidden" }, screenLandscape: { width: "100%", marginLeft: 0, marginRight: 0 }, deviceStatusBanner: { position: "absolute", top: 68, right: 18, zIndex: 20, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 16, backgroundColor: "#202020", borderWidth: 1, borderColor: "#383838" }, deviceStatusText: { color: "#fff", fontSize: 12, fontWeight: "700" }, swipeRowContainer: { position: "relative", overflow: "hidden" }, swipeRow: { flexDirection: "row", alignItems: "center", minWidth: 0 }, trackRowMain: { flex: 1, minWidth: 0 }, moreButton: { width: 48, minHeight: 76, alignItems: "center", justifyContent: "center" }, deleteButton: { minHeight: 44, marginRight: 14, paddingHorizontal: 12, borderRadius: 10, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: "#7d2525" }, deleteButtonText: { color: "#fff", fontSize: 13, fontWeight: "700" }, deleteReveal: { position: "absolute", left: 0, top: 0, bottom: 0, width: 150, alignItems: "flex-end", justifyContent: "center", paddingRight: 22, backgroundColor: "#3a1717" }, header: { width: "100%", minWidth: 0, height: 76, paddingHorizontal: 22, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },   headerActions: { flexDirection: "row", alignItems: "center", gap: 8 }, searchButton: { width: 42, height: 42, borderRadius: 13, borderWidth: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#151515" }, settingsButton: { width: 42, height: 42, borderRadius: 0, borderWidth: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#151515" }, searchBox: { flexGrow: 0, flexShrink: 1, width: 190, maxWidth: "100%", height: 42, paddingHorizontal: 10, borderRadius: 13, borderWidth: 1, backgroundColor: "#151515", flexDirection: "row", alignItems: "center", gap: 7, overflow: "hidden" }, settingsPanel: { marginTop: 10, marginBottom: 4, borderRadius: 14, backgroundColor: "#111", borderWidth: 1, borderColor: "#222", overflow: "hidden" }, settingsRow: { minHeight: 48, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, settingsRowLabel: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }, settingsText: { color: "#ddd", fontSize: 14 }, wallpaperOptions: { paddingHorizontal: 8, paddingBottom: 8 }, wallpaperOption: { minHeight: 48, paddingHorizontal: 8, borderRadius: 10, flexDirection: "row", alignItems: "center", gap: 10 }, wallpaperOptionActive: { backgroundColor: "#1d1d1d" }, wallpaperPreview: { width: 30, height: 30, borderRadius: 8, borderWidth: 1, borderColor: "#333" }, wallpaperPreviewAmbient: { backgroundColor: "#251919" }, wallpaperPreviewBlack: { backgroundColor: "#000" }, searchInput: { flex: 1, minWidth: 0, height: 42, color: "#fff", backgroundColor: "transparent", borderWidth: 0, paddingHorizontal: 0, paddingVertical: 0, fontSize: 15, lineHeight: 21, textAlign: "left", textAlignVertical: "center", includeFontPadding: false }, brand: { flexDirection: "row", alignItems: "center", gap: 10 }, brandName: { color: "#fff", fontSize: 22, fontWeight: "700", letterSpacing: -0.5 },   tabHeading: { flexDirection: "row", gap: 24, paddingHorizontal: 22, paddingBottom: 16 }, heading: { color: "#555", fontSize: 16, fontWeight: "700" }, headingActive: { color: "#fff" }, list: { paddingBottom: 24 }, loader: { marginTop: 80 }, trackRow: { minHeight: 76, paddingHorizontal: 22, paddingVertical: 12, flexDirection: "row", alignItems: "center", borderBottomColor: "#101010", borderBottomWidth: 1, gap: 15 }, trackThumb: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#151515", alignItems: "center", justifyContent: "center", overflow: "hidden" }, trackThumbImage: { width: "100%", height: "100%" }, trackInfo: { flex: 1, minWidth: 0 }, artistLabel: { width: "100%", minWidth: 0, flexShrink: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, artistText: { flex: 1, minWidth: 0 }, artistBitrate: { marginLeft: 8, fontSize: 11, fontWeight: "700", letterSpacing: 0.2 }, trackTitle: { color: "#f5f5f5", fontSize: 15, fontWeight: "700" }, trackArtist: { color: "#777", fontSize: 13, marginTop: 4 }, empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 24 }, emptyTitle: { color: "rgba(255,255,255,0.68)", fontSize: 15, fontWeight: "600" }, emptyRefresh: { flexGrow: 1, minHeight: 420 }, emptyHint: { color: "#555", fontSize: 12, marginTop: 8 }, emptyText: { color: "#777", marginTop: 18, fontSize: 14 }, bottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, height: 82, paddingBottom: 12, backgroundColor: "#000", borderTopColor: "#111", borderTopWidth: 1, flexDirection: "row", justifyContent: "space-around", alignItems: "center" }, bottomItem: { alignItems: "center", gap: 3, minWidth: 110 }, bottomText: { color: "#666", fontSize: 12 }, bottomTextActive: { color: "#fff" },   playerScreen: { position: "absolute", left: 0, right: 0, top: 0, backgroundColor: "#000", overflow: "hidden" },
+  appRoot: { flex: 1, backgroundColor: "#000" },
+  playerLayer: { zIndex: 40 },
+  playerMetaBlock: { position: "absolute" },
+  playerPanelBody: { position: "absolute", overflow: "hidden" },
+  playerPanelHeaderBar: { position: "absolute", height: 42, flexDirection: "row", alignItems: "center", gap: 6, zIndex: 7 },
+  playerPanelHeaderCoverSlot: { width: 56, height: 42 },
+  playerPanelHeaderText: { flex: 1, minWidth: 0 },
+  playerPanelHeaderTitle: { color: "#fff", fontSize: 15, fontWeight: "700" },
+  playerPanelHeaderArtist: { color: "rgba(255,255,255,0.56)", fontSize: 14, marginTop: 2 },
+  playerPanelHeaderActions: { flexDirection: "row", alignItems: "center", gap: 6 },
+  playerPanelHeaderButton: { width: 30, height: 30, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.11)" }, playerScreenLandscape: { flexDirection: "row", paddingTop: 8, paddingBottom: 8, paddingHorizontal: 0 }, playerColumn: { flex: 1, minWidth: 0 }, playerColumnLandscape: { flex: 1, width: "100%", maxWidth: 980, minHeight: 0, alignSelf: "center", paddingHorizontal: 16 }, landscapeRail: { flex: 1, flexBasis: 0, minWidth: 0, borderLeftWidth: 1, borderLeftColor: "#171717", paddingLeft: 28, paddingRight: 12, paddingTop: 8, paddingBottom: 0 }, landscapeInfoPanel: { flex: 1, justifyContent: "center" }, landscapeTrackRow: { paddingHorizontal: 8 }, playerTopBar: { height: 48, flexDirection: "row", alignItems: "center", justifyContent: "flex-start" }, playerHandleButton: { width: 64, height: 48, marginLeft: 8, alignItems: "flex-start", justifyContent: "center" }, playerHandle: { gap: 5, paddingLeft: 4 }, playerHandleBarSmall: { width: 13, height: 4, borderRadius: 4, backgroundColor: "rgba(255,255,255,0.82)" }, playerHandleBarLarge: { width: 30, height: 4, borderRadius: 4, backgroundColor: "rgba(255,255,255,0.82)" }, playerStatus: { flexDirection: "row", alignItems: "center", gap: 10 }, playerBattery: { color: "rgba(255,255,255,0.72)", fontSize: 12, fontWeight: "700" }, playerTopBarLandscape: { height: 48 }, closeButton: { height: 40, width: 40, alignItems: "flex-start", justifyContent: "center" }, closeButtonLandscape: { transform: [{ translateY: 0 }] }, infoButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "#111", borderWidth: 1, borderColor: "#2c2c2c" }, infoButtonActive: { backgroundColor: "#242424", borderColor: "#555" }, miniPlayerBar: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 20, backgroundColor: "#121212" }, miniPlayerTouch: { height: 64, flexDirection: "row", alignItems: "center", gap: 12 }, miniPlayerCoverSlot: { width: 48, height: 48, borderRadius: 8, backgroundColor: "#1d1d1d" }, miniPlayerCoverFallback: { width: 50, height: 50, borderRadius: 11, backgroundColor: "#252525", alignItems: "center", justifyContent: "center" }, miniPlayerInfo: { flex: 1, minWidth: 0 }, miniPlayerTitle: { color: "#fff", fontSize: 14, fontWeight: "700" }, miniPlayerArtist: { color: "#888", fontSize: 12, marginTop: 3 }, miniPlayerPlay: { width: 44, height: 44, alignItems: "center", justifyContent: "center" }, appleTransportRow: { position: "absolute", height: 64, paddingHorizontal: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 24 }, appleTransportButton: { width: 52, height: 64, alignItems: "center", justifyContent: "center" }, applePlayButton: { width: 64, height: 64, alignItems: "center", justifyContent: "center" }, appleTransportPressed: { opacity: 0.52, transform: [{ scale: 0.92 }] }, cover: { position: "absolute", borderRadius: 20, backgroundColor: "#151515", overflow: "hidden", zIndex: 8 }, coverImage: { width: "100%", height: "100%" }, coverLandscape: { width: 220, height: 220, borderRadius: 22, marginTop: 0 }, playerMetaRow: { marginTop: 0, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }, playerMeta: { flex: 1 }, playerMetaRowLandscape: { marginTop: 0, paddingHorizontal: 0, gap: 10 }, playerTitleLine: { width: "100%", flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }, playerTitle: { flex: 1, minWidth: 0, color: "#fff", fontSize: 18, fontWeight: "800" }, playerArtist: { color: "#777", fontSize: 15, marginTop: 8 }, playerMetaActions: { flexDirection: "row", alignItems: "center", gap: 12 }, playerMetaAction: { width: 42, height: 42, borderRadius: 21, borderWidth: 0, borderColor: "transparent", alignItems: "center", justifyContent: "center" }, instagramButton: { width: 42, height: 42, alignItems: "center", justifyContent: "center" }, progressArea: { paddingHorizontal: 12 }, progressAreaLandscape: { marginTop: 12, paddingHorizontal: 0, width: "100%" }, timeRowLandscape: { marginTop: 5, paddingHorizontal: 2, alignItems: "center" }, timeTextLandscape: { minWidth: 44, fontSize: 12, fontVariant: ["tabular-nums"] }, primaryControlsLandscape: { marginTop: 0, width: "100%", alignSelf: "stretch", gap: 24 }, progressToolbar: { height: 33, flexDirection: "row", alignItems: "center", gap: 12 }, progressModeButton: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" }, progressTrackWrap: { flex: 1, height: 33, justifyContent: "center" }, progressTrack: { height: 5, borderRadius: 3, backgroundColor: "#383838", overflow: "hidden" }, progressFill: { height: 5, borderRadius: 3, backgroundColor: "#fff" }, progressThumb: { position: "absolute", top: -2.5, marginLeft: -4, width: 8, height: 8, borderRadius: 4, backgroundColor: "#fff" }, progressThumbActive: { transform: [{ scale: 1.35 }] }, timeRow: { flexDirection: "row", justifyContent: "space-between", marginTop: -6 }, timeText: { color: "#777", fontSize: 10, fontWeight: "700" }, infoEyebrow: { color: "#666", fontSize: 10, letterSpacing: 1.2, fontWeight: "700" }, infoTitle: { color: "#fff", fontSize: 17, fontWeight: "700", marginTop: 8 }, infoArtist: { color: "#888", fontSize: 14, marginTop: 5 }, infoMetaRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 14 }, infoMetaLabel: { color: "#666", fontSize: 12 },   infoMetaValue: { color: "#aaa", fontSize: 12 }, controlsLandscape: { marginTop: 14, paddingHorizontal: 4, paddingBottom: 0, justifyContent: "space-around" }, portraitQueue: { flex: 1, minHeight: 0, marginTop: 12 }, playerBottomActions: { position: "absolute", height: 52, paddingHorizontal: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 18 }, playerBottomAction: { flex: 1, minWidth: 0, minHeight: 52, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 0, borderWidth: 0, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" }, playerBottomActionPressed: { opacity: 0.58, transform: [{ scale: 0.96 }] }, playerBottomActionText: { color: "rgba(255,255,255,0.84)", fontSize: 11, fontWeight: "700" }, playerMusicPanel: { paddingTop: 4, paddingHorizontal: 0, paddingBottom: 48 }, playerPanelEyebrow: { color: "rgba(255,255,255,0.5)", fontSize: 11, fontWeight: "800", letterSpacing: 1.5 }, playerPanelHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }, playerPanelTitle: { color: "#fff", fontSize: 20, fontWeight: "800", marginTop: 4, marginBottom: 10 }, playerPanelClose: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.1)" }, playerMusicRow: { minHeight: 62, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 14, flexDirection: "row", alignItems: "center", gap: 12 }, playerMusicRowPressed: { backgroundColor: "rgba(255,255,255,0.1)" }, playerMusicThumb: { width: 46, height: 46, borderRadius: 9, backgroundColor: "#1a1a1a" }, playerMusicThumbFallback: { width: 46, height: 46, borderRadius: 9, backgroundColor: "#262626", alignItems: "center", justifyContent: "center" }, playerMusicInfo: { flex: 1, minWidth: 0 }, playerMusicTitle: { color: "#fff", fontSize: 14, fontWeight: "700" }, playerMusicArtist: { color: "rgba(255,255,255,0.5)", fontSize: 12, marginTop: 3 }, playerInfoCard: { marginTop: 14, padding: 16, borderRadius: 16, backgroundColor: "rgba(0,0,0,0.2)" }, playerQueue: { marginTop: 20, paddingBottom: 24 }, playerQueueRail: { gap: 10, paddingHorizontal: 2 }, playerQueueCard: { width: 112, minHeight: 150, padding: 8, borderRadius: 14, borderWidth: 1, borderColor: "transparent", backgroundColor: "rgba(0,0,0,0.16)" }, playerQueueThumb: { width: 94, height: 94, borderRadius: 10, overflow: "hidden", backgroundColor: "#171717", alignItems: "center", justifyContent: "center", marginBottom: 7 }, playerQueueImage: { width: "100%", height: "100%" }, playerQueueTrackTitle: { color: "#fff", fontSize: 12, fontWeight: "700" }, playerQueueArtist: { color: "#777", fontSize: 10, marginTop: 2 }, primaryControls: { marginTop: 34, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 42 }, secondaryControls: { marginTop: 16, paddingHorizontal: 38, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, playButton: { width: 60, height: 60, borderRadius: 30, borderWidth: 0, borderColor: "transparent", alignItems: "center", justifyContent: "center" }, oldTransportButton: { width: 68, height: 68, alignItems: "center", justifyContent: "center" }, playButtonLandscape: { width: 58, height: 58 }, skipButton: { width: 60, height: 60, borderRadius: 30, borderWidth: 0, borderColor: "transparent", alignItems: "center", justifyContent: "center" }, skipButtonLandscape: { width: 32, height: 32 }, modeButton: { width: 44, height: 44, borderRadius: 0, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" }, modeButtonLandscape: { width: 40, height: 40, borderRadius: 0 },   modeButtonActive: { borderRadius: 22, backgroundColor: "transparent" }, repeatButton: { width: 44, height: 44, borderRadius: 0 }, repeatButtonLandscape: { width: 40, height: 40, borderRadius: 0 }, repeatIcon: { width: 30, height: 30, alignItems: "center", justifyContent: "center" }, repeatOneBadge: { position: "absolute", right: 2, bottom: 1, fontSize: 10, lineHeight: 11, fontWeight: "800" },   queue: { marginTop: 18 }, actionSheetOverlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "transparent" },   actionSheetActions: { flexDirection: "row", gap: 10 }, actionSheetInfoButton: { minHeight: 52, marginTop: 10, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 }, metadataPanel: { marginTop: 10, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, borderWidth: 1, gap: 2 }, metadataRow: { minHeight: 32, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }, metadataLabel: { flexShrink: 0, color: "rgba(255,255,255,0.48)", fontSize: 12 }, metadataValue: { flex: 1, color: "rgba(255,255,255,0.86)", fontSize: 12, textAlign: "right" }, actionSheetAction: { flex: 1, minHeight: 52, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: "#151515" }, speedOptions: { marginTop: 10, padding: 0, borderRadius: 22, borderWidth: 0, overflow: "hidden" }, speedSliderContainer: { gap: 0, paddingHorizontal: 0 }, speedSliderLabels: { display: "none" }, speedSliderLabel: { fontSize: 12, fontWeight: "700" }, speedSliderValue: { fontSize: 16, fontWeight: "800" }, speedSliderTrack: { height: 58, marginHorizontal: 2, borderRadius: 22, position: "relative", justifyContent: "center", overflow: "hidden" }, speedSliderFill: { position: "absolute", left: 0, top: 0, bottom: 0, borderRadius: 22, zIndex: 1 }, trackActionSheet: { width: "100%", alignSelf: "stretch", paddingTop: 10, paddingHorizontal: 20, borderRadius: 0, backgroundColor: "#000", borderWidth: 0, overflow: "hidden" }, actionSheetHandle: { alignSelf: "center", width: 42, height: 4, borderRadius: 2, marginBottom: 20, backgroundColor: "#666" }, actionSheetTrack: { flexDirection: "row", alignItems: "center", gap: 12, paddingBottom: 20 }, actionSheetCover: { width: 48, height: 48, borderRadius: 12, borderWidth: 1, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: "#252525" }, actionSheetCoverImage: { width: "100%", height: "100%" }, actionSheetTrackInfo: { flex: 1, minWidth: 0 }, actionSheetTitle: { color: "#fff", fontSize: 16, fontWeight: "700" }, actionSheetArtist: { color: "#888", fontSize: 13, marginTop: 5 }, actionSheetShare: { width: 44, height: 44, borderRadius: 22, borderWidth: 0, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" }, actionSheetDelete: { minHeight: 52, paddingHorizontal: 16, borderRadius: 16, borderWidth: 1, flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#151515" }, actionSheetDeleteText: { color: "#fff", fontSize: 15, fontWeight: "700" },
   queueRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomColor: "#111", borderBottomWidth: 1 }, queueThumb: { width: 34, height: 34, borderRadius: 17, backgroundColor: "#151515", alignItems: "center", justifyContent: "center", overflow: "hidden" }, queueThumbImage: { width: "100%", height: "100%" }, actionSheetTouchTarget: { width: "100%", alignItems: "stretch" }, actionSheetHandleTouchTarget: { minHeight: 34, alignItems: "center", justifyContent: "center" }, libraryScroll: { paddingTop: 18, paddingBottom: 150 }, libraryEyebrow: { color: "rgba(255,255,255,0.52)", fontSize: 11, fontWeight: "800", letterSpacing: 1.6, paddingHorizontal: 22 }, libraryTitle: { color: "#fff", fontSize: 30, fontWeight: "800", letterSpacing: -0.8, paddingHorizontal: 22, marginTop: 7 }, librarySubtitle: { color: "rgba(255,255,255,0.56)", fontSize: 14, paddingHorizontal: 22, marginTop: 6 }, folderRail: { gap: 14, paddingHorizontal: 22, paddingTop: 20, paddingBottom: 28 }, folderCard: { width: 154, padding: 10, borderRadius: 20, borderWidth: 1, backgroundColor: "rgba(255,255,255,0.07)" }, folderCover: { width: 134, height: 134, borderRadius: 14, alignItems: "center", justifyContent: "center", overflow: "hidden" }, folderCoverImage: { width: "100%", height: "100%" }, folderBadge: { position: "absolute", right: 7, bottom: 7, width: 27, height: 27, borderRadius: 14, backgroundColor: "rgba(0,0,0,0.52)", alignItems: "center", justifyContent: "center" }, folderTitle: { color: "#fff", fontSize: 15, fontWeight: "800", marginTop: 10 }, folderSubtitle: { color: "rgba(255,255,255,0.54)", fontSize: 12, marginTop: 4 }, librarySectionTitle: { color: "#fff", fontSize: 19, fontWeight: "800", paddingHorizontal: 22, marginTop: 2 }, libraryGroupTitle: { color: "#fff", fontSize: 18, fontWeight: "800", paddingHorizontal: 22, marginTop: 18 }, folderScreen: { flex: 1, backgroundColor: "#000" }, folderHeader: { minHeight: 68, paddingHorizontal: 20, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.1)" }, folderHeaderTitle: { flex: 1 }, folderScreenTitle: { color: "#fff", fontSize: 20, fontWeight: "800" }, folderScreenSubtitle: { color: "rgba(255,255,255,0.54)", fontSize: 12, marginTop: 3 }, folderTrackList: { paddingBottom: 120 }, coverSquare: { borderRadius: 24, width: 300, height: 300, marginTop: 54 },
 });

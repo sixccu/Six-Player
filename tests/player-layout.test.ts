@@ -1,0 +1,89 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import {
+  computePlayerLayout,
+  mixPlayerSquare,
+  MINI_PLAYER_COVER_SIZE,
+  PLAYER_TRANSPORT_CLEARANCE,
+  PLAYER_TRANSPORT_HEIGHT,
+} from "../lib/player-layout";
+
+const playerSource = readFileSync("app/(tabs)/index.tsx", "utf8");
+
+// Phone from the bug report: 1080x2388 px at ~2.25 density.
+const fullScreen = { width: 480, height: 1061, insets: { top: 28, bottom: 20, left: 0, right: 0 } };
+
+function expectNoCollisions(layout: ReturnType<typeof computePlayerLayout>) {
+  expect(layout.cover.y).toBeGreaterThanOrEqual(48);
+  expect(layout.metaTop).toBeGreaterThan(layout.cover.y + layout.cover.size);
+  expect(layout.progressTop).toBeGreaterThan(layout.metaTop);
+  expect(layout.transportTop).toBeGreaterThan(layout.progressTop);
+  expect(layout.transportTop + PLAYER_TRANSPORT_HEIGHT + PLAYER_TRANSPORT_CLEARANCE).toBeLessThanOrEqual(layout.bottomActionsTop + 0.001);
+  expect(layout.bottomActionsTop + 52).toBeLessThanOrEqual(layout.height);
+  expect(layout.panelTop).toBeGreaterThan(layout.headerTop + 42);
+}
+
+describe("player layout", () => {
+  it("keeps the full-screen look and only lifts the transport one line", () => {
+    const layout = computePlayerLayout(fullScreen);
+    expect(layout.compressed).toBe(false);
+    expect(layout.cover).toMatchObject({ y: 130, size: 440 });
+    expect(layout.metaTop).toBe(604);
+    // Previous placement: 48 + 82 + 440 + 34 + 52 + 30 + 27 + 204 = 917.
+    expect(layout.transportTop).toBe(917 - 26);
+    expect(layout.bottomActionsTop).toBe(1061 - 20 - 8 - 52);
+    expectNoCollisions(layout);
+  });
+
+  it("compresses gaps and cover instead of displacing controls in split screen", () => {
+    for (const window of [
+      { width: 480, height: 520, insets: { top: 0, bottom: 20, left: 0, right: 0 } },
+      { width: 480, height: 520, insets: { top: 28, bottom: 0, left: 0, right: 0 } },
+      { width: 480, height: 600, insets: { top: 28, bottom: 20, left: 0, right: 0 } },
+      { width: 360, height: 640, insets: { top: 24, bottom: 16, left: 0, right: 0 } },
+      { width: 411, height: 869, insets: { top: 24, bottom: 24, left: 0, right: 0 } },
+    ]) {
+      const layout = computePlayerLayout(window);
+      expect(layout.cover.size).toBeGreaterThanOrEqual(72);
+      expect(layout.cover.x).toBeGreaterThanOrEqual(layout.contentLeft - 0.001);
+      expectNoCollisions(layout);
+    }
+  });
+
+  it("lets lyrics and playlist run down to the bottom safe area", () => {
+    const layout = computePlayerLayout(fullScreen);
+    expect(layout.panelBottom).toBe(fullScreen.insets.bottom + 12);
+    expect(layout.panelTop).toBeLessThan(layout.height * 0.2);
+  });
+
+  it("moves one cover between the player, the panel header and the mini player", () => {
+    const layout = computePlayerLayout(fullScreen);
+    expect(layout.miniCover.size).toBe(MINI_PLAYER_COVER_SIZE);
+    expect(layout.miniCover.x).toBe(12);
+    expect(layout.miniCover.y + layout.miniCover.size).toBeLessThanOrEqual(layout.height - fullScreen.insets.bottom);
+    expect(mixPlayerSquare(layout.cover, layout.miniCover, 0)).toEqual(layout.cover);
+    expect(mixPlayerSquare(layout.cover, layout.miniCover, 1)).toEqual(layout.miniCover);
+    const halfway = mixPlayerSquare(layout.cover, layout.miniCover, 0.5);
+    expect(halfway.size).toBeCloseTo((layout.cover.size + layout.miniCover.size) / 2);
+    expect(layout.headerCover.y).toBeGreaterThanOrEqual(layout.headerTop);
+    expect(layout.headerCover.y + layout.headerCover.size).toBeLessThanOrEqual(layout.headerTop + 42);
+  });
+});
+
+describe("track change playback state", () => {
+  it("keeps the play/pause button steady while the next song loads", () => {
+    expect(playerSource).toContain("const visualPlaying = playIntent ?? Boolean(status?.playing);");
+    expect(playerSource).toContain("<PlayPauseGlyph playing={visualPlaying} />");
+    expect(playerSource).toContain("updatePlayIntent(shouldPlay ? true : null);");
+    expect(playerSource).not.toContain("playing={Boolean(status?.playing)}");
+  });
+
+  it("ignores stale end-of-track status right after a skip", () => {
+    expect(playerSource).toContain("if (playbackTransitionRef.current || playIntentRef.current !== null) return;");
+    expect(playerSource).toContain("if (Date.now() - trackStartedAtRef.current < 1500) return;");
+    const active = playerSource.indexOf("trackStartedAtRef.current = Date.now();");
+    const setActive = playerSource.indexOf("setActiveTrack(nextTrack);", active);
+    expect(active).toBeGreaterThan(-1);
+    expect(setActive).toBeGreaterThan(active);
+  });
+});

@@ -11,11 +11,16 @@ const playerSource = readFileSync("app/(tabs)/index.tsx", "utf8");
 const lyricsSource = readFileSync("components/player-lyrics.tsx", "utf8");
 
 describe("player visual motion", () => {
-  it("keeps ambient lights outside the expanded player", () => {
+  it("keeps the smaller ambient lights mounted while the player moves", () => {
     expect(ambientSource).toContain("styles.ambientOne");
     expect(ambientSource).toContain("styles.ambientTwo");
     expect(ambientSource).not.toContain("styles.ambientThree");
-    expect(playerSource).toContain("!isExpanded && <AmbientLights");
+    expect(ambientSource).toContain("width: 350, height: 350");
+    expect(ambientSource).toContain("width: 320, height: 320");
+    expect(playerSource).toContain("<AmbientLights color={wallpaperTheme.accent} />");
+    expect(playerSource).not.toContain("!isExpanded && <AmbientLights");
+    // The player is an in-window layer (no Modal window that dims the lights).
+    expect(playerSource).not.toContain("<Modal visible={isExpanded}");
   });
 
   it("uses the original Spicy Android renderer behind the existing player", () => {
@@ -53,16 +58,18 @@ describe("player visual motion", () => {
   });
 
   it("positions transport controls responsively and prevents Android lyric glyph clipping", () => {
-    expect(playerSource).toContain("const playerTransportSpacing = Math.max(158, Math.min(204, windowHeight * 0.23))");
-    expect(playerSource).toContain("style={[styles.appleTransportRow, { marginTop: playerTransportSpacing }]}");
-    expect(playerSource).toContain("const playerCoverTopMargin = isLandscape ? 0 : isCompactWidth ? 82 : 126");
-    expect(playerSource).toContain("playerBottomActions, { bottom: playerBottomInset }");
-    expect(playerSource).toContain('onLayout={(event) => setPlayerListHeaderLayout(event.nativeEvent.layout)}');
-    expect(playerSource).toContain("const showPanel = showLyrics || Boolean(playerListMode)");
-    expect(playerSource).toContain("lyricsPanelTop - 48 + targetLayout.y + targetLayout.height / 2");
+    expect(playerSource).toContain("styles.appleTransportRow, { top: playerLayout.transportTop");
+    expect(playerSource).toContain("styles.playerBottomActions, { top: playerLayout.bottomActionsTop");
+    expect(playerSource).toContain("styles.playerMetaBlock, { top: playerLayout.metaTop");
+    // Lyrics and Playlist share one header that receives the shrinking cover.
+    expect(playerSource).toContain("const panelMode = showLyrics || Boolean(playerListMode)");
+    expect(playerSource).toContain("styles.playerPanelHeaderBar, { top: playerLayout.headerTop");
+    expect(playerSource).not.toContain("setPlayerListHeaderLayout");
     expect(playerSource).toContain('playerBottomAction: { flex: 1, minWidth: 0, minHeight: 52');
-    expect(playerSource).toContain('applePlayButton: { width: 52, height: 58');
-    expect(playerSource).toContain('rx="2" fill="#fff"');
+    expect(playerSource).toContain('applePlayButton: { width: 64, height: 64');
+    expect(playerSource).toContain('gap: 24 }');
+    expect(playerSource).toContain('width="10.5" height="34" rx="2" fill="#fff"');
+    expect(lyricsSource).toContain("compactLines: { paddingTop: 0, paddingBottom: 160 }");
     expect(lyricsSource).toContain("includeFontPadding: false");
     expect(lyricsSource).toContain('textBreakStrategy="simple"');
     expect(lyricsSource).toContain("lineHeight: 32");
@@ -70,17 +77,17 @@ describe("player visual motion", () => {
   });
   it("keeps touch-only playback, cover gestures, search, and landscape layout", () => {
     expect(playerSource).toContain("sourceTransitionQueueRef");
-    expect(playerSource).toContain("const miniCoverSize = 36");
-    expect(playerSource).toContain("const actualCoverSize = Math.min(playerCoverSize, coverLayout.width, coverLayout.height)");
-    expect(playerSource).toContain("onLayout={(event) => setCoverLayout(event.nativeEvent.layout)}");
-    expect(playerSource).toContain("onLayout={(event) => setLyricsHeaderLayout(event.nativeEvent.layout)}");
+    expect(playerSource).toContain("const coverMorphAnimatedStyle = useAnimatedStyle");
+    expect(playerSource).toContain("const x = expandedX + (morphMiniX - expandedX) * collapse;");
+    expect(playerSource).toContain("borderRadius: radius / scale");
+    expect(playerSource).not.toContain("setCoverLayout");
     expect(playerSource).toContain("const searchWidth = Math.min(250");
     expect(playerSource).toContain("miniPlayer");
     expect(playerSource).not.toContain('id: "player", title: "Player"');
-    expect(playerSource).toContain("styles.miniPlayerDock");
-    expect(playerSource).toContain("miniPlayerOpacity.setValue(Math.max(0, 1 - openProgress * 1.6))");
+    expect(playerSource).toContain("styles.miniPlayerBar");
+    expect(playerSource).toContain("miniPlayerContentAnimatedStyle");
     expect(playerSource).toContain("const miniPlayerResponder = useMemo");
-    expect(playerSource).toContain("gesture.dy < -56");
+    expect(playerSource).toContain("if (offset < height * 0.5 || gesture.vy < -0.6) animatePlayerOpenRef.current();");
     expect(playerSource).toContain("appleTransportRow");
     expect(playerSource).not.toContain("isLandscape = windowWidth > windowHeight");
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
@@ -91,26 +98,21 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('name="keyboard-arrow-down"');
     expect(playerSource).toContain('name="lyrics"');
     expect(playerSource).toContain("playerBottomActions");
-    expect(playerSource).toContain("styles.playerContentRowLandscape");
-    expect(playerSource).toContain("styles.playerDetailsColumnLandscape");
-    expect(playerSource).toContain('zIndex: showLyrics || playerListMode ? 1 : 5');
-    expect(playerSource).toContain('alignSelf: "stretch", minHeight: 0, maxWidth: 520');
-    expect(playerSource).toContain("top: insets.top + 4 - 48");
-    expect(playerSource).toContain('justifyContent: "space-between", gap: 24, paddingHorizontal: 20');
+    expect(playerSource).toContain('pointerEvents={isExpanded && !panelMode ? "auto" : "none"}');
+    expect(playerSource).toContain("top: playerLayout.headerTop");
     expect(playerSource).toContain("Image.prefetch");
     expect(playerSource).toContain("trackSwitchProgress");
     expect(playerSource).toContain("actionSheetEntrance");
     expect(playerSource).toContain("searchReveal");
     expect(playerSource).not.toContain("measureInWindow");
     expect(playerSource).toContain("bottom: 0");
-    expect(playerSource).toContain("onMoveShouldSetPanResponderCapture: (_, gesture) => gesture.dy > 8");
+    expect(playerSource).toContain("onMoveShouldSetPanResponderCapture: (_, gesture) => isExpandedRef.current && !isPlayerPanelTouch(touchStartYRef.current) && gesture.dy > 8");
+    expect(playerSource).toContain("onStartShouldSetPanResponder: (event) => isExpandedRef.current && !isPlayerPanelTouch(event.nativeEvent.pageY)");
     expect(playerSource).toContain("playerDismissOffset.value = 0;");
-    expect(playerSource).toContain("appleTransportButton: { width: 52, height: 58");
+    expect(playerSource).toContain("appleTransportButton: { width: 52, height: 64");
     expect(playerSource).not.toContain("playerDismissGesture");
-    expect(playerSource).toContain("Math.min(compactAvailableWidth, Math.max(152");
-    expect(playerSource).toContain("const lyricsProgressTop");
-    expect(playerSource).toContain("styles.timeRowLandscape");
-    expect(playerSource).toContain("styles.timeTextLandscape");
+    expect(playerSource).toContain("computePlayerLayout({");
+    expect(playerSource).not.toContain("const lyricsProgressTop");
     expect(lyricsSource).toContain("getActiveLyricIndex");
     expect(lyricsSource).toContain("compactLineButton");
     expect(lyricsSource).toContain("LRCLIB");

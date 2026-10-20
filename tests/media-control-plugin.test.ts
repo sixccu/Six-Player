@@ -85,7 +85,7 @@ describe("media control lifecycle", () => {
     const replace = playerSource.indexOf("replace: () => audioPlayer.replace({ uri })");
     const ready = playerSource.indexOf("if (!sourceReady) throw");
     const active = playerSource.indexOf("activeTrackRef.current = nextTrack;", ready);
-    const playConfirmation = playerSource.indexOf("if (shouldPlay && !(await playAudioWithRetry", ready);
+    const playConfirmation = playerSource.indexOf("if (shouldPlay && autoPlayAllowed() && !(await playAudioWithRetry", ready);
     const metadata = playerSource.indexOf("syncMediaSessionRef.current();", playConfirmation);
     expect(replace).toBeGreaterThan(-1);
     expect(ready).toBeGreaterThan(replace);
@@ -97,7 +97,7 @@ describe("media control lifecycle", () => {
   it("requests background autoplay and publishes the new track before awaiting play confirmation", () => {
     const active = playerSource.indexOf("activeTrackRef.current = nextTrack;");
     const metadata = playerSource.indexOf("syncMediaControlMetadata(nextTrack", active);
-    const playConfirmation = playerSource.indexOf("if (shouldPlay && !(await playAudioWithRetry", active);
+    const playConfirmation = playerSource.indexOf("if (shouldPlay && autoPlayAllowed() && !(await playAudioWithRetry", active);
     expect(playerSource).toContain("ensureNativePlaybackStarted");
     expect(playerSource).toContain('uri.startsWith("content://")');
     expect(metadata).toBeGreaterThan(active);
@@ -121,7 +121,8 @@ describe("media control lifecycle", () => {
   });
 
   it("attaches gestures only to the cover and has no dedicated collapse/lyrics buttons", () => {
-    expect(playerSource).toContain('<View pointerEvents="box-none" style={styles.playerModalRoot}>');
+    expect(playerSource).toContain("{...playerVerticalResponder.panHandlers}");
+    expect(playerSource).toContain('pointerEvents="box-none"');
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
     expect(playerSource).toContain("playerBottomActions");
     expect(playerSource).toContain("playerListMode");
@@ -131,7 +132,7 @@ describe("media control lifecycle", () => {
     expect(playerSource).not.toContain('accessibilityLabel={showLyrics ? "Fechar letras" : "Abrir letras"}');
     expect(playerSource).toContain("playerBottomActions");
     expect(playerSource).toContain("const miniPlayerResponder = useMemo");
-    expect(playerSource).toContain("gesture.dy < -56");
+    expect(playerSource).toContain("if (offset < height * 0.5 || gesture.vy < -0.6) animatePlayerOpenRef.current();");
   });
 
   it("keeps the Apple Music player free of queue and repeat controls", () => {
@@ -141,7 +142,7 @@ describe("media control lifecycle", () => {
 
   it("keeps playback controls touch-only and the cover crisp", () => {
     expect(playerSource).toContain('resizeMethod="scale"');
-    expect(playerSource).toContain("isCompactWidth");
+    expect(playerSource).toContain("computePlayerLayout");
     expect(playerSource).toContain("playerCoverSize");
     expect(playerSource).not.toContain("AppleTransportButton");
     expect(playerSource).not.toContain('type="previous"');
@@ -149,7 +150,11 @@ describe("media control lifecycle", () => {
   });
 
   it("keeps cover-only vertical gestures and horizontal scrubbing responsive", () => {
-    expect(playerSource).toContain('playerModalRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.001)" }');
+    expect(playerSource).not.toContain("playerModalRoot");
+    // Tall invisible touch strip; the timeline claims the finger immediately.
+    expect(playerSource).toContain('progressTrackWrap: { flex: 1, height: 33, justifyContent: "center" }');
+    expect(playerSource).toContain("const nextTime = seekTimeAt(gesture.moveX);");
+    expect(playerSource).toContain("onPanResponderTerminationRequest: () => false");
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
     expect(playerSource).toContain("playerBottomActions");
     expect(playerSource).toContain("playerListMode");

@@ -27,8 +27,10 @@ describe("audio route and refinement safeguards", () => {
   it("keeps the requested visual refinements in the main screen", () => {
     expect(playerSource).toContain("miniPlayer");
     expect(playerSource).toContain("const miniPlayerResponder = useMemo");
-    expect(playerSource).toContain("gesture.dy < -56");
-    expect(playerSource).toContain("styles.miniPlayerDock");
+    expect(playerSource).toContain("if (offset < height * 0.5 || gesture.vy < -0.6) animatePlayerOpenRef.current();");
+    expect(playerSource).toContain("styles.miniPlayerBar");
+    // Glued to the bottom edge: full width, no rounded border.
+    expect(playerSource).toContain('miniPlayerBar: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 20, backgroundColor: "#121212" }');
     expect(playerSource).not.toContain('id: "player", title: "Player"');
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
     expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');

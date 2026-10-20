@@ -79,6 +79,6 @@ export function AmbientLights({ color = "#303030", colors, audioPlayer, audioSam
   );
 }
 const styles = StyleSheet.create({
-  ambientOne: { position: "absolute", width: 420, height: 420, borderRadius: 210, top: -90, left: -180 },
-  ambientTwo: { position: "absolute", width: 390, height: 390, borderRadius: 195, bottom: -115, right: -165 },
+  ambientOne: { position: "absolute", width: 350, height: 350, borderRadius: 175, top: -78, left: -150 },
+  ambientTwo: { position: "absolute", width: 320, height: 320, borderRadius: 160, bottom: -96, right: -136 },
 });

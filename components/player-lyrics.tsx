@@ -128,7 +128,7 @@ const styles = StyleSheet.create({
   subtitle: { color: "rgba(255,255,255,0.46)", fontSize: 12, marginTop: 5 },
   source: { fontSize: 9, fontWeight: "800", letterSpacing: 0.7, marginTop: 2 },
   lines: { paddingTop: 14, paddingBottom: 72 },
-  compactLines: { paddingTop: 0, paddingBottom: 32 },
+  compactLines: { paddingTop: 0, paddingBottom: 160 },
   modeSwitch: { flexDirection: "row", alignSelf: "flex-start", marginBottom: 8, padding: 3, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.09)", gap: 3 },
   compactModeSwitch: { marginLeft: 4, marginBottom: 5 },
   modeButton: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 9 },
