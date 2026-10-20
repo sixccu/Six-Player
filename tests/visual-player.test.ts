@@ -55,6 +55,14 @@ describe("player visual motion", () => {
   it("positions transport controls responsively and prevents Android lyric glyph clipping", () => {
     expect(playerSource).toContain("const playerTransportSpacing = Math.max(158, Math.min(204, windowHeight * 0.23))");
     expect(playerSource).toContain("style={[styles.appleTransportRow, { marginTop: playerTransportSpacing }]}");
+    expect(playerSource).toContain("const playerCoverTopMargin = isLandscape ? 0 : isCompactWidth ? 42 : 86");
+    expect(playerSource).toContain("playerBottomActions, { bottom: playerBottomInset }");
+    expect(playerSource).toContain('onLayout={(event) => setPlayerListHeaderLayout(event.nativeEvent.layout)}');
+    expect(playerSource).toContain("const showPanel = showLyrics || Boolean(playerListMode)");
+    expect(playerSource).toContain("lyricsPanelTop - 48 + targetLayout.y + targetLayout.height / 2");
+    expect(playerSource).toContain('playerBottomAction: { flex: 1, minWidth: 0, minHeight: 52');
+    expect(playerSource).toContain('applePlayButton: { width: 74, height: 74');
+    expect(playerSource).toContain('rx="2" fill="#fff"');
     expect(lyricsSource).toContain("includeFontPadding: false");
     expect(lyricsSource).toContain('textBreakStrategy="simple"');
     expect(lyricsSource).toContain("lineHeight: 32");
@@ -81,7 +89,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("playerBottomActions");
     expect(playerSource).toContain("styles.playerContentRowLandscape");
     expect(playerSource).toContain("styles.playerDetailsColumnLandscape");
-    expect(playerSource).toContain('zIndex: showLyrics ? 1 : 5');
+    expect(playerSource).toContain('zIndex: showLyrics || playerListMode ? 1 : 5');
     expect(playerSource).toContain('alignSelf: "stretch", minHeight: 0, maxWidth: 520');
     expect(playerSource).toContain("top: insets.top + 4 - 48");
     expect(playerSource).toContain('justifyContent: "space-between", gap: 24, paddingHorizontal: 20');
