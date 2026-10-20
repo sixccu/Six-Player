@@ -101,7 +101,7 @@ export function PlayerLyrics({ result, loading, currentTime, accentColor, compac
             >
               {lines.map((line, index) => {
                 const isActive = syncedMode && index === activeIndex;
-                const lineContent = <Animated.Text style={[styles.line, isActive && styles.activeLine, isActive && { color: accentColor, opacity: activeEmphasis }]}>{line.text}</Animated.Text>;
+                const lineContent = <Animated.Text allowFontScaling={false} textBreakStrategy="simple" style={[styles.line, isActive && styles.activeLine, isActive && { color: accentColor, opacity: activeEmphasis }]}>{line.text}</Animated.Text>;
                 const lineStyle = [styles.lineButton, compact && styles.compactLineButton];
                 const onLayout = (event: { nativeEvent: { layout: { y: number; height: number } } }) => {
                   lineLayouts.current[index] = { y: event.nativeEvent.layout.y, height: event.nativeEvent.layout.height };
@@ -136,8 +136,8 @@ const styles = StyleSheet.create({
   modeLabelActive: { color: "#111" },
   lineButton: { minHeight: 58, justifyContent: "center", paddingVertical: 7 },
   compactLineButton: { minHeight: 42, justifyContent: "center", paddingVertical: 3 },
-  line: { color: "rgba(255,255,255,0.38)", fontSize: 21, lineHeight: 29, fontWeight: "700" },
-  activeLine: { color: "#fff", fontSize: 26, lineHeight: 34, fontWeight: "800" },
+  line: { color: "rgba(255,255,255,0.38)", fontSize: 21, lineHeight: 32, fontWeight: "700", flexShrink: 1, includeFontPadding: false },
+  activeLine: { color: "#fff", fontSize: 26, lineHeight: 38, fontWeight: "800" },
   emptyState: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 22, gap: 10 },
   emptyTitle: { color: "#fff", fontSize: 17, fontWeight: "800", textAlign: "center" },
   emptyText: { color: "rgba(255,255,255,0.52)", fontSize: 13, lineHeight: 19, textAlign: "center" },

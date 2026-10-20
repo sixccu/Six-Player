@@ -52,6 +52,14 @@ describe("player visual motion", () => {
     expect(nativeViewSource).toContain("renderer.prepareImage(decoded, blurIntensity = 60)");
   });
 
+  it("positions transport controls responsively and prevents Android lyric glyph clipping", () => {
+    expect(playerSource).toContain("const playerTransportSpacing = Math.max(158, Math.min(204, windowHeight * 0.23))");
+    expect(playerSource).toContain("style={[styles.appleTransportRow, { marginTop: playerTransportSpacing }]}");
+    expect(lyricsSource).toContain("includeFontPadding: false");
+    expect(lyricsSource).toContain('textBreakStrategy="simple"');
+    expect(lyricsSource).toContain("lineHeight: 32");
+    expect(lyricsSource).toContain("lineHeight: 38");
+  });
   it("keeps touch-only playback, cover gestures, search, and landscape layout", () => {
     expect(playerSource).toContain("sourceTransitionQueueRef");
     expect(playerSource).toContain("const miniCoverSize = 36");

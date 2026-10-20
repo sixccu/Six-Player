@@ -1498,6 +1498,7 @@ export default function HomeScreen() {
   const progressDuration = status?.duration || activeTrack?.duration || 1;
   const displayedCurrentTime = seekPreviewTime ?? status?.currentTime ?? 0;
   const progressPercent = Math.max(0, Math.min(100, (displayedCurrentTime / progressDuration) * 100));
+  const playerTransportSpacing = Math.max(158, Math.min(204, windowHeight * 0.23));
   const lyricsProgressTop = isLandscape
     ? Math.max(insets.top + 52, windowHeight - insets.bottom - 96)
     : Math.min(Math.max(300, windowHeight * 0.68), windowHeight - insets.bottom - 210);
@@ -1685,7 +1686,7 @@ export default function HomeScreen() {
               {!showLyrics && !playerListMode && <View style={[styles.progressArea, isLandscape && styles.progressAreaLandscape]}><View style={styles.progressToolbar}><View {...seekResponder.panHandlers} style={styles.progressTrackWrap}><View onLayout={(event) => { progressWidth.current = Math.max(1, event.nativeEvent.layout.width); }} style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
   <View pointerEvents="none" style={[styles.progressThumb, seekActive && styles.progressThumbActive, { left: `${progressPercent}%`, backgroundColor: wallpaperTheme.accentText }]} />
   </View></View></View><View style={[styles.timeRow, isLandscape && styles.timeRowLandscape]}><Text style={[styles.timeText, isLandscape && styles.timeTextLandscape, { color: wallpaperTheme.accentText }]}>{formatTime(displayedCurrentTime)}</Text><Text style={[styles.timeText, isLandscape && styles.timeTextLandscape, { color: wallpaperTheme.accentText }]}>{formatTime(progressDuration)}</Text></View></View>}
-              {!showLyrics && !playerListMode && <View style={styles.appleTransportRow} accessibilityLabel="Controles de reprodução">
+              {!showLyrics && !playerListMode && <View style={[styles.appleTransportRow, { marginTop: playerTransportSpacing }]} accessibilityLabel="Controles de reprodução">
                 <Pressable onPress={() => skipRef.current(-1, false)} style={({ pressed }) => [styles.appleTransportButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Faixa anterior"><TransportGlyph direction="previous" /></Pressable>
                 <Pressable onPress={() => togglePlayRef.current()} style={({ pressed }) => [styles.applePlayButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel={status?.playing ? "Pausar música" : "Reproduzir música"}><View style={{ transform: [{ scale: 0.82 }] }}><PlayPauseGlyph playing={Boolean(status?.playing)} /></View></Pressable>
                 <Pressable onPress={() => skipRef.current(1, false)} style={({ pressed }) => [styles.appleTransportButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Próxima faixa"><TransportGlyph direction="next" /></Pressable>
