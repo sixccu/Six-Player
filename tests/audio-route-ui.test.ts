@@ -29,8 +29,9 @@ describe("audio route and refinement safeguards", () => {
     expect(playerSource).toContain("const miniPlayerResponder = useMemo");
     expect(playerSource).toContain("if (offset < height * 0.5 || gesture.vy < -0.6) animatePlayerOpenRef.current();");
     expect(playerSource).toContain("styles.miniPlayerBar");
-    // Glued to the bottom edge: full width, no rounded border.
-    expect(playerSource).toContain('miniPlayerBar: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 20, backgroundColor: "#121212" }');
+    // A translucent folder-like card follows the sheet's shared drag position.
+    expect(playerSource).toContain('miniPlayerBar: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 20, backgroundColor: "rgba(255,255,255,0.07)", borderRadius: 20');
+    expect(playerSource).toContain("miniPlayerBarAnimatedStyle");
     expect(playerSource).not.toContain('id: "player", title: "Player"');
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
     expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');

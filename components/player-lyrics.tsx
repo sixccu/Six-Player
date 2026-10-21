@@ -22,10 +22,13 @@ export function PlayerLyrics({ result, loading, currentTime, accentColor, compac
   const lineLayouts = useRef<LineLayout[]>([]);
   const scrollY = useRef(0);
   const viewportHeight = useRef(0);
+  const contentHeight = useRef(0);
   const lastAutoScrolledIndex = useRef(-1);
   const lastCenteredViewportHeight = useRef(0);
   const [plainMode, setPlainMode] = useState(false);
   const [measuredViewportHeight, setMeasuredViewportHeight] = useState(0);
+  const [layoutRevision, setLayoutRevision] = useState(0);
+  const lastCenteredLayoutRevision = useRef(-1);
   const lines = useMemo(() => plainMode && result?.plainText ? parsePlainLyrics(result.plainText) : result?.lines ?? [], [plainMode, result]);
   const syncedMode = Boolean(result?.synced && !plainMode);
   // currentTime comes from useAudioPlayerStatus; do not introduce an independent timer here.
@@ -42,8 +45,10 @@ export function PlayerLyrics({ result, loading, currentTime, accentColor, compac
   useEffect(() => {
     setPlainMode(false);
     lineLayouts.current = [];
+    contentHeight.current = 0;
     lastAutoScrolledIndex.current = -1;
     lastCenteredViewportHeight.current = 0;
+    lastCenteredLayoutRevision.current = -1;
     previousActiveIndex.current = -1;
     emphasizedIndex.current = -1;
     scrollY.current = 0;
@@ -52,24 +57,30 @@ export function PlayerLyrics({ result, loading, currentTime, accentColor, compac
 
   useEffect(() => {
     lineLayouts.current = [];
+    contentHeight.current = 0;
     lastAutoScrolledIndex.current = -1;
     lastCenteredViewportHeight.current = 0;
+    lastCenteredLayoutRevision.current = -1;
     previousActiveIndex.current = -1;
     emphasizedIndex.current = -1;
   }, [plainMode]);
 
   useEffect(() => {
     if (activeIndex < 0 || !syncedMode) return;
-    if (activeIndex === previousActiveIndex.current && lastCenteredViewportHeight.current === viewportHeight.current) return;
-    previousActiveIndex.current = activeIndex;
     const layout = lineLayouts.current[activeIndex];
     if (!layout || viewportHeight.current <= 0) return;
+    if (activeIndex === lastAutoScrolledIndex.current
+      && lastCenteredViewportHeight.current === viewportHeight.current
+      && lastCenteredLayoutRevision.current === layoutRevision) return;
     const lineCenter = layout.y + layout.height / 2;
-    const target = Math.max(0, lineCenter - viewportHeight.current / 2);
+    const maxScroll = Math.max(0, contentHeight.current - viewportHeight.current);
+    const target = Math.min(maxScroll, Math.max(0, lineCenter - viewportHeight.current / 2));
+    previousActiveIndex.current = activeIndex;
     lastAutoScrolledIndex.current = activeIndex;
     lastCenteredViewportHeight.current = viewportHeight.current;
+    lastCenteredLayoutRevision.current = layoutRevision;
     scrollRef.current?.scrollTo({ y: target, animated: true });
-  }, [activeIndex, measuredViewportHeight, syncedMode]);
+  }, [activeIndex, layoutRevision, measuredViewportHeight, syncedMode]);
 
   useEffect(() => {
     if (emphasizedIndex.current === activeIndex) return;
@@ -106,14 +117,24 @@ export function PlayerLyrics({ result, loading, currentTime, accentColor, compac
               scrollEventThrottle={100}
               onScroll={(event) => { scrollY.current = event.nativeEvent.contentOffset.y; }}
               onLayout={(event) => { const height = event.nativeEvent.layout.height; viewportHeight.current = height; setMeasuredViewportHeight((current) => Math.abs(current - height) < 1 ? current : height); }}
-              contentContainerStyle={[styles.lines, compact && styles.compactLines, compact && { paddingTop: Math.max(0, (measuredViewportHeight - 68) / 2), paddingBottom: Math.max(160, (measuredViewportHeight - 68) / 2) }]}
+              onContentSizeChange={(_, height) => {
+                if (Math.abs(contentHeight.current - height) < 1) return;
+                contentHeight.current = height;
+                setLayoutRevision((revision) => revision + 1);
+              }}
+              contentContainerStyle={[styles.lines, compact && styles.compactLines]}
             >
               {lines.map((line, index) => {
                 const isActive = syncedMode && index === activeIndex;
                 const lineContent = <Animated.Text allowFontScaling={false} textBreakStrategy="simple" style={[styles.line, isActive && styles.activeLine, isActive && { color: accentColor, opacity: activeEmphasis, transform: [{ translateY: activeLineTranslateY }] }]}>{line.text}</Animated.Text>;
                 const lineStyle = [styles.lineButton, compact && styles.compactLineButton];
                 const onLayout = (event: { nativeEvent: { layout: { y: number; height: number } } }) => {
-                  lineLayouts.current[index] = { y: event.nativeEvent.layout.y, height: event.nativeEvent.layout.height };
+                  const { y, height } = event.nativeEvent.layout;
+                  const previous = lineLayouts.current[index];
+                  lineLayouts.current[index] = { y, height };
+                  if (index === activeIndex && (!previous || Math.abs(previous.y - y) > 1 || Math.abs(previous.height - height) > 1)) {
+                    setLayoutRevision((revision) => revision + 1);
+                  }
                 };
                 return syncedMode && onSeek
                   ? <Pressable key={`${line.time}-${index}`} onLayout={onLayout} onPress={() => onSeek(line.time)} style={lineStyle}>{lineContent}</Pressable>
@@ -137,7 +158,7 @@ const styles = StyleSheet.create({
   subtitle: { color: "rgba(255,255,255,0.46)", fontSize: 12, marginTop: 5 },
   source: { fontSize: 9, fontWeight: "800", letterSpacing: 0.7, marginTop: 2 },
   lines: { paddingTop: 14, paddingBottom: 72 },
-  compactLines: { paddingTop: 0, paddingBottom: 160 },
+  compactLines: { paddingTop: 0, paddingBottom: 24 },
   modeSwitch: { flexDirection: "row", alignSelf: "flex-start", marginBottom: 8, padding: 3, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.09)", gap: 3 },
   compactModeSwitch: { marginLeft: 4, marginBottom: 5 },
   modeButton: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 9 },

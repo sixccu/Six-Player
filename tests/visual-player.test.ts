@@ -9,6 +9,7 @@ const rendererSource = readFileSync("native/android/DynamicBackgroundRenderer.kt
 const pluginSource = readFileSync("plugins/with-one-audio-metadata.cjs", "utf8");
 const playerSource = readFileSync("app/(tabs)/index.tsx", "utf8");
 const lyricsSource = readFileSync("components/player-lyrics.tsx", "utf8");
+const settingsSource = readFileSync("components/player-settings.tsx", "utf8");
 
 describe("player visual motion", () => {
   it("keeps the smaller ambient lights mounted while the player moves", () => {
@@ -17,7 +18,7 @@ describe("player visual motion", () => {
     expect(ambientSource).not.toContain("styles.ambientThree");
     expect(ambientSource).toContain("width: 350, height: 350");
     expect(ambientSource).toContain("width: 320, height: 320");
-    expect(playerSource).toContain('<AmbientLights color={wallpaperTheme.accent} active={!isExpanded && appState === "active"} />');
+    expect(playerSource).toContain('{!removeBalls && !ultraBatterySaver && <AmbientLights color={wallpaperTheme.accent} active={!isExpanded && appState === "active"} />}');
     expect(ambientSource).toContain("if (!active)");
     expect(ambientSource).toContain("driftAnimation.stop()");
     expect(playerSource).not.toContain("!isExpanded && <AmbientLights");
@@ -50,7 +51,7 @@ describe("player visual motion", () => {
 
   it("uses the current cover and stops rendering while the player is not visible", () => {
     expect(playerSource).toContain("coverUri={activeTrack?.coverUri ?? APP_LOGO_URI}");
-    expect(playerSource).toContain('animationEnabled={isExpanded && appState === "active"}');
+    expect(playerSource).toContain('animationEnabled={isExpanded && appState === "active" && !ultraBatterySaver}');
     expect(nativeViewSource).toContain("onWindowVisibilityChanged");
     expect(nativeViewSource).toContain("onVisibilityChanged");
     expect(nativeViewSource).toContain("stopFrameLoop()");
@@ -67,11 +68,15 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("const panelMode = showLyrics || Boolean(playerListMode)");
     expect(playerSource).toContain("styles.playerPanelHeaderBar, { top: playerLayout.headerTop");
     expect(playerSource).not.toContain("setPlayerListHeaderLayout");
-    expect(playerSource).toContain('playerBottomAction: { flex: 1, minWidth: 0, minHeight: 52');
+    expect(playerSource).toContain('playerBottomAction: { flex: 0, width: 42, height: 42');
+    expect(playerSource).toContain('name="chat-bubble-outline"');
+    expect(playerSource).toContain('name="reorder"');
+    expect(playerSource).toContain('name="headphones"');
     expect(playerSource).toContain('applePlayButton: { width: 64, height: 64');
     expect(playerSource).toContain('gap: 24 }');
     expect(playerSource).toContain('width="10.5" height="34" rx="2" fill="#fff"');
-    expect(lyricsSource).toContain("paddingTop: Math.max(0, (measuredViewportHeight - 68) / 2)");
+    expect(lyricsSource).toContain("const maxScroll = Math.max(0, contentHeight.current - viewportHeight.current)");
+    expect(lyricsSource).toContain("compactLines: { paddingTop: 0, paddingBottom: 24 }");
     expect(lyricsSource).toContain("lineCenter - viewportHeight.current / 2");
     expect(lyricsSource).toContain("compactLineButton: { minHeight: 68");
     expect(lyricsSource).toContain("activeLineTranslateY");
@@ -88,14 +93,20 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("borderRadius: radius / scale");
     expect(playerSource).not.toContain("setCoverLayout");
     expect(playerSource).toContain("const searchWidth = Math.min(190");
-    expect(playerSource).toContain("setMaintenanceNoticeOpen");
-    expect(playerSource).toContain("O app está recebendo atualizações importantes.");
-    expect(playerSource).toContain('accessibilityLabel="Aviso sobre atualizações"');
+    expect(playerSource).toContain("setSettingsOpen");
+    expect(playerSource).toContain('width: searchReveal.interpolate({ inputRange: [0, 1], outputRange: [42, 0] })');
+    expect(playerSource).toContain("one.removeBalls.v1");
+    expect(playerSource).toContain("one.ultraEconomy.v1");
+    expect(settingsSource).toContain("https://www.instagram.com/onexxe?xtok=MWxjYjB2Z3lmYTE2MA==");
+    expect(settingsSource).toContain("⚠️ O app está recebendo atualizações importantes.");
+    expect(settingsSource).toContain("Versão {version}");
     expect(playerSource).toContain("updateInterval: 200");
     expect(playerSource).toContain("miniPlayer");
     expect(playerSource).not.toContain('id: "player", title: "Player"');
     expect(playerSource).toContain("styles.miniPlayerBar");
     expect(playerSource).toContain("miniPlayerContentAnimatedStyle");
+    expect(playerSource).toContain("miniPlayerBarAnimatedStyle");
+    expect(playerSource).toContain('backgroundColor: "rgba(255,255,255,0.07)"');
     expect(playerSource).toContain("const miniPlayerResponder = useMemo");
     expect(playerSource).toContain("if (offset < height * 0.5 || gesture.vy < -0.6) animatePlayerOpenRef.current();");
     expect(playerSource).toContain("appleTransportRow");
@@ -108,12 +119,13 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain("lyricsSwipeResponder");
     expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');
     expect(playerSource).toContain('name="keyboard-arrow-down"');
-    expect(playerSource).toContain('name="lyrics"');
+    expect(playerSource).toContain('name="chat-bubble-outline"');
     expect(playerSource).toContain("playerBottomActions");
     expect(playerSource).toContain('pointerEvents={isExpanded && !panelMode ? "auto" : "none"}');
     expect(playerSource).toContain("top: playerLayout.headerTop");
     expect(playerSource).toContain("Image.prefetch");
-    expect(playerSource).toContain("trackSwitchProgress");
+    expect(playerSource).not.toContain("trackSwitchProgress");
+    expect(playerSource).toContain("const stateScale = 1;");
     expect(playerSource).toContain("actionSheetEntrance");
     expect(playerSource).toContain("searchReveal");
     expect(playerSource).not.toContain("measureInWindow");
@@ -124,6 +136,8 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("appleTransportButton: { width: 52, height: 64");
     expect(playerSource).not.toContain("playerDismissGesture");
     expect(playerSource).toContain("computePlayerLayout({");
+    expect(playerSource).toContain("const remainingTime = Math.max(0, progressDuration - displayedCurrentTime)");
+    expect(playerSource).toContain("-{formatTime(remainingTime)}");
     expect(playerSource).not.toContain("const lyricsProgressTop");
     expect(lyricsSource).toContain("getActiveLyricIndex");
     expect(lyricsSource).toContain("compactLineButton");
