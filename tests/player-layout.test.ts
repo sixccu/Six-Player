@@ -5,6 +5,8 @@ import {
   computePlayerLayout,
   mixPlayerSquare,
   MINI_PLAYER_COVER_SIZE,
+  PLAYER_BOTTOM_ACTIONS_HEIGHT,
+  PLAYER_SEEK_AREA_HEIGHT,
   PLAYER_TRANSPORT_CLEARANCE,
   PLAYER_TRANSPORT_HEIGHT,
 } from "../lib/player-layout";
@@ -15,24 +17,26 @@ const playerSource = readFileSync("app/(tabs)/index.tsx", "utf8");
 const fullScreen = { width: 480, height: 1061, insets: { top: 28, bottom: 20, left: 0, right: 0 } };
 
 function expectNoCollisions(layout: ReturnType<typeof computePlayerLayout>) {
-  expect(layout.cover.y).toBeGreaterThanOrEqual(48);
+  expect(layout.cover.y).toBeGreaterThanOrEqual(24);
   expect(layout.metaTop).toBeGreaterThan(layout.cover.y + layout.cover.size);
+  expect(layout.utilityActionsTop).toBeGreaterThan(layout.metaTop + 52);
   expect(layout.progressTop).toBeGreaterThan(layout.metaTop);
-  expect(layout.transportTop).toBeGreaterThan(layout.progressTop);
-  expect(layout.transportTop + PLAYER_TRANSPORT_HEIGHT + PLAYER_TRANSPORT_CLEARANCE).toBeLessThanOrEqual(layout.bottomActionsTop + 0.001);
-  expect(layout.bottomActionsTop + 52).toBeLessThanOrEqual(layout.height);
+  expect(layout.progressTop + PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE).toBeLessThanOrEqual(layout.transportTop + 0.001);
+  expect(layout.bottomActionsTop).toBe(layout.transportTop);
+  expect(layout.transportTop + PLAYER_TRANSPORT_HEIGHT).toBeLessThanOrEqual(layout.height);
+  expect(PLAYER_BOTTOM_ACTIONS_HEIGHT).toBe(44);
   expect(layout.panelTop).toBeGreaterThan(layout.headerTop + 42);
 }
 
 describe("player layout", () => {
-  it("keeps the full-screen look and only lifts the transport one line", () => {
+  it("uses a large centered cover and reserves separate rows for utility, seek, and transport controls", () => {
     const layout = computePlayerLayout(fullScreen);
     expect(layout.compressed).toBe(false);
-    expect(layout.cover).toMatchObject({ y: 130, size: 440 });
-    expect(layout.metaTop).toBe(604);
-    // The current transport is 54 dp higher than the original 917 dp anchor.
-    expect(layout.transportTop).toBe(917 - 54);
-    expect(layout.bottomActionsTop).toBe(1061 - 20 - 8 - 52);
+    expect(layout.cover.y).toBe(fullScreen.insets.top + 24);
+    expect(layout.cover.size).toBeLessThan(layout.contentWidth * 0.75);
+    expect(layout.metaTop).toBe(layout.cover.y + layout.cover.size + 16);
+    expect(layout.utilityActionsTop).toBeGreaterThan(layout.metaTop + 52);
+    expect(layout.progressTrackLeft).toBe(layout.contentLeft + 68);
     expectNoCollisions(layout);
   });
 
@@ -45,7 +49,7 @@ describe("player layout", () => {
       { width: 411, height: 869, insets: { top: 24, bottom: 24, left: 0, right: 0 } },
     ]) {
       const layout = computePlayerLayout(window);
-      expect(layout.cover.size).toBeGreaterThanOrEqual(72);
+      expect(layout.cover.size).toBeGreaterThanOrEqual(64);
       expect(layout.cover.x).toBeGreaterThanOrEqual(layout.contentLeft - 0.001);
       expectNoCollisions(layout);
     }
@@ -79,11 +83,11 @@ describe("player layout", () => {
     const rightColumnLeft = layout.cover.x + layout.cover.size + 28;
     expect(layout.cover.x).toBeLessThan(rightColumnLeft);
     expect(layout.metaTop).toBeGreaterThan(layout.cover.y + layout.cover.size);
+    expect(layout.utilityActionsTop).toBeGreaterThan(layout.headerTop);
     expect(layout.progressTrackLeft).toBeGreaterThan(layout.cover.x + layout.cover.size);
     expect(rightColumnLeft).toBeLessThan(layout.width - layout.contentRight);
-    expect(layout.transportTop).toBeGreaterThan(layout.progressTop);
-    expect(layout.transportTop + PLAYER_TRANSPORT_HEIGHT + PLAYER_TRANSPORT_CLEARANCE).toBeLessThanOrEqual(layout.bottomActionsTop + 0.001);
-    expect(layout.bottomActionsTop + 52).toBeLessThanOrEqual(layout.height);
+    expect(layout.progressTop + PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE).toBeLessThanOrEqual(layout.transportTop + 0.001);
+    expect(layout.transportTop + PLAYER_TRANSPORT_HEIGHT).toBeLessThanOrEqual(layout.height);
     expect(layout.panelTop).toBeGreaterThan(layout.headerTop + 42);
   });
 });
@@ -91,7 +95,7 @@ describe("player layout", () => {
 describe("track change playback state", () => {
   it("keeps the play/pause button steady while the next song loads", () => {
     expect(playerSource).toContain("const visualPlaying = playIntent ?? Boolean(status?.playing);");
-    expect(playerSource).toContain("<PlayPauseGlyph playing={visualPlaying} />");
+    expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={34} color="#79245F" />');
     expect(playerSource).toContain("updatePlayIntent(shouldPlay ? true : null);");
     expect(playerSource).not.toContain("playing={Boolean(status?.playing)}");
   });

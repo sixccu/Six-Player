@@ -27,8 +27,11 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain("<Modal visible={isExpanded}");
   });
 
-  it("uses the original Spicy Android renderer behind the existing player", () => {
-    expect(playerSource).toContain("<SpicyDynamicBackground");
+  it("uses the purple-to-pink SVG gradient shown in the player reference", () => {
+    expect(playerSource).toContain('<SvgLinearGradient id="one-player-gradient"');
+    expect(playerSource).toContain('stopColor="#7718E4"');
+    expect(playerSource).toContain('stopColor="#C78184"');
+    expect(playerSource).not.toContain("<SpicyDynamicBackground");
     expect(playerSource).toContain("StyleSheet.absoluteFillObject");
     expect(playerSource).toContain('backgroundColor: "#000"');
     expect(playerSource).not.toContain("PlayerFluidBackground");
@@ -50,9 +53,11 @@ describe("player visual motion", () => {
     expect(nativeViewSource).toContain("KawarpBackground.prepareAlbum(decoded, blurPasses = 8)");
   });
 
-  it("uses the current cover and stops rendering while the player is not visible", () => {
-    expect(playerSource).toContain("coverUri={activeTrack?.coverUri ?? APP_LOGO_URI}");
-    expect(playerSource).toContain('animationEnabled={isExpanded && appState === "active" && !ultraBatterySaver}');
+  it("uses the current album art in the travelling cover and preloads its image", () => {
+    expect(playerSource).toContain("const activeCover = useMemo(");
+    expect(playerSource).toContain("activeTrack?.coverUri ? { uri: activeTrack.coverUri } : USER_LOGO");
+    expect(playerSource).toContain("Image.prefetch(uri)");
+    expect(playerSource).toContain("fadeDuration={0}");
     expect(nativeViewSource).toContain("onWindowVisibilityChanged");
     expect(nativeViewSource).toContain("onVisibilityChanged");
     expect(nativeViewSource).toContain("stopFrameLoop()");
@@ -61,21 +66,24 @@ describe("player visual motion", () => {
     expect(nativeViewSource).toContain("renderer.prepareImage(decoded, blurIntensity = 60)");
   });
 
-  it("positions transport controls responsively and prevents Android lyric glyph clipping", () => {
-    expect(playerSource).toContain("styles.appleTransportRow, isLandscape && styles.desktopTransportRow");
-    expect(playerSource).toContain("styles.playerBottomActions, isLandscape && styles.desktopBottomActions");
+  it("positions top utility actions, seek controls, and five transport buttons responsively", () => {
+    expect(playerSource).toContain("styles.playerControlRow, { top: playerLayout.transportTop");
+    expect(playerSource).toContain("styles.playerUtilityActions");
     expect(playerSource).toContain("styles.playerMetaBlock, { top: playerLayout.metaTop");
     // Lyrics and Playlist share one header that receives the shrinking cover.
     expect(playerSource).toContain("const panelMode = showLyrics || Boolean(playerListMode)");
     expect(playerSource).toContain("styles.playerPanelHeaderBar, { top: playerLayout.headerTop");
     expect(playerSource).not.toContain("setPlayerListHeaderLayout");
-    expect(playerSource).toContain('playerBottomAction: { flex: 0, width: 42, height: 42');
+    expect(playerSource).toContain('playerUtilityButton: { width: 40, height: 42');
     expect(playerSource).toContain('name="chat-bubble-outline"');
     expect(playerSource).toContain('name="reorder"');
     expect(playerSource).toContain('name="headphones"');
-    expect(playerSource).toContain('applePlayButton: { width: 64, height: 64');
-    expect(playerSource).toContain('gap: 24 }');
-    expect(playerSource).toContain('width="10.5" height="34" rx="2" fill="#fff"');
+    expect(playerSource).toContain('name="shuffle"');
+    expect(playerSource).toContain('name="repeat"');
+    expect(playerSource).toContain('name="replay-10"');
+    expect(playerSource).toContain('name="forward-10"');
+    expect(playerSource).toContain('playerCenterPlayButton: { width: 72, height: 72, borderRadius: 36');
+    expect(playerSource).toContain('width="10.5" height="34" rx="2" fill={color}');
     expect(lyricsSource).toContain("const maxScroll = Math.max(0, contentHeight.current - viewportHeight.current)");
     expect(lyricsSource).toContain("compactLines: { paddingTop: 0, paddingBottom: 24 }");
     expect(lyricsSource).toContain("lineCenter - viewportHeight.current / 2");
@@ -119,10 +127,10 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('backgroundColor: "rgba(255,255,255,0.07)"');
     expect(playerSource).toContain("const miniPlayerResponder = useMemo");
     expect(playerSource).toContain("if (offset < height * 0.5 || gesture.vy < -0.6) animatePlayerOpenRef.current();");
-    expect(playerSource).toContain("appleTransportRow");
+    expect(playerSource).toContain("playerControlRow");
     expect(playerSource).toContain("const isLandscape = desktopMode && (playerFrame?.width ?? windowWidth) > (playerFrame?.height ?? windowHeight)");
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
-    expect(playerSource).toContain("playerBottomActions");
+    expect(playerSource).toContain("playerUtilityActions");
     expect(playerSource).toContain("playerListMode");
     expect(playerSource).toContain("{playerListMode && <Animated.View pointerEvents=\"auto\"");
     expect(playerSource).toContain("playerMusicPanel: { paddingTop: 4, paddingHorizontal: 12");
@@ -130,7 +138,7 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');
     expect(playerSource).toContain('name="keyboard-arrow-down"');
     expect(playerSource).toContain('name="chat-bubble-outline"');
-    expect(playerSource).toContain("playerBottomActions");
+    expect(playerSource).toContain("playerUtilityActions");
     expect(playerSource).toContain('pointerEvents={isExpanded && !panelMode ? "auto" : "none"}');
     expect(playerSource).toContain("top: playerLayout.headerTop");
     expect(playerSource).toContain("Image.prefetch");
@@ -144,7 +152,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("onMoveShouldSetPanResponderCapture: (_, gesture) => isExpandedRef.current && !isPlayerPanelTouch(touchStartYRef.current) && gesture.dy > 8");
     expect(playerSource).toContain("onStartShouldSetPanResponder: (event) => isExpandedRef.current && !isPlayerPanelTouch(event.nativeEvent.pageY)");
     expect(playerSource).toContain("playerDismissOffset.value = 0;");
-    expect(playerSource).toContain("appleTransportButton: { width: 52, height: 64");
+    expect(playerSource).toContain("playerTransportButton: { width: 48, height: 64");
     expect(playerSource).not.toContain("playerDismissGesture");
     expect(playerSource).toContain("(isLandscape ? computeDesktopPlayerLayout : computePlayerLayout)({");
     expect(playerSource).toContain("const remainingTime = Math.max(0, progressDuration - displayedCurrentTime)");
