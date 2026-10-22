@@ -18,7 +18,8 @@ describe("player visual motion", () => {
     expect(ambientSource).not.toContain("styles.ambientThree");
     expect(ambientSource).toContain("width: 350, height: 350");
     expect(ambientSource).toContain("width: 320, height: 320");
-    expect(playerSource).toContain('{!removeBalls && !ultraBatterySaver && <AmbientLights color={wallpaperTheme.accent} active={!isExpanded && appState === "active"} />}');
+    expect(playerSource).toContain('{!removeBalls && !ultraBatterySaver && <AmbientLights color={wallpaperTheme.accent} active={appState === "active"} />}');
+    expect(playerSource).not.toContain('active={!isExpanded && appState === "active"}');
     expect(ambientSource).toContain("if (!active)");
     expect(ambientSource).toContain("driftAnimation.stop()");
     expect(playerSource).not.toContain("!isExpanded && <AmbientLights");
@@ -61,8 +62,8 @@ describe("player visual motion", () => {
   });
 
   it("positions transport controls responsively and prevents Android lyric glyph clipping", () => {
-    expect(playerSource).toContain("styles.appleTransportRow, { top: playerLayout.transportTop");
-    expect(playerSource).toContain("styles.playerBottomActions, { top: playerLayout.bottomActionsTop");
+    expect(playerSource).toContain("styles.appleTransportRow, isLandscape && styles.desktopTransportRow");
+    expect(playerSource).toContain("styles.playerBottomActions, isLandscape && styles.desktopBottomActions");
     expect(playerSource).toContain("styles.playerMetaBlock, { top: playerLayout.metaTop");
     // Lyrics and Playlist share one header that receives the shrinking cover.
     expect(playerSource).toContain("const panelMode = showLyrics || Boolean(playerListMode)");
@@ -78,6 +79,7 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("const maxScroll = Math.max(0, contentHeight.current - viewportHeight.current)");
     expect(lyricsSource).toContain("compactLines: { paddingTop: 0, paddingBottom: 24 }");
     expect(lyricsSource).toContain("lineCenter - viewportHeight.current / 2");
+    expect(lyricsSource).toContain('isActive && { color: "#fff"');
     expect(lyricsSource).toContain("compactLineButton: { minHeight: 68");
     expect(lyricsSource).toContain("activeLineTranslateY");
     expect(lyricsSource).toContain("compactContainer: { paddingHorizontal: 12");
@@ -94,9 +96,17 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain("setCoverLayout");
     expect(playerSource).toContain("const searchWidth = Math.min(190");
     expect(playerSource).toContain("setSettingsOpen");
-    expect(playerSource).toContain('width: searchReveal.interpolate({ inputRange: [0, 1], outputRange: [42, 0] })');
+    expect(playerSource).toContain("!searchOpen && <Animated.View");
+    expect(playerSource).toContain('width: 42');
+    expect(playerSource).toContain('opacity: searchReveal.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })');
     expect(playerSource).toContain("one.removeBalls.v1");
     expect(playerSource).toContain("one.ultraEconomy.v1");
+    expect(playerSource).toContain("one.desktopMode.v1");
+    expect(playerSource).toContain("ScreenOrientation.OrientationLock.LANDSCAPE");
+    expect(playerSource).toContain("computeDesktopPlayerLayout");
+    expect(playerSource).toContain("styles.desktopTrackInfo");
+    expect(playerSource).toContain("styles.desktopProgressArea");
+    expect(settingsSource).toContain('label="Modo desktop (paisagem)"');
     expect(settingsSource).toContain("https://www.instagram.com/onexxe?xtok=MWxjYjB2Z3lmYTE2MA==");
     expect(settingsSource).toContain("⚠️ O app está recebendo atualizações importantes.");
     expect(settingsSource).toContain("Versão {version}");
@@ -110,7 +120,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("const miniPlayerResponder = useMemo");
     expect(playerSource).toContain("if (offset < height * 0.5 || gesture.vy < -0.6) animatePlayerOpenRef.current();");
     expect(playerSource).toContain("appleTransportRow");
-    expect(playerSource).not.toContain("isLandscape = windowWidth > windowHeight");
+    expect(playerSource).toContain("const isLandscape = desktopMode && (playerFrame?.width ?? windowWidth) > (playerFrame?.height ?? windowHeight)");
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
     expect(playerSource).toContain("playerBottomActions");
     expect(playerSource).toContain("playerListMode");
@@ -125,7 +135,8 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("top: playerLayout.headerTop");
     expect(playerSource).toContain("Image.prefetch");
     expect(playerSource).not.toContain("trackSwitchProgress");
-    expect(playerSource).toContain("const stateScale = 1;");
+    expect(playerSource).toContain("const stateScale = 1 + (coverPlayScale.value - 1) * (1 - collapse) * (1 - panel);");
+    expect(playerSource).toContain("visualPlaying ? 1 : 0.94");
     expect(playerSource).toContain("actionSheetEntrance");
     expect(playerSource).toContain("searchReveal");
     expect(playerSource).not.toContain("measureInWindow");
@@ -135,7 +146,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("playerDismissOffset.value = 0;");
     expect(playerSource).toContain("appleTransportButton: { width: 52, height: 64");
     expect(playerSource).not.toContain("playerDismissGesture");
-    expect(playerSource).toContain("computePlayerLayout({");
+    expect(playerSource).toContain("(isLandscape ? computeDesktopPlayerLayout : computePlayerLayout)({");
     expect(playerSource).toContain("const remainingTime = Math.max(0, progressDuration - displayedCurrentTime)");
     expect(playerSource).toContain("-{formatTime(remainingTime)}");
     expect(playerSource).not.toContain("const lyricsProgressTop");

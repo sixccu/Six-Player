@@ -150,6 +150,59 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
   };
 }
 
+/** Landscape player geometry: artwork/metadata on the left, playback controls on the right. */
+export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight, insets: rawInsets }: PlayerLayoutInput): PlayerLayout {
+  const width = Math.max(1, finite(rawWidth, 1));
+  const height = Math.max(1, finite(rawHeight, 1));
+  const insets = {
+    top: Math.max(0, finite(rawInsets.top, 0)),
+    bottom: Math.max(0, finite(rawInsets.bottom, 0)),
+    left: Math.max(0, finite(rawInsets.left, 0)),
+    right: Math.max(0, finite(rawInsets.right, 0)),
+  };
+  const base = computePlayerLayout({ width, height, insets });
+  const contentLeft = insets.left + 24;
+  const contentRight = insets.right + 24;
+  const contentWidth = Math.max(120, width - contentLeft - contentRight);
+  const bottomActionsTop = height - insets.bottom - 10 - PLAYER_BOTTOM_ACTIONS_HEIGHT;
+  const coverAreaHeight = Math.max(88, bottomActionsTop - insets.top - 24);
+  const coverSize = Math.floor(Math.max(72, Math.min(height * 0.39, contentWidth * 0.29, coverAreaHeight * 0.66, 240)));
+  const coverY = insets.top + 12 + Math.max(0, (coverAreaHeight - coverSize - 58) / 2);
+  const coverX = contentLeft;
+  const metaTop = coverY + coverSize + 10;
+  const panelLeft = coverX + coverSize + 32;
+  const progressTop = insets.top + Math.max(56, Math.round((height - insets.top - insets.bottom) * 0.28));
+  const transportTop = Math.min(bottomActionsTop - PLAYER_TRANSPORT_HEIGHT - PLAYER_TRANSPORT_CLEARANCE, progressTop + 88);
+  const headerTop = insets.top + 4;
+  const panelTop = headerTop + PLAYER_HEADER_HEIGHT + 10;
+  const panelBottom = insets.bottom + 12;
+  return {
+    ...base,
+    width,
+    height,
+    contentLeft,
+    contentRight,
+    contentWidth,
+    cover: { x: coverX, y: coverY, size: coverSize },
+    coverRadius: PLAYER_COVER_RADIUS,
+    metaTop,
+    progressGap: 0,
+    progressTop,
+    progressTrackLeft: panelLeft,
+    transportTop,
+    bottomActionsTop,
+    headerTop,
+    headerCover: {
+      x: panelLeft + 28 - PLAYER_PANEL_COVER_SIZE / 2,
+      y: headerTop + PLAYER_HEADER_HEIGHT / 2 - PLAYER_PANEL_COVER_SIZE / 2,
+      size: PLAYER_PANEL_COVER_SIZE,
+    },
+    panelTop,
+    panelBottom,
+    compressed: coverSize < 120 || height < 300,
+  };
+}
+
 /** Linear interpolation shared by the JS tests and the UI-thread cover morph. */
 export function mixPlayerSquare(from: PlayerSquare, to: PlayerSquare, progress: number): PlayerSquare {
   const t = Math.max(0, Math.min(1, progress));

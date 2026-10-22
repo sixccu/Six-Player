@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  computeDesktopPlayerLayout,
   computePlayerLayout,
   mixPlayerSquare,
   MINI_PLAYER_COVER_SIZE,
@@ -68,6 +69,23 @@ describe("player layout", () => {
     expect(layout.headerCover.y).toBeGreaterThanOrEqual(layout.headerTop);
     expect(layout.headerCover.y + layout.headerCover.size).toBeLessThanOrEqual(layout.headerTop + 42);
   });
+
+  it("keeps cover and metadata left with progress, transport and panels on the right in desktop mode", () => {
+    const layout = computeDesktopPlayerLayout({
+      width: 820,
+      height: 360,
+      insets: { top: 24, bottom: 20, left: 0, right: 0 },
+    });
+    const rightColumnLeft = layout.cover.x + layout.cover.size + 28;
+    expect(layout.cover.x).toBeLessThan(rightColumnLeft);
+    expect(layout.metaTop).toBeGreaterThan(layout.cover.y + layout.cover.size);
+    expect(layout.progressTrackLeft).toBeGreaterThan(layout.cover.x + layout.cover.size);
+    expect(rightColumnLeft).toBeLessThan(layout.width - layout.contentRight);
+    expect(layout.transportTop).toBeGreaterThan(layout.progressTop);
+    expect(layout.transportTop + PLAYER_TRANSPORT_HEIGHT + PLAYER_TRANSPORT_CLEARANCE).toBeLessThanOrEqual(layout.bottomActionsTop + 0.001);
+    expect(layout.bottomActionsTop + 52).toBeLessThanOrEqual(layout.height);
+    expect(layout.panelTop).toBeGreaterThan(layout.headerTop + 42);
+  });
 });
 
 describe("track change playback state", () => {
@@ -85,5 +103,11 @@ describe("track change playback state", () => {
     const setActive = playerSource.indexOf("setActiveTrack(nextTrack);", active);
     expect(active).toBeGreaterThan(-1);
     expect(setActive).toBeGreaterThan(active);
+  });
+
+  it("scales the main artwork only from stable playback intent, not track-change animation", () => {
+    expect(playerSource).toContain("const stateScale = 1 + (coverPlayScale.value - 1) * (1 - collapse) * (1 - panel);");
+    expect(playerSource).toContain("visualPlaying ? 1 : 0.94");
+    expect(playerSource).toContain("playIntent ?? Boolean(status?.playing)");
   });
 });

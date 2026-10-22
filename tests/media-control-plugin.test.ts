@@ -190,7 +190,7 @@ describe("media control lifecycle", () => {
   });
 
   it("keeps the player adaptable to split screen and keyboard resizing", () => {
-    expect(configSource).toContain('orientation: "portrait"');
+    expect(configSource).toContain('orientation: "default"');
     expect(configSource).toContain('softwareKeyboardLayoutMode: "resize"');
     expect(playerSource).toContain("const playerCoverSize = Math.floor(");
     expect(playerSource).toContain("const searchWidth = Math.min(190");

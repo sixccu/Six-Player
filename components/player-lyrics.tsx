@@ -126,7 +126,7 @@ export function PlayerLyrics({ result, loading, currentTime, accentColor, compac
             >
               {lines.map((line, index) => {
                 const isActive = syncedMode && index === activeIndex;
-                const lineContent = <Animated.Text allowFontScaling={false} textBreakStrategy="simple" style={[styles.line, isActive && styles.activeLine, isActive && { color: accentColor, opacity: activeEmphasis, transform: [{ translateY: activeLineTranslateY }] }]}>{line.text}</Animated.Text>;
+                const lineContent = <Animated.Text allowFontScaling={false} textBreakStrategy="simple" style={[styles.line, isActive && styles.activeLine, isActive && { color: "#fff", opacity: activeEmphasis, transform: [{ translateY: activeLineTranslateY }] }]}>{line.text}</Animated.Text>;
                 const lineStyle = [styles.lineButton, compact && styles.compactLineButton];
                 const onLayout = (event: { nativeEvent: { layout: { y: number; height: number } } }) => {
                   const { y, height } = event.nativeEvent.layout;
