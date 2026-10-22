@@ -73,8 +73,8 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
   const contentRight = insets.right + 20;
   const contentWidth = Math.max(160, width - contentLeft - contentRight);
   const usableHeight = Math.max(1, height - insets.top - insets.bottom);
-  const coverY = insets.top + 24;
-  const targetTransportTop = insets.top + usableHeight * 0.67;
+  const coverY = insets.top + 44;
+  const targetTransportTop = insets.top + usableHeight * 0.72;
   const safeTransportTop = height - insets.bottom - PLAYER_TRANSPORT_HEIGHT - 16;
   const transportTop = Math.max(coverY + MIN_COVER_SIZE + 148, Math.min(targetTransportTop, safeTransportTop));
   const fixedAfterCover = 16 + PLAYER_META_HEIGHT + 10 + PLAYER_BOTTOM_ACTIONS_HEIGHT + 10 + PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE;

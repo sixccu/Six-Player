@@ -27,15 +27,17 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain("<Modal visible={isExpanded}");
   });
 
-  it("uses the purple-to-pink SVG gradient shown in the player reference", () => {
+  it("uses the animated album-cover background on Android with an SVG fallback", () => {
     expect(playerSource).toContain('<SvgLinearGradient id="one-player-gradient"');
     expect(playerSource).toContain('stopColor="#7718E4"');
     expect(playerSource).toContain('stopColor="#C78184"');
-    expect(playerSource).not.toContain("<SpicyDynamicBackground");
     expect(playerSource).toContain("StyleSheet.absoluteFillObject");
     expect(playerSource).toContain('backgroundColor: "#000"');
     expect(playerSource).not.toContain("PlayerFluidBackground");
     expect(playerSource).not.toContain("fluidBaseColor");
+    expect(playerSource).toContain("<SpicyDynamicBackground");
+    expect(playerSource).toContain("coverUri={activeTrack.coverUri ?? APP_LOGO_URI}");
+    expect(playerSource).toContain('animationEnabled={isExpanded && appState === "active" && !ultraBatterySaver}');
     expect(nativeBackgroundSource).toContain('requireNativeComponent<NativeProps>(VIEW_NAME)');
     expect(nativeBackgroundSource).toContain('Platform.OS === "android"');
     expect(kawarpSource).toContain("RuntimeShader(KAWARP_FUSED_AGSL)");
@@ -82,6 +84,11 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('name="repeat"');
     expect(playerSource).toContain('name="replay-10"');
     expect(playerSource).toContain('name="forward-10"');
+    expect(playerSource).toContain("styles.timeRowAligned");
+    expect(playerSource).toContain('timeRowAligned: { marginLeft: 44, marginRight: 44 }');
+    expect(playerSource).toContain('progressToolbar: { height: 33, flexDirection: "row", alignItems: "center", gap: 8 }');
+    expect(playerSource).toContain("const miniArtworkHandoff = Math.min(1, Math.max(0, (collapse - 0.99) / 0.01));");
+    expect(playerSource).toContain("miniPlayerCoverSlotAnimatedStyle");
     expect(playerSource).toContain('playerCenterPlayButton: { width: 72, height: 72, borderRadius: 36');
     expect(playerSource).toContain('width="10.5" height="34" rx="2" fill={color}');
     expect(lyricsSource).toContain("const maxScroll = Math.max(0, contentHeight.current - viewportHeight.current)");
@@ -109,12 +116,12 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('opacity: searchReveal.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })');
     expect(playerSource).toContain("one.removeBalls.v1");
     expect(playerSource).toContain("one.ultraEconomy.v1");
-    expect(playerSource).toContain("one.desktopMode.v1");
-    expect(playerSource).toContain("ScreenOrientation.OrientationLock.LANDSCAPE");
+    expect(playerSource).not.toContain("one.desktopMode.v1");
+    expect(playerSource).not.toContain("ScreenOrientation");
     expect(playerSource).toContain("computeDesktopPlayerLayout");
     expect(playerSource).toContain("styles.desktopTrackInfo");
     expect(playerSource).toContain("styles.desktopProgressArea");
-    expect(settingsSource).toContain('label="Modo desktop (paisagem)"');
+    expect(settingsSource).not.toContain("Modo desktop");
     expect(settingsSource).toContain("https://www.instagram.com/onexxe?xtok=MWxjYjB2Z3lmYTE2MA==");
     expect(settingsSource).toContain("⚠️ O app está recebendo atualizações importantes.");
     expect(settingsSource).toContain("Versão {version}");
@@ -128,7 +135,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("const miniPlayerResponder = useMemo");
     expect(playerSource).toContain("if (offset < height * 0.5 || gesture.vy < -0.6) animatePlayerOpenRef.current();");
     expect(playerSource).toContain("playerControlRow");
-    expect(playerSource).toContain("const isLandscape = desktopMode && (playerFrame?.width ?? windowWidth) > (playerFrame?.height ?? windowHeight)");
+    expect(playerSource).toContain("const isLandscape = (playerFrame?.width ?? windowWidth) > (playerFrame?.height ?? windowHeight)");
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
     expect(playerSource).toContain("playerUtilityActions");
     expect(playerSource).toContain("playerListMode");

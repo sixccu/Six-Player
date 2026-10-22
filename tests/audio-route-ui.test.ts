@@ -31,6 +31,9 @@ describe("audio route and refinement safeguards", () => {
     expect(playerSource).toContain("styles.miniPlayerBar");
     // The translucent mini player follows the sheet without rounded corners.
     expect(playerSource).toContain('miniPlayerBar: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 20, backgroundColor: "rgba(255,255,255,0.07)", borderRadius: 0, borderWidth: 0');
+    expect(playerSource).toContain("bottom: insets.bottom, left: 0, right: 0");
+    expect(playerSource).toContain("miniPlayerCoverSlotAnimatedStyle");
+    expect(playerSource).toContain("miniPlayerCoverImage: { width: \"100%\", height: \"100%\" }");
     expect(playerSource).toContain("miniPlayerBarAnimatedStyle");
     expect(playerSource).not.toContain('id: "player", title: "Player"');
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");

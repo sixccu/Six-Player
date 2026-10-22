@@ -11,11 +11,9 @@ export type PlayerSettingsPopoverProps = {
   accentBorder: string;
   removeBalls: boolean;
   ultraBatterySaver: boolean;
-  desktopMode: boolean;
   togglesReady: boolean;
   onToggleRemoveBalls: () => void;
   onToggleUltraBatterySaver: () => void;
-  onToggleDesktopMode: () => void;
 };
 
 function SettingsToggle({
@@ -61,11 +59,9 @@ export function PlayerSettingsPopover({
   accentBorder,
   removeBalls,
   ultraBatterySaver,
-  desktopMode,
   togglesReady,
   onToggleRemoveBalls,
   onToggleUltraBatterySaver,
-  onToggleDesktopMode,
 }: PlayerSettingsPopoverProps) {
   if (!visible) return null;
 
@@ -86,7 +82,6 @@ export function PlayerSettingsPopover({
       <View style={styles.separator} />
       <SettingsToggle label="Remover bolas" value={removeBalls} accentColor={accentColor} disabled={!togglesReady} onPress={onToggleRemoveBalls} />
       <SettingsToggle label="Economizar bateria ultra" value={ultraBatterySaver} accentColor={accentColor} disabled={!togglesReady} onPress={onToggleUltraBatterySaver} />
-      <SettingsToggle label="Modo desktop (paisagem)" value={desktopMode} accentColor={accentColor} disabled={!togglesReady} onPress={onToggleDesktopMode} />
 
       <View style={styles.separator} />
       <Text style={styles.warning}>

@@ -32,11 +32,12 @@ describe("player layout", () => {
   it("uses a large centered cover and reserves separate rows for utility, seek, and transport controls", () => {
     const layout = computePlayerLayout(fullScreen);
     expect(layout.compressed).toBe(false);
-    expect(layout.cover.y).toBe(fullScreen.insets.top + 24);
+    expect(layout.cover.y).toBe(fullScreen.insets.top + 44);
     expect(layout.cover.size).toBeLessThan(layout.contentWidth * 0.75);
     expect(layout.metaTop).toBe(layout.cover.y + layout.cover.size + 16);
     expect(layout.utilityActionsTop).toBeGreaterThan(layout.metaTop + 52);
     expect(layout.progressTrackLeft).toBe(layout.contentLeft + 68);
+    expect(layout.transportTop).toBeCloseTo(fullScreen.insets.top + (fullScreen.height - fullScreen.insets.top - fullScreen.insets.bottom) * 0.72);
     expectNoCollisions(layout);
   });
 
@@ -74,7 +75,7 @@ describe("player layout", () => {
     expect(layout.headerCover.y + layout.headerCover.size).toBeLessThanOrEqual(layout.headerTop + 42);
   });
 
-  it("keeps cover and metadata left with progress, transport and panels on the right in desktop mode", () => {
+  it("keeps cover and metadata left with progress, transport and panels on the right in landscape layout", () => {
     const layout = computeDesktopPlayerLayout({
       width: 820,
       height: 360,
