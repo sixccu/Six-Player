@@ -29,15 +29,16 @@ function expectNoCollisions(layout: ReturnType<typeof computePlayerLayout>) {
 }
 
 describe("player layout", () => {
-  it("uses a large centered cover and reserves separate rows for utility, seek, and transport controls", () => {
+  it("uses a larger centered cover and places playback controls lower without collisions", () => {
     const layout = computePlayerLayout(fullScreen);
     expect(layout.compressed).toBe(false);
-    expect(layout.cover.y).toBe(fullScreen.insets.top + 44);
-    expect(layout.cover.size).toBeLessThan(layout.contentWidth * 0.75);
+    expect(layout.cover.y).toBeCloseTo(fullScreen.insets.top + (fullScreen.height - fullScreen.insets.top - fullScreen.insets.bottom) * 0.16);
+    expect(layout.cover.size).toBeGreaterThan(layout.contentWidth * 0.75);
+    expect(layout.cover.x + layout.cover.size / 2).toBeCloseTo(fullScreen.width / 2);
     expect(layout.metaTop).toBe(layout.cover.y + layout.cover.size + 16);
     expect(layout.utilityActionsTop).toBeGreaterThan(layout.metaTop + 52);
-    expect(layout.progressTrackLeft).toBe(layout.contentLeft + 68);
-    expect(layout.transportTop).toBeCloseTo(fullScreen.insets.top + (fullScreen.height - fullScreen.insets.top - fullScreen.insets.bottom) * 0.72);
+    expect(layout.progressTrackLeft).toBe(layout.contentLeft + 24);
+    expect(layout.transportTop).toBeCloseTo(fullScreen.insets.top + (fullScreen.height - fullScreen.insets.top - fullScreen.insets.bottom) * 0.86);
     expectNoCollisions(layout);
   });
 
@@ -96,7 +97,8 @@ describe("player layout", () => {
 describe("track change playback state", () => {
   it("keeps the play/pause button steady while the next song loads", () => {
     expect(playerSource).toContain("const visualPlaying = playIntent ?? Boolean(status?.playing);");
-    expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={34} color="#79245F" />');
+    expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={40} />');
+    expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={34} />');
     expect(playerSource).toContain("updatePlayIntent(shouldPlay ? true : null);");
     expect(playerSource).not.toContain("playing={Boolean(status?.playing)}");
   });

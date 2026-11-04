@@ -39,8 +39,6 @@ export const PLAYER_SEEK_AREA_HEIGHT = 56;
 export const PLAYER_TRANSPORT_HEIGHT = 72;
 export const PLAYER_BOTTOM_ACTIONS_HEIGHT = 44;
 export const PLAYER_BOTTOM_ACTIONS_GAP = 10;
-export const PLAYER_SEEK_BUTTON_SIZE = 36;
-export const PLAYER_SEEK_GAP = 8;
 export const PLAYER_TRANSPORT_CLEARANCE = 12;
 export const PLAYER_HEADER_HEIGHT = 42;
 export const PLAYER_PANEL_COVER_SIZE = 36;
@@ -73,13 +71,13 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
   const contentRight = insets.right + 20;
   const contentWidth = Math.max(160, width - contentLeft - contentRight);
   const usableHeight = Math.max(1, height - insets.top - insets.bottom);
-  const coverY = insets.top + 44;
-  const targetTransportTop = insets.top + usableHeight * 0.72;
+  const coverY = insets.top + usableHeight * 0.16;
+  const targetTransportTop = insets.top + usableHeight * 0.86;
   const safeTransportTop = height - insets.bottom - PLAYER_TRANSPORT_HEIGHT - 16;
   const transportTop = Math.max(coverY + MIN_COVER_SIZE + 148, Math.min(targetTransportTop, safeTransportTop));
   const fixedAfterCover = 16 + PLAYER_META_HEIGHT + 10 + PLAYER_BOTTOM_ACTIONS_HEIGHT + 10 + PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE;
   const maxCoverForStack = Math.max(MIN_COVER_SIZE, transportTop - coverY - fixedAfterCover);
-  const desiredCover = Math.min(contentWidth * 0.68, usableHeight * 0.36, 320);
+  const desiredCover = Math.min(contentWidth * 0.92, usableHeight * 0.46, 400);
   const coverSize = Math.floor(Math.max(MIN_COVER_SIZE, Math.min(desiredCover, maxCoverForStack)));
   const coverX = contentLeft + (contentWidth - coverSize) / 2;
   const metaTop = coverY + coverSize + 16;
@@ -112,7 +110,7 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
     utilityActionsTop,
     progressGap: 0,
     progressTop,
-    progressTrackLeft: contentLeft + 24 + PLAYER_SEEK_BUTTON_SIZE + PLAYER_SEEK_GAP,
+    progressTrackLeft: contentLeft + 24,
     transportTop,
     bottomActionsTop: transportTop,
     headerTop,
@@ -159,7 +157,7 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
     utilityActionsTop,
     progressGap: 0,
     progressTop,
-    progressTrackLeft: panelLeft + 24 + PLAYER_SEEK_BUTTON_SIZE + PLAYER_SEEK_GAP,
+    progressTrackLeft: panelLeft + 24,
     transportTop,
     bottomActionsTop: transportTop,
     headerTop,
