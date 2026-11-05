@@ -68,7 +68,7 @@ describe("player visual motion", () => {
     expect(nativeViewSource).toContain("renderer.prepareImage(decoded, blurIntensity = 60)");
   });
 
-  it("shows text navigation and three transport controls, without separate ten-second jump buttons", () => {
+  it("shows custom lyrics and playlist buttons below the transport controls", () => {
     expect(playerSource).toContain("styles.playerControlRow, { top: playerLayout.transportTop");
     expect(playerSource).toContain("styles.playerUtilityActions");
     expect(playerSource).toContain("styles.playerMetaBlock, { top: playerLayout.metaTop");
@@ -78,8 +78,15 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("styles.playerPanelHeaderBar, { top: playerLayout.headerTop");
     expect(playerSource).not.toContain("setPlayerListHeaderLayout");
     expect(playerSource).toContain('playerUtilityButton: { width: 40, height: 42');
-    expect(playerSource).toContain('playerTextNavigationLabel}>Playlist</Text>');
-    expect(playerSource).toContain('playerTextNavigationLabel}>Letras</Text>');
+    expect(playerSource).not.toContain('playerTextNavigationLabel}>Playlist</Text>');
+    expect(playerSource).not.toContain('playerTextNavigationLabel}>Letras</Text>');
+    expect(playerSource).toContain('require("../../assets/images/player-lyrics-button.png")');
+    expect(playerSource).toContain('require("../../assets/images/player-playlist-button.png")');
+    expect(playerSource).toContain('accessibilityLabel="Abrir letras sincronizadas"');
+    expect(playerSource).toContain('accessibilityLabel="Abrir playlist"');
+    expect(playerSource).toContain("styles.playerModeButtons");
+    expect(playerSource).toContain("top: playerLayout.bottomActionsTop");
+    expect(playerSource).toContain("left: playerLayout.progressTrackLeft, width: Math.max(0, playerLayout.contentWidth - 48)");
     expect(playerSource).not.toContain('name="chat-bubble-outline"');
     expect(playerSource).not.toContain('name="reorder"');
     expect(playerSource).not.toContain('name="headphones"');
@@ -162,7 +169,7 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain("lyricsSwipeResponder");
     expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');
     expect(playerSource).toContain('name="keyboard-arrow-down"');
-    expect(playerSource).toContain('playerTextNavigationLabel}>Letras</Text>');
+    expect(playerSource).toContain('require("../../assets/images/player-lyrics-button.png")');
     expect(playerSource).toContain("playerUtilityActions");
     expect(playerSource).toContain('pointerEvents={isExpanded && !panelMode ? "auto" : "none"}');
     expect(playerSource).toContain("top: playerLayout.headerTop");

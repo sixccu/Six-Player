@@ -104,6 +104,15 @@ describe("media control lifecycle", () => {
     expect(playConfirmation).toBeGreaterThan(metadata);
   });
 
+  it("restores playback after a background interruption only when playback was intended", () => {
+    expect(playerSource).toContain("const backgroundPlaybackIntentRef = useRef(false)");
+    expect(playerSource).toContain("if (statusRef.current?.playing) backgroundPlaybackIntentRef.current = true;");
+    expect(playerSource).toContain("const shouldResumeBackgroundPlayback = backgroundPlaybackIntentRef.current;");
+    expect(playerSource).toContain("if (shouldResumeBackgroundPlayback && activeTrackRef.current && !trackHasEnded && !playbackTransitionRef.current)");
+    expect(playerSource).toContain('backgroundPlaybackIntentRef.current = false;\n                if (statusRef.current?.playing) void audioPlayer.pause();');
+    expect(playerSource).toContain('backgroundPlaybackIntentRef.current = false;\n                audioPlayer.pause();');
+  });
+
   it("leaves foreground-service permissions to the media-control plugin", () => {
     expect(configSource).not.toMatch(/\"FOREGROUND_SERVICE\"/);
     expect(configSource).not.toMatch(/\"FOREGROUND_SERVICE_MEDIA_PLAYBACK\"/);

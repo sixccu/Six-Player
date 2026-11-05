@@ -39,6 +39,7 @@ export const PLAYER_SEEK_AREA_HEIGHT = 56;
 export const PLAYER_TRANSPORT_HEIGHT = 72;
 export const PLAYER_BOTTOM_ACTIONS_HEIGHT = 44;
 export const PLAYER_BOTTOM_ACTIONS_GAP = 10;
+export const PLAYER_MODE_BUTTONS_HEIGHT = 52;
 export const PLAYER_TRANSPORT_CLEARANCE = 12;
 export const PLAYER_HEADER_HEIGHT = 42;
 export const PLAYER_PANEL_COVER_SIZE = 36;
@@ -72,17 +73,18 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
   const contentWidth = Math.max(160, width - contentLeft - contentRight);
   const usableHeight = Math.max(1, height - insets.top - insets.bottom);
   const coverY = insets.top + usableHeight * 0.14;
-  const targetTransportTop = insets.top + usableHeight * 0.84;
-  const safeTransportTop = height - insets.bottom - PLAYER_TRANSPORT_HEIGHT - 16;
+  const targetTransportTop = insets.top + usableHeight * 0.8;
+  const safeTransportTop = height - insets.bottom - PLAYER_TRANSPORT_HEIGHT - PLAYER_MODE_BUTTONS_HEIGHT - 24;
   const transportTop = Math.max(coverY + MIN_COVER_SIZE + 148, Math.min(targetTransportTop, safeTransportTop));
-  const fixedAfterCover = 16 + PLAYER_META_HEIGHT + 10 + PLAYER_BOTTOM_ACTIONS_HEIGHT + 18 + PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE;
+  const fixedAfterCover = 16 + PLAYER_BOTTOM_ACTIONS_HEIGHT + 8 + PLAYER_META_HEIGHT + 10 + PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE;
   const maxCoverForStack = Math.max(MIN_COVER_SIZE, transportTop - coverY - fixedAfterCover);
   const desiredCover = Math.min(contentWidth * 0.98, usableHeight * 0.52, 440);
   const coverSize = Math.floor(Math.max(MIN_COVER_SIZE, Math.min(desiredCover, maxCoverForStack)));
   const coverX = contentLeft + (contentWidth - coverSize) / 2;
-  const metaTop = coverY + coverSize + 16;
-  const utilityActionsTop = metaTop + PLAYER_META_HEIGHT + PLAYER_BOTTOM_ACTIONS_GAP;
-  const progressTop = utilityActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT + 18;
+  const utilityActionsTop = coverY + coverSize + 16;
+  const metaTop = utilityActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT + 8;
+  const progressTop = metaTop + PLAYER_META_HEIGHT + 10;
+  const bottomActionsTop = height - insets.bottom - PLAYER_MODE_BUTTONS_HEIGHT - 12;
   const headerTop = insets.top + 4;
   const headerCover = {
     x: contentLeft + 28 - PLAYER_PANEL_COVER_SIZE / 2,
@@ -112,7 +114,7 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
     progressTop,
     progressTrackLeft: contentLeft + 24,
     transportTop,
-    bottomActionsTop: transportTop,
+    bottomActionsTop,
     headerTop,
     headerCover,
     panelTop,
@@ -133,7 +135,7 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
   const contentRight = insets.right + 24;
   const contentWidth = Math.max(120, width - contentLeft - contentRight);
   const utilityActionsTop = insets.top + 58;
-  const transportTop = height - insets.bottom - PLAYER_TRANSPORT_HEIGHT - 16;
+  const transportTop = height - insets.bottom - PLAYER_TRANSPORT_HEIGHT - PLAYER_MODE_BUTTONS_HEIGHT - 24;
   const coverAreaHeight = Math.max(88, transportTop - insets.top - 24);
   const coverSize = Math.floor(Math.max(72, Math.min(height * 0.39, contentWidth * 0.29, coverAreaHeight * 0.66, 240)));
   const coverY = insets.top + 12 + Math.max(0, (coverAreaHeight - coverSize - 58) / 2);
@@ -159,7 +161,7 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
     progressTop,
     progressTrackLeft: panelLeft + 24,
     transportTop,
-    bottomActionsTop: transportTop,
+    bottomActionsTop: height - insets.bottom - PLAYER_MODE_BUTTONS_HEIGHT - 12,
     headerTop,
     headerCover: {
       x: panelLeft + 28 - PLAYER_PANEL_COVER_SIZE / 2,

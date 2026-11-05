@@ -6,6 +6,8 @@ import {
   mixPlayerSquare,
   MINI_PLAYER_COVER_SIZE,
   PLAYER_BOTTOM_ACTIONS_HEIGHT,
+  PLAYER_META_HEIGHT,
+  PLAYER_MODE_BUTTONS_HEIGHT,
   PLAYER_SEEK_AREA_HEIGHT,
   PLAYER_TRANSPORT_CLEARANCE,
   PLAYER_TRANSPORT_HEIGHT,
@@ -19,27 +21,30 @@ const fullScreen = { width: 480, height: 1061, insets: { top: 28, bottom: 20, le
 function expectNoCollisions(layout: ReturnType<typeof computePlayerLayout>) {
   expect(layout.cover.y).toBeGreaterThanOrEqual(24);
   expect(layout.metaTop).toBeGreaterThan(layout.cover.y + layout.cover.size);
-  expect(layout.utilityActionsTop).toBeGreaterThan(layout.metaTop + 52);
+  expect(layout.utilityActionsTop).toBeGreaterThan(layout.cover.y + layout.cover.size);
+  expect(layout.metaTop).toBeGreaterThan(layout.utilityActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT);
   expect(layout.progressTop).toBeGreaterThan(layout.metaTop);
   expect(layout.progressTop + PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE).toBeLessThanOrEqual(layout.transportTop + 0.001);
-  expect(layout.bottomActionsTop).toBe(layout.transportTop);
+  expect(layout.bottomActionsTop).toBeGreaterThanOrEqual(layout.transportTop + PLAYER_TRANSPORT_HEIGHT + 12);
+  expect(layout.bottomActionsTop + PLAYER_MODE_BUTTONS_HEIGHT).toBeLessThanOrEqual(layout.height - 12);
   expect(layout.transportTop + PLAYER_TRANSPORT_HEIGHT).toBeLessThanOrEqual(layout.height);
   expect(PLAYER_BOTTOM_ACTIONS_HEIGHT).toBe(44);
   expect(layout.panelTop).toBeGreaterThan(layout.headerTop + 42);
 }
 
 describe("player layout", () => {
-  it("uses a larger centered cover, lowers the timeline, and raises playback controls without collisions", () => {
+  it("keeps the cover fixed, places metadata beside the timeline, and reserves the bottom buttons without collisions", () => {
     const layout = computePlayerLayout(fullScreen);
     expect(layout.compressed).toBe(false);
     expect(layout.cover.y).toBeCloseTo(fullScreen.insets.top + (fullScreen.height - fullScreen.insets.top - fullScreen.insets.bottom) * 0.14);
     expect(layout.cover.size).toBeGreaterThan(layout.contentWidth * 0.9);
     expect(layout.cover.x + layout.cover.size / 2).toBeCloseTo(fullScreen.width / 2);
-    expect(layout.metaTop).toBe(layout.cover.y + layout.cover.size + 16);
-    expect(layout.utilityActionsTop).toBeGreaterThan(layout.metaTop + 52);
+    expect(layout.utilityActionsTop).toBe(layout.cover.y + layout.cover.size + 16);
+    expect(layout.metaTop).toBe(layout.utilityActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT + 8);
+    expect(layout.progressTop).toBe(layout.metaTop + PLAYER_META_HEIGHT + 10);
     expect(layout.progressTrackLeft).toBe(layout.contentLeft + 24);
-    expect(layout.progressTop).toBe(layout.utilityActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT + 18);
-    expect(layout.transportTop).toBeCloseTo(fullScreen.insets.top + (fullScreen.height - fullScreen.insets.top - fullScreen.insets.bottom) * 0.84);
+    expect(layout.bottomActionsTop).toBe(fullScreen.height - fullScreen.insets.bottom - PLAYER_MODE_BUTTONS_HEIGHT - 12);
+    expect(layout.transportTop).toBeCloseTo(fullScreen.insets.top + (fullScreen.height - fullScreen.insets.top - fullScreen.insets.bottom) * 0.8);
     expectNoCollisions(layout);
   });
 
