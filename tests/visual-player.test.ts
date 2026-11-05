@@ -12,32 +12,27 @@ const lyricsSource = readFileSync("components/player-lyrics.tsx", "utf8");
 const settingsSource = readFileSync("components/player-settings.tsx", "utf8");
 
 describe("player visual motion", () => {
-  it("keeps the smaller ambient lights mounted while the player moves", () => {
+  it("removes decorative bubble lights from the app background", () => {
     expect(ambientSource).toContain("styles.ambientOne");
     expect(ambientSource).toContain("styles.ambientTwo");
     expect(ambientSource).not.toContain("styles.ambientThree");
     expect(ambientSource).toContain("width: 350, height: 350");
     expect(ambientSource).toContain("width: 320, height: 320");
-    expect(playerSource).toContain('{!removeBalls && !ultraBatterySaver && <AmbientLights color={wallpaperTheme.accent} active={appState === "active"} />}');
-    expect(playerSource).not.toContain('active={!isExpanded && appState === "active"}');
-    expect(ambientSource).toContain("if (!active)");
-    expect(ambientSource).toContain("driftAnimation.stop()");
-    expect(playerSource).not.toContain("!isExpanded && <AmbientLights");
+    expect(playerSource).not.toContain("AmbientLights");
+    expect(playerSource).not.toContain("SpicyDynamicBackground");
     // The player is an in-window layer (no Modal window that dims the lights).
     expect(playerSource).not.toContain("<Modal visible={isExpanded}");
   });
 
-  it("uses the animated album-cover background on Android with an SVG fallback", () => {
+  it("uses a calm monochrome gradient instead of animated background bubbles", () => {
     expect(playerSource).toContain('<SvgLinearGradient id="one-player-gradient"');
-    expect(playerSource).toContain('stopColor="#7718E4"');
-    expect(playerSource).toContain('stopColor="#C78184"');
+    expect(playerSource).toContain('stopColor="#292929"');
+    expect(playerSource).toContain('stopColor="#080808"');
     expect(playerSource).toContain("StyleSheet.absoluteFillObject");
     expect(playerSource).toContain('backgroundColor: "#000"');
     expect(playerSource).not.toContain("PlayerFluidBackground");
     expect(playerSource).not.toContain("fluidBaseColor");
-    expect(playerSource).toContain("<SpicyDynamicBackground");
-    expect(playerSource).toContain("coverUri={activeTrack.coverUri ?? APP_LOGO_URI}");
-    expect(playerSource).toContain('animationEnabled={isExpanded && appState === "active" && !ultraBatterySaver}');
+    expect(playerSource).not.toContain("<SpicyDynamicBackground");
     expect(nativeBackgroundSource).toContain('requireNativeComponent<NativeProps>(VIEW_NAME)');
     expect(nativeBackgroundSource).toContain('Platform.OS === "android"');
     expect(kawarpSource).toContain("RuntimeShader(KAWARP_FUSED_AGSL)");
@@ -68,7 +63,7 @@ describe("player visual motion", () => {
     expect(nativeViewSource).toContain("renderer.prepareImage(decoded, blurIntensity = 60)");
   });
 
-  it("shows custom lyrics and playlist buttons below the transport controls", () => {
+  it("shows a queue button beside favorite and more controls on the track line", () => {
     expect(playerSource).toContain("styles.playerControlRow, { top: playerLayout.transportTop");
     expect(playerSource).toContain("styles.playerUtilityActions");
     expect(playerSource).toContain("styles.playerMetaBlock, { top: playerLayout.metaTop");
@@ -80,13 +75,11 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('playerUtilityButton: { width: 40, height: 42');
     expect(playerSource).not.toContain('playerTextNavigationLabel}>Playlist</Text>');
     expect(playerSource).not.toContain('playerTextNavigationLabel}>Letras</Text>');
-    expect(playerSource).toContain('require("../../assets/images/player-lyrics-button.png")');
-    expect(playerSource).toContain('require("../../assets/images/player-playlist-button.png")');
-    expect(playerSource).toContain('accessibilityLabel="Abrir letras sincronizadas"');
-    expect(playerSource).toContain('accessibilityLabel="Abrir playlist"');
-    expect(playerSource).toContain("styles.playerModeButtons");
-    expect(playerSource).toContain("top: playerLayout.bottomActionsTop");
-    expect(playerSource).toContain("left: playerLayout.progressTrackLeft, width: Math.max(0, playerLayout.contentWidth - 48)");
+    expect(playerSource).toContain('name="queue-music"');
+    expect(playerSource).toContain('accessibilityLabel="Abrir fila de reprodução"');
+    expect(playerSource).not.toContain("styles.playerModeButtons");
+    expect(playerSource).toContain("top: playerLayout.metaTop + 2");
+    expect(playerSource).toContain("left: playerLayout.progressTrackLeft, width: Math.max(0, playerLayout.contentWidth - 144)");
     expect(playerSource).not.toContain('name="chat-bubble-outline"');
     expect(playerSource).not.toContain('name="reorder"');
     expect(playerSource).not.toContain('name="headphones"');
@@ -104,8 +97,8 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("styles.timeRowAligned");
     expect(playerSource).toContain('timeRowAligned: { marginLeft: 0, marginRight: 0 }');
     expect(playerSource).toContain('progressToolbar: { height: 33, flexDirection: "row", alignItems: "center", gap: 8 }');
-    expect(playerSource).toContain("const miniArtworkHandoff = Math.min(1, Math.max(0, (collapse - 0.99) / 0.01));");
-    expect(playerSource).toContain("(collapse - 0.99) / 0.01");
+    expect(playerSource).toContain("const miniArtworkHandoff = Math.min(1, Math.max(0, (collapse - 0.45) / 0.1));");
+    expect(playerSource).toContain("(collapse - 0.45) / 0.1");
     expect(playerSource).toContain("miniPlayerCoverSlotAnimatedStyle");
     expect(playerSource).toContain('playerCenterPlayButton: { width: 60, height: 60, borderRadius: 30');
     expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={48} />');
@@ -128,7 +121,7 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("lineHeight: 32");
     expect(lyricsSource).toContain("lineHeight: 38");
   });
-  it("keeps touch-only playback, cover gestures, search, and landscape layout", () => {
+  it("keeps touch playback and cover gestures while hiding obsolete power settings", () => {
     expect(playerSource).toContain("sourceTransitionQueueRef");
     expect(playerSource).toContain("const coverMorphAnimatedStyle = useAnimatedStyle");
     expect(playerSource).toContain("const x = expandedX + (morphMiniX - expandedX) * collapse;");
@@ -139,8 +132,9 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("!searchOpen && <Animated.View");
     expect(playerSource).toContain('width: 42');
     expect(playerSource).toContain('opacity: searchReveal.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })');
-    expect(playerSource).toContain("one.removeBalls.v1");
-    expect(playerSource).toContain("one.ultraEconomy.v1");
+    expect(playerSource).not.toContain("one.removeBalls.v1");
+    expect(playerSource).not.toContain("one.ultraEconomy.v1");
+    expect(settingsSource).not.toContain("Economizar bateria ultra");
     expect(playerSource).not.toContain("one.desktopMode.v1");
     expect(playerSource).not.toContain("ScreenOrientation");
     expect(playerSource).toContain("computeDesktopPlayerLayout");
@@ -169,7 +163,6 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain("lyricsSwipeResponder");
     expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');
     expect(playerSource).toContain('name="keyboard-arrow-down"');
-    expect(playerSource).toContain('require("../../assets/images/player-lyrics-button.png")');
     expect(playerSource).toContain("playerUtilityActions");
     expect(playerSource).toContain('pointerEvents={isExpanded && !panelMode ? "auto" : "none"}');
     expect(playerSource).toContain("top: playerLayout.headerTop");

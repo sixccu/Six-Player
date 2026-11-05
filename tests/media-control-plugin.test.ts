@@ -198,8 +198,10 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain("for (let start = 0; start < audioAssets.length; start += 8)");
   });
 
-  it("keeps the player adaptable to split screen and keyboard resizing", () => {
-    expect(configSource).toContain('orientation: "default"');
+  it("locks the app to portrait while preserving keyboard resizing", () => {
+    expect(configSource).toContain('orientation: "portrait"');
+    expect(configSource).toContain("requireFullScreen: true");
+    expect(configSource).toContain("UIInterfaceOrientationPortrait");
     expect(configSource).toContain('softwareKeyboardLayoutMode: "resize"');
     expect(playerSource).toContain("const playerCoverSize = Math.floor(");
     expect(playerSource).toContain("const searchWidth = Math.min(190");

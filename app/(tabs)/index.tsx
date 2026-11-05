@@ -39,8 +39,6 @@ import ReanimatedAnimated, {
   withTiming,
 } from "react-native-reanimated";
 import { ScreenContainer } from "@/components/screen-container";
-import { AmbientLights } from "@/components/ambient-lights";
-import { SpicyDynamicBackground } from "@/components/spicy-dynamic-background";
 import { PlayerLyrics } from "@/components/player-lyrics";
 import { PlayerSettingsPopover } from "@/components/player-settings";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -512,9 +510,6 @@ export default function HomeScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [removeBalls, setRemoveBalls] = useState(false);
-  const [ultraBatterySaver, setUltraBatterySaver] = useState(false);
-  const [visualSettingsReady, setVisualSettingsReady] = useState(false);
   const searchInputRef = useRef<TextInput>(null);
   const [activeTrack, setActiveTrack] = useState<Track | null>(null);
   const [actionTrack, setActionTrack] = useState<Track | null>(null);
@@ -669,7 +664,7 @@ export default function HomeScreen() {
     const radius = expandedRadius + (MINI_PLAYER_COVER_RADIUS - expandedRadius) * collapse;
     const stateScale = 1 + (coverPlayScale.value - 1) * (1 - collapse) * (1 - panel);
     const scale = Math.max(0.01, (size / morphNormalSize) * stateScale);
-    const miniArtworkHandoff = Math.min(1, Math.max(0, (collapse - 0.99) / 0.01));
+    const miniArtworkHandoff = Math.min(1, Math.max(0, (collapse - 0.45) / 0.1));
     return {
       opacity: 1 - miniArtworkHandoff,
       borderRadius: radius / scale,
@@ -686,7 +681,7 @@ export default function HomeScreen() {
   }, [morphHeight]);
   const miniPlayerCoverSlotAnimatedStyle = useAnimatedStyle(() => {
     const collapse = Math.min(1, Math.max(0, playerDismissOffset.value / Math.max(1, morphHeight)));
-    return { opacity: Math.min(1, Math.max(0, (collapse - 0.99) / 0.01)) };
+    return { opacity: Math.min(1, Math.max(0, (collapse - 0.45) / 0.1)) };
   }, [morphHeight]);
   const miniPlayerBarAnimatedStyle = useAnimatedStyle(() => {
     const collapse = Math.min(1, Math.max(0, playerDismissOffset.value / Math.max(1, morphHeight)));
@@ -857,21 +852,6 @@ export default function HomeScreen() {
   useEffect(() => {
     void AsyncStorage.setItem("one.favoriteTrackIds.v1", JSON.stringify(favoriteTrackIds)).catch(() => undefined);
   }, [favoriteTrackIds]);
-
-  useEffect(() => {
-    let mounted = true;
-    Promise.all([
-      AsyncStorage.getItem("one.removeBalls.v1"),
-      AsyncStorage.getItem("one.ultraEconomy.v1"),
-    ]).then(([removeBallsValue, ultraEconomyValue]) => {
-      if (!mounted) return;
-      setRemoveBalls(removeBallsValue === "true");
-      setUltraBatterySaver(ultraEconomyValue === "true");
-    }).catch(() => undefined).finally(() => {
-      if (mounted) setVisualSettingsReady(true);
-    });
-    return () => { mounted = false; };
-  }, []);
 
   useEffect(() => {
     if (Platform.OS === "web") return;
@@ -1826,7 +1806,6 @@ export default function HomeScreen() {
     >
     <ScreenContainer edges={["bottom"]} containerClassName="bg-black">
         <View style={[styles.screen, isLandscape && styles.screenLandscape]}>
-          {!removeBalls && !ultraBatterySaver && <AmbientLights color={wallpaperTheme.accent} active={appState === "active"} />}
           <View style={[styles.header, { justifyContent: "flex-end" }]}>
           <View style={styles.headerActions}>
             {!searchOpen && <Animated.View
@@ -1867,19 +1846,6 @@ export default function HomeScreen() {
           version={Constants.expoConfig?.version ?? "1.0.0"}
           accentColor={wallpaperTheme.accentText}
           accentBorder={wallpaperTheme.accentBorder}
-          removeBalls={removeBalls}
-          ultraBatterySaver={ultraBatterySaver}
-          togglesReady={visualSettingsReady}
-          onToggleRemoveBalls={() => {
-            const next = !removeBalls;
-            setRemoveBalls(next);
-            void AsyncStorage.setItem("one.removeBalls.v1", String(next)).catch(() => undefined);
-          }}
-          onToggleUltraBatterySaver={() => {
-            const next = !ultraBatterySaver;
-            setUltraBatterySaver(next);
-            void AsyncStorage.setItem("one.ultraEconomy.v1", String(next)).catch(() => undefined);
-          }}
         />
         {loading ? <ActivityIndicator color="#fff" style={styles.loader} /> : visibleTracks.length === 0 ? (
           <ScrollView
@@ -1935,25 +1901,16 @@ export default function HomeScreen() {
         {...playerVerticalResponder.panHandlers}
       >
         <ReanimatedAnimated.View pointerEvents={isExpanded ? "auto" : "none"} accessibilityViewIsModal={isExpanded} style={[styles.playerScreen, { height: playerLayout.height }, playerSheetAnimatedStyle]}>
-          {Platform.OS === "android" ? (
-            <SpicyDynamicBackground
-              style={StyleSheet.absoluteFillObject}
-              coverUri={activeTrack.coverUri ?? APP_LOGO_URI}
-              isPlaying={visualPlaying}
-              animationEnabled={isExpanded && appState === "active" && !ultraBatterySaver}
-            />
-          ) : (
-            <Svg pointerEvents="none" width="100%" height="100%" style={StyleSheet.absoluteFillObject}>
-              <Defs>
-                <SvgLinearGradient id="one-player-gradient" x1="0" y1="0" x2="0" y2="1">
-                  <Stop offset="0%" stopColor="#7718E4" />
-                  <Stop offset="55%" stopColor="#922D9D" />
-                  <Stop offset="100%" stopColor="#C78184" />
-                </SvgLinearGradient>
-              </Defs>
-              <Rect x="0" y="0" width="100%" height="100%" fill="url(#one-player-gradient)" />
-            </Svg>
-          )}
+          <Svg pointerEvents="none" width="100%" height="100%" style={StyleSheet.absoluteFillObject}>
+            <Defs>
+              <SvgLinearGradient id="one-player-gradient" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0%" stopColor="#292929" />
+                <Stop offset="55%" stopColor="#171717" />
+                <Stop offset="100%" stopColor="#080808" />
+              </SvgLinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height="100%" fill="url(#one-player-gradient)" />
+          </Svg>
           <Animated.View pointerEvents={panelMode ? "auto" : "none"} style={[styles.playerPanelHeaderBar, { top: playerLayout.headerTop, left: desktopPanelLeft, right: desktopPanelRight, opacity: panelReveal }]}>
             <View style={styles.playerPanelHeaderCoverSlot} />
             <View style={styles.playerPanelHeaderText}>
@@ -1981,7 +1938,7 @@ export default function HomeScreen() {
               <Text numberOfLines={1} style={styles.desktopTrackArtist}>{activeTrack.artist}</Text>
             </View>
           ) : (
-            <View style={[styles.playerMetaBlock, { top: playerLayout.metaTop, left: playerLayout.progressTrackLeft, width: Math.max(0, playerLayout.contentWidth - 48) }]}>
+            <View style={[styles.playerMetaBlock, { top: playerLayout.metaTop, left: playerLayout.progressTrackLeft, width: Math.max(0, playerLayout.contentWidth - 144) }]}>
               <View style={styles.playerMeta}>
                 <Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text>
                 <Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text>
@@ -1989,8 +1946,11 @@ export default function HomeScreen() {
               {infoExpanded && <View style={styles.playerInfoCard}><Text style={styles.infoEyebrow}>INFORMAÇÕES</Text><Text style={styles.infoTitle}>{activeTrack.title}</Text><Text style={styles.infoArtist}>{activeTrack.artist}</Text></View>}
             </View>
           ))}
-          {!panelMode && <View style={[styles.playerUtilityActions, isLandscape && styles.playerUtilityActionsLandscape, { top: playerLayout.utilityActionsTop, left: isLandscape ? desktopPanelLeft : playerLayout.contentLeft, right: isLandscape ? playerLayout.contentRight : playerLayout.contentRight + 4 }]} accessibilityLabel="Favoritos e opções da faixa">
+          {!panelMode && <View style={[styles.playerUtilityActions, isLandscape && styles.playerUtilityActionsLandscape, { top: playerLayout.metaTop + 2, left: isLandscape ? desktopPanelLeft : playerLayout.contentLeft, right: isLandscape ? playerLayout.contentRight : playerLayout.contentRight + 4 }]} accessibilityLabel="Fila, favoritos e opções da faixa">
             <View style={styles.playerTrailingActions}>
+              <Pressable onPress={() => { setShowLyrics(false); setPlayerListMode("playlist"); }} style={({ pressed }) => [styles.playerUtilityButton, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Abrir fila de reprodução" accessibilityState={{ selected: Boolean(playerListMode) }}>
+                <View style={styles.playerQueueAction}><MaterialIcons name="queue-music" size={21} color="#fff" /></View>
+              </Pressable>
               <Pressable onPress={() => toggleFavorite(activeTrack)} style={({ pressed }) => [styles.playerUtilityButton, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} accessibilityState={{ selected: favoriteTrackIds.includes(activeTrack.id) }}>
                 <MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={25} color="#fff" />
               </Pressable>
@@ -2008,14 +1968,6 @@ export default function HomeScreen() {
               <PlayPauseGlyph playing={visualPlaying} size={48} />
             </Pressable>
             <Pressable onPress={() => skipRef.current(1, false)} style={({ pressed }) => [styles.playerTransportButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Próxima faixa"><TransportGlyph direction="next" /></Pressable>
-          </View>}
-          {!panelMode && <View style={[styles.playerModeButtons, { top: playerLayout.bottomActionsTop, left: playerLayout.contentLeft, right: playerLayout.contentRight }]} accessibilityLabel="Abrir letras ou playlist">
-            <Pressable onPress={() => { setPlayerListMode(null); setShowLyrics(true); }} style={({ pressed }) => [styles.playerModeButton, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Abrir letras sincronizadas" accessibilityState={{ selected: showLyrics }}>
-              <Image source={require("../../assets/images/player-lyrics-button.png")} style={styles.playerModeButtonImage} resizeMode="contain" />
-            </Pressable>
-            <Pressable onPress={() => { setShowLyrics(false); setPlayerListMode("playlist"); }} style={({ pressed }) => [styles.playerModeButton, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Abrir playlist" accessibilityState={{ selected: Boolean(playerListMode) }}>
-              <Image source={require("../../assets/images/player-playlist-button.png")} style={styles.playerModeButtonImage} resizeMode="contain" />
-            </Pressable>
           </View>}
           {playerListMode && <Animated.View pointerEvents="auto" style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 3, opacity: playerListReveal, transform: [{ translateY: playerListReveal.interpolate({ inputRange: [0, 1], outputRange: [playerLayout.height * 0.12, 0] }) }] }]}>
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.playerMusicPanel}>
@@ -2168,10 +2120,7 @@ const styles = StyleSheet.create({
   playerUtilityActions: { position: "absolute", height: 44, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", zIndex: 5 },
   playerUtilityActionsLandscape: { justifyContent: "flex-end" },
   playerUtilityButton: { width: 40, height: 42, alignItems: "center", justifyContent: "center" },
-  playerTrailingActions: { flexDirection: "row", alignItems: "center", gap: 6 },
-  playerModeButtons: { position: "absolute", height: 52, flexDirection: "row", alignItems: "center", justifyContent: "space-between", zIndex: 5 },
-  playerModeButton: { width: 52, height: 52, alignItems: "center", justifyContent: "center" },
-  playerModeButtonImage: { width: 48, height: 48, borderRadius: 11 },
+  playerTrailingActions: { flexDirection: "row", alignItems: "center", gap: 6 }, playerQueueAction: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", backgroundColor: "rgba(255,255,255,0.12)", alignItems: "center", justifyContent: "center" },
   playerControlRow: { position: "absolute", height: 72, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 44, zIndex: 5 },
   playerTransportButton: { width: 48, height: 56, alignItems: "center", justifyContent: "center" },
   playerCenterPlayButton: { width: 60, height: 60, borderRadius: 30, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" },

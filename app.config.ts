@@ -43,16 +43,18 @@ const config: ExpoConfig = {
   slug: env.appSlug,
   owner: "onexxem",
   version: "1.0.0",
-  orientation: "default",
+  orientation: "portrait",
   icon: "./assets/images/icon.png",
   scheme: env.scheme,
   userInterfaceStyle: "automatic",
   newArchEnabled: true,
   ios: {
     supportsTablet: true,
+    requireFullScreen: true,
     bundleIdentifier: env.iosBundleId,
     "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait"]
       }
   },
   android: {

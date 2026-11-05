@@ -9,47 +9,7 @@ export type PlayerSettingsPopoverProps = {
   version: string;
   accentColor: string;
   accentBorder: string;
-  removeBalls: boolean;
-  ultraBatterySaver: boolean;
-  togglesReady: boolean;
-  onToggleRemoveBalls: () => void;
-  onToggleUltraBatterySaver: () => void;
 };
-
-function SettingsToggle({
-  label,
-  value,
-  accentColor,
-  disabled,
-  onPress,
-}: {
-  label: string;
-  value: boolean;
-  accentColor: string;
-  disabled: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <View style={styles.row}>
-      <Text style={styles.label}>{label}</Text>
-      <Pressable
-        onPress={onPress}
-        disabled={disabled}
-        accessibilityRole="switch"
-        accessibilityLabel={label}
-        accessibilityState={{ checked: value, disabled }}
-        style={({ pressed }) => [
-          styles.toggle,
-          value && { backgroundColor: accentColor, borderColor: accentColor },
-          disabled && styles.disabled,
-          pressed && !disabled && styles.pressed,
-        ]}
-      >
-        {value && <MaterialIcons name="check" size={16} color="#101010" />}
-      </Pressable>
-    </View>
-  );
-}
 
 export function PlayerSettingsPopover({
   visible,
@@ -57,11 +17,6 @@ export function PlayerSettingsPopover({
   version,
   accentColor,
   accentBorder,
-  removeBalls,
-  ultraBatterySaver,
-  togglesReady,
-  onToggleRemoveBalls,
-  onToggleUltraBatterySaver,
 }: PlayerSettingsPopoverProps) {
   if (!visible) return null;
 
@@ -78,10 +33,6 @@ export function PlayerSettingsPopover({
         <Text style={[styles.label, { flex: 1 }]}>Instagram</Text>
         <MaterialIcons name="open-in-new" size={17} color="rgba(255,255,255,0.54)" />
       </Pressable>
-
-      <View style={styles.separator} />
-      <SettingsToggle label="Remover bolas" value={removeBalls} accentColor={accentColor} disabled={!togglesReady} onPress={onToggleRemoveBalls} />
-      <SettingsToggle label="Economizar bateria ultra" value={ultraBatterySaver} accentColor={accentColor} disabled={!togglesReady} onPress={onToggleUltraBatterySaver} />
 
       <View style={styles.separator} />
       <Text style={styles.warning}>
@@ -119,28 +70,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 10,
   },
-  row: {
-    minHeight: 42,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-  },
   label: {
     color: "rgba(255,255,255,0.9)",
     fontSize: 13,
     fontWeight: "600",
   },
-  toggle: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: "rgba(255,255,255,0.4)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  disabled: { opacity: 0.5 },
   pressed: { opacity: 0.65 },
   separator: {
     height: StyleSheet.hairlineWidth,
