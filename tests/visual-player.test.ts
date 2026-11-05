@@ -157,7 +157,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("styles.miniPlayerBar");
     expect(playerSource).toContain("miniPlayerContentAnimatedStyle");
     expect(playerSource).toContain("miniPlayerBarAnimatedStyle");
-    expect(playerSource).toContain('backgroundColor: "rgba(255,255,255,0.07)"');
+    expect(playerSource).toContain('backgroundColor: "#111111"');
     expect(playerSource).toContain("const miniPlayerResponder = useMemo");
     expect(playerSource).toContain("if (offset < height * 0.5 || gesture.vy < -0.6) animatePlayerOpenRef.current();");
     expect(playerSource).toContain("playerControlRow");
