@@ -9,6 +9,7 @@ const callbackSource = readFileSync("app/oauth/callback.tsx", "utf8");
 const appSettingsSource = readFileSync("app/settings.tsx", "utf8");
 const themeLabSource = readFileSync("app/dev/theme-lab.tsx", "utf8");
 const fluidPreviewSource = readFileSync("app/dev/fluid-preview.tsx", "utf8");
+const rootLayoutSource = readFileSync("app/_layout.tsx", "utf8");
 
 const insetProfiles = [
   { top: 24, bottom: 16, left: 0, right: 0 },
@@ -67,6 +68,19 @@ describe("Android responsive layout profiles", () => {
       expect(layout.miniPlayerHeight).toBeGreaterThanOrEqual(64);
       expect(layout.cover.x + layout.cover.size).toBeLessThan(layout.width - layout.contentRight);
     }
+  });
+
+  it("keeps player control dimensions stable and adapts library cards to narrow dp viewports", () => {
+    for (const fontScale of [1, 1.3, 1.5, 2, 3]) {
+      expect(getPlayerMetaHeight(fontScale)).toBe(getPlayerMetaHeight(1));
+      expect(getPlayerHeaderHeight(fontScale)).toBe(getPlayerHeaderHeight(1));
+      expect(getMiniPlayerHeight(fontScale)).toBe(getMiniPlayerHeight(1));
+    }
+    expect(rootLayoutSource).toContain("maxFontSizeMultiplier: 1.15");
+    expect(homeSource).toContain("Math.min(154, Math.max(100, (windowWidth - insets.left - insets.right - 58) / 2))");
+    expect(homeSource).toContain("const layoutScale = Math.min(1, windowWidth / 360)");
+    expect(homeSource).toContain("transform: [{ scale: layoutScale }] }");
+    expect(homeSource).toContain("size={21 * layoutScale}");
   });
 
   it("does not disable Android font scaling and scrolls text-heavy overlays", () => {

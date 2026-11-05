@@ -54,21 +54,12 @@ export const MINI_PLAYER_COVER_RADIUS = 8;
 
 const MIN_COVER_SIZE = 64;
 
-function normalizedFontScale(fontScale: number | undefined) {
-  return Math.max(1, finite(fontScale ?? 1, 1));
-}
-
-export function getPlayerMetaHeight(fontScale = 1) {
-  return Math.max(PLAYER_META_HEIGHT, Math.ceil(41 * normalizedFontScale(fontScale)));
-}
-
-export function getPlayerHeaderHeight(fontScale = 1) {
-  return Math.max(PLAYER_HEADER_HEIGHT, Math.ceil(31 * normalizedFontScale(fontScale)));
-}
-
-export function getMiniPlayerHeight(fontScale = 1) {
-  return Math.max(MINI_PLAYER_HEIGHT, Math.ceil((14 + 12) * normalizedFontScale(fontScale) + 3 + 16));
-}
+// The player geometry remains in logical dp and does not grow with Android's
+// display-size override or text scale. Text itself may scale within the bounded
+// app-wide accessibility multiplier configured in the root layout.
+export function getPlayerMetaHeight(_fontScale = 1) { return PLAYER_META_HEIGHT; }
+export function getPlayerHeaderHeight(_fontScale = 1) { return PLAYER_HEADER_HEIGHT; }
+export function getMiniPlayerHeight(_fontScale = 1) { return MINI_PLAYER_HEIGHT; }
 
 function finite(value: number, fallback: number) {
   return Number.isFinite(value) ? value : fallback;
@@ -87,7 +78,7 @@ function safeInsets(rawInsets: PlayerInsets): PlayerInsets {
 export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets: rawInsets, fontScale: rawFontScale }: PlayerLayoutInput): PlayerLayout {
   const width = Math.max(1, finite(rawWidth, 1));
   const height = Math.max(1, finite(rawHeight, 1));
-  const fontScale = normalizedFontScale(rawFontScale);
+  const fontScale = finite(rawFontScale ?? 1, 1);
   const insets = safeInsets(rawInsets);
   const metaHeight = getPlayerMetaHeight(fontScale);
   const headerHeight = getPlayerHeaderHeight(fontScale);
@@ -155,7 +146,7 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
 export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight, insets: rawInsets, fontScale: rawFontScale }: PlayerLayoutInput): PlayerLayout {
   const width = Math.max(1, finite(rawWidth, 1));
   const height = Math.max(1, finite(rawHeight, 1));
-  const fontScale = normalizedFontScale(rawFontScale);
+  const fontScale = finite(rawFontScale ?? 1, 1);
   const insets = safeInsets(rawInsets);
   const base = computePlayerLayout({ width, height, insets, fontScale });
   const contentLeft = insets.left + 24;

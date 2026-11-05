@@ -19,12 +19,12 @@ describe("player visual motion", () => {
     expect(ambientSource).toContain("width: 350, height: 350");
     expect(ambientSource).toContain("width: 320, height: 320");
     expect(playerSource).not.toContain("AmbientLights");
-    expect(playerSource).not.toContain("SpicyDynamicBackground");
+    expect(playerSource).toContain("SpicyDynamicBackground");
     // The player is an in-window layer (no Modal window that dims the lights).
     expect(playerSource).not.toContain("<Modal visible={isExpanded}");
   });
 
-  it("uses a calm monochrome gradient instead of animated background bubbles", () => {
+  it("restores the animated Android player background and retains a calm fallback gradient", () => {
     expect(playerSource).toContain('<SvgLinearGradient id="one-player-gradient"');
     expect(playerSource).toContain('stopColor="#292929"');
     expect(playerSource).toContain('stopColor="#080808"');
@@ -32,7 +32,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('backgroundColor: "#000"');
     expect(playerSource).not.toContain("PlayerFluidBackground");
     expect(playerSource).not.toContain("fluidBaseColor");
-    expect(playerSource).not.toContain("<SpicyDynamicBackground");
+    expect(playerSource).toContain("<SpicyDynamicBackground");
     expect(nativeBackgroundSource).toContain('requireNativeComponent<NativeProps>(VIEW_NAME)');
     expect(nativeBackgroundSource).toContain('Platform.OS === "android"');
     expect(kawarpSource).toContain("RuntimeShader(KAWARP_FUSED_AGSL)");
@@ -97,9 +97,12 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("styles.timeRowAligned");
     expect(playerSource).toContain('timeRowAligned: { marginLeft: 0, marginRight: 0 }');
     expect(playerSource).toContain('progressToolbar: { height: 33, flexDirection: "row", alignItems: "center", gap: 8 }');
-    expect(playerSource).toContain("const miniArtworkHandoff = Math.min(1, Math.max(0, (collapse - 0.45) / 0.1));");
-    expect(playerSource).toContain("(collapse - 0.45) / 0.1");
+    expect(playerSource).toContain("const miniArtworkHandoff = Math.min(1, Math.max(0, (collapse - 0.96) / 0.04));");
+    expect(playerSource).toContain("(collapse - 0.96) / 0.04");
     expect(playerSource).toContain("miniPlayerCoverSlotAnimatedStyle");
+    expect(playerSource).toContain("<SpicyDynamicBackground");
+    expect(playerSource).toContain("animationEnabled={isExpanded && appState === \"active\"}");
+    expect(playerSource).toContain("miniPlayerBar: { position: \"absolute\", left: 0, right: 0, bottom: 0, zIndex: 50");
     expect(playerSource).toContain('playerCenterPlayButton: { width: 60, height: 60, borderRadius: 30');
     expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={48} />');
     expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={34} />');
@@ -127,7 +130,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("const x = expandedX + (morphMiniX - expandedX) * collapse;");
     expect(playerSource).toContain("borderRadius: radius / scale");
     expect(playerSource).not.toContain("setCoverLayout");
-    expect(playerSource).toContain("const searchWidth = Math.min(190");
+    expect(playerSource).toContain('const searchWidth = Math.min(190');
     expect(playerSource).toContain("setSettingsOpen");
     expect(playerSource).toContain("!searchOpen && <Animated.View");
     expect(playerSource).toContain('width: 42');
