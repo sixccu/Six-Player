@@ -97,12 +97,15 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("styles.timeRowAligned");
     expect(playerSource).toContain('timeRowAligned: { marginLeft: 0, marginRight: 0 }');
     expect(playerSource).toContain('progressToolbar: { height: 33, flexDirection: "row", alignItems: "center", gap: 8 }');
-    expect(playerSource).toContain("const miniArtworkHandoff = Math.min(1, Math.max(0, (collapse - 0.96) / 0.04));");
-    expect(playerSource).toContain("(collapse - 0.96) / 0.04");
+    expect(playerSource).toContain("const miniProgress = Math.min(1, Math.max(0, collapse / 0.88));");
+    expect(playerSource).toContain("const miniArtworkVisible = collapse >= 0.88 ? 0 : 1;");
+    expect(playerSource).toContain("return { opacity: collapse >= 0.88 ? 1 : 0 };");
     expect(playerSource).toContain("miniPlayerCoverSlotAnimatedStyle");
     expect(playerSource).toContain("<SpicyDynamicBackground");
     expect(playerSource).toContain("animationEnabled={isExpanded && appState === \"active\"}");
-    expect(playerSource).toContain("miniPlayerBar: { position: \"absolute\", left: 0, right: 0, bottom: 0, zIndex: 50");
+    expect(playerSource).toContain("miniPlayerBar: { position: \"absolute\", left: 0, right: 0, bottom: 0, zIndex: 50, elevation: 8");
+    expect(playerSource).toContain("style={styles.miniPlayerTouch}");
+    expect(playerSource).not.toContain("style={[styles.miniPlayerTouch, { transform: [{ scale: layoutScale }] }]}");
     expect(playerSource).toContain('playerCenterPlayButton: { width: 60, height: 60, borderRadius: 30');
     expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={48} />');
     expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={34} />');
@@ -127,7 +130,8 @@ describe("player visual motion", () => {
   it("keeps touch playback and cover gestures while hiding obsolete power settings", () => {
     expect(playerSource).toContain("sourceTransitionQueueRef");
     expect(playerSource).toContain("const coverMorphAnimatedStyle = useAnimatedStyle");
-    expect(playerSource).toContain("const x = expandedX + (morphMiniX - expandedX) * collapse;");
+    expect(playerSource).toContain("const miniProgress = Math.min(1, Math.max(0, collapse / 0.88));");
+    expect(playerSource).toContain("const x = expandedX + (morphMiniX - expandedX) * miniProgress;");
     expect(playerSource).toContain("borderRadius: radius / scale");
     expect(playerSource).not.toContain("setCoverLayout");
     expect(playerSource).toContain('const searchWidth = Math.min(190');
