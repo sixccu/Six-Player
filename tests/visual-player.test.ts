@@ -72,6 +72,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("styles.playerControlRow, { top: playerLayout.transportTop");
     expect(playerSource).toContain("styles.playerUtilityActions");
     expect(playerSource).toContain("styles.playerMetaBlock, { top: playerLayout.metaTop");
+    expect(playerSource).toContain("left: playerLayout.cover.x, width: playerLayout.cover.size");
     // Lyrics and Playlist share one header that receives the shrinking cover.
     expect(playerSource).toContain("const panelMode = showLyrics || Boolean(playerListMode)");
     expect(playerSource).toContain("styles.playerPanelHeaderBar, { top: playerLayout.headerTop");
@@ -81,7 +82,11 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('playerTextNavigationLabel}>Letras</Text>');
     expect(playerSource).not.toContain('name="chat-bubble-outline"');
     expect(playerSource).not.toContain('name="reorder"');
-    expect(playerSource).toContain('name="headphones"');
+    expect(playerSource).not.toContain('name="headphones"');
+    expect(playerSource).not.toContain("Fone conectado");
+    expect(playerSource).toContain("audioRouteConnectedRef.current = connected;");
+    expect(playerSource).toContain("playerTrailingActions");
+    expect(playerSource).toContain("right: isLandscape ? playerLayout.contentRight : playerLayout.contentRight + 4");
     expect(playerSource).not.toContain('name="shuffle"');
     expect(playerSource).toContain('name="repeat"');
     expect(playerSource.indexOf('accessibilityLabel="Repetir faixa"')).toBeLessThan(playerSource.indexOf('accessibilityLabel="Favoritar faixa"'));
@@ -90,10 +95,10 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain('accessibilityLabel="Voltar dez segundos"');
     expect(playerSource).not.toContain('accessibilityLabel="Avançar dez segundos"');
     expect(playerSource).toContain("styles.timeRowAligned");
-    expect(playerSource).toContain('timeRowAligned: { marginLeft: 24, marginRight: 24 }');
+    expect(playerSource).toContain('timeRowAligned: { marginLeft: 0, marginRight: 0 }');
     expect(playerSource).toContain('progressToolbar: { height: 33, flexDirection: "row", alignItems: "center", gap: 8 }');
-    expect(playerSource).toContain("const miniArtworkHandoff = Math.min(1, Math.max(0, (collapse - 0.9) / 0.1));");
-    expect(playerSource).toContain("(collapse - 0.9) / 0.1");
+    expect(playerSource).toContain("const miniArtworkHandoff = Math.min(1, Math.max(0, (collapse - 0.99) / 0.01));");
+    expect(playerSource).toContain("(collapse - 0.99) / 0.01");
     expect(playerSource).toContain("miniPlayerCoverSlotAnimatedStyle");
     expect(playerSource).toContain('playerCenterPlayButton: { width: 60, height: 60, borderRadius: 30');
     expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={48} />');

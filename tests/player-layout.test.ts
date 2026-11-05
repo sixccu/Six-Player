@@ -32,7 +32,7 @@ describe("player layout", () => {
   it("uses a larger centered cover, lowers the timeline, and raises playback controls without collisions", () => {
     const layout = computePlayerLayout(fullScreen);
     expect(layout.compressed).toBe(false);
-    expect(layout.cover.y).toBeCloseTo(fullScreen.insets.top + (fullScreen.height - fullScreen.insets.top - fullScreen.insets.bottom) * 0.16);
+    expect(layout.cover.y).toBeCloseTo(fullScreen.insets.top + (fullScreen.height - fullScreen.insets.top - fullScreen.insets.bottom) * 0.14);
     expect(layout.cover.size).toBeGreaterThan(layout.contentWidth * 0.9);
     expect(layout.cover.x + layout.cover.size / 2).toBeCloseTo(fullScreen.width / 2);
     expect(layout.metaTop).toBe(layout.cover.y + layout.cover.size + 16);
