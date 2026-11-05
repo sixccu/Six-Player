@@ -29,16 +29,17 @@ function expectNoCollisions(layout: ReturnType<typeof computePlayerLayout>) {
 }
 
 describe("player layout", () => {
-  it("uses a larger centered cover and places playback controls lower without collisions", () => {
+  it("uses a larger centered cover, lowers the timeline, and raises playback controls without collisions", () => {
     const layout = computePlayerLayout(fullScreen);
     expect(layout.compressed).toBe(false);
     expect(layout.cover.y).toBeCloseTo(fullScreen.insets.top + (fullScreen.height - fullScreen.insets.top - fullScreen.insets.bottom) * 0.16);
-    expect(layout.cover.size).toBeGreaterThan(layout.contentWidth * 0.75);
+    expect(layout.cover.size).toBeGreaterThan(layout.contentWidth * 0.9);
     expect(layout.cover.x + layout.cover.size / 2).toBeCloseTo(fullScreen.width / 2);
     expect(layout.metaTop).toBe(layout.cover.y + layout.cover.size + 16);
     expect(layout.utilityActionsTop).toBeGreaterThan(layout.metaTop + 52);
     expect(layout.progressTrackLeft).toBe(layout.contentLeft + 24);
-    expect(layout.transportTop).toBeCloseTo(fullScreen.insets.top + (fullScreen.height - fullScreen.insets.top - fullScreen.insets.bottom) * 0.86);
+    expect(layout.progressTop).toBe(layout.utilityActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT + 18);
+    expect(layout.transportTop).toBeCloseTo(fullScreen.insets.top + (fullScreen.height - fullScreen.insets.top - fullScreen.insets.bottom) * 0.84);
     expectNoCollisions(layout);
   });
 
@@ -97,7 +98,7 @@ describe("player layout", () => {
 describe("track change playback state", () => {
   it("keeps the play/pause button steady while the next song loads", () => {
     expect(playerSource).toContain("const visualPlaying = playIntent ?? Boolean(status?.playing);");
-    expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={40} />');
+    expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={48} />');
     expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={34} />');
     expect(playerSource).toContain("updatePlayIntent(shouldPlay ? true : null);");
     expect(playerSource).not.toContain("playing={Boolean(status?.playing)}");

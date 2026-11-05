@@ -6,11 +6,10 @@ import { getNextQueueIndex } from "../lib/playback-controls";
 const playerSource = readFileSync(join(process.cwd(), "app", "(tabs)", "index.tsx"), "utf8");
 
 describe("play mode controls", () => {
-  it("exposes a persistent shuffle toggle and uses it for forward queue skips", () => {
-    expect(playerSource).toContain("shuffleEnabled");
-    expect(playerSource).toContain("setShuffleEnabled((enabled) => !enabled)");
-    expect(playerSource).toContain("getNextQueueIndex(safeIndex, availableTracks.length, direction, shuffleEnabled)");
-    expect(playerSource).toContain("setShuffleEnabled(settings.shuffleEnabled === true)");
+  it("removes shuffle and keeps queue skips in normal order", () => {
+    expect(playerSource).not.toContain("shuffleEnabled");
+    expect(playerSource).not.toContain('name="shuffle"');
+    expect(playerSource).toContain("getNextQueueIndex(safeIndex, availableTracks.length, direction, false)");
   });
 
   it("repeats the current track when repeat is active or there is no real queue", () => {
@@ -19,6 +18,7 @@ describe("play mode controls", () => {
     expect(playerSource).toContain("playTrackRef.current(activeTrack, { openPlayer: false, autoPlay: true })");
     expect(playerSource).toContain('name="repeat"');
     expect(playerSource).toContain('setPlayMode((mode) => mode === "repeat" ? "off" : "repeat")');
+    expect(playerSource.indexOf('accessibilityLabel="Repetir faixa"')).toBeLessThan(playerSource.indexOf('accessibilityLabel="Favoritar faixa"'));
   });
 
   it("restores a saved position only during explicit session resume", () => {

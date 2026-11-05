@@ -1,7 +1,7 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { getActiveLyricIndex, parsePlainLyrics, type LyricsResult } from "@/lib/lyrics";
+import { getActiveLyricIndex, type LyricsResult } from "@/lib/lyrics";
 
 export type PlayerLyricsProps = {
   result: LyricsResult | null;
@@ -25,12 +25,11 @@ export function PlayerLyrics({ result, loading, currentTime, accentColor, compac
   const contentHeight = useRef(0);
   const lastAutoScrolledIndex = useRef(-1);
   const lastCenteredViewportHeight = useRef(0);
-  const [plainMode, setPlainMode] = useState(false);
   const [measuredViewportHeight, setMeasuredViewportHeight] = useState(0);
   const [layoutRevision, setLayoutRevision] = useState(0);
   const lastCenteredLayoutRevision = useRef(-1);
-  const lines = useMemo(() => plainMode && result?.plainText ? parsePlainLyrics(result.plainText) : result?.lines ?? [], [plainMode, result]);
-  const syncedMode = Boolean(result?.synced && !plainMode);
+  const lines = result?.lines ?? [];
+  const syncedMode = Boolean(result?.synced);
   // currentTime comes from useAudioPlayerStatus; do not introduce an independent timer here.
   const activeIndex = useMemo(
     () => syncedMode ? getActiveLyricIndex(result?.lines ?? [], Number.isFinite(currentTime) ? Math.max(0, currentTime) : 0) : -1,
@@ -43,7 +42,6 @@ export function PlayerLyrics({ result, loading, currentTime, accentColor, compac
   const activeLineTranslateY = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [10, 0] });
 
   useEffect(() => {
-    setPlainMode(false);
     lineLayouts.current = [];
     contentHeight.current = 0;
     lastAutoScrolledIndex.current = -1;
@@ -54,16 +52,6 @@ export function PlayerLyrics({ result, loading, currentTime, accentColor, compac
     scrollY.current = 0;
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, [result]);
-
-  useEffect(() => {
-    lineLayouts.current = [];
-    contentHeight.current = 0;
-    lastAutoScrolledIndex.current = -1;
-    lastCenteredViewportHeight.current = 0;
-    lastCenteredLayoutRevision.current = -1;
-    previousActiveIndex.current = -1;
-    emphasizedIndex.current = -1;
-  }, [plainMode]);
 
   useEffect(() => {
     if (activeIndex < 0 || !syncedMode) return;
@@ -100,18 +88,16 @@ export function PlayerLyrics({ result, loading, currentTime, accentColor, compac
       {!compact && <View style={styles.header}>
         <View>
           <Text style={styles.eyebrow}>LETRAS</Text>
-          <Text style={styles.subtitle}>{result?.synced ? "Sincronizadas com a música" : "Texto da faixa"}</Text>
+          <Text style={styles.subtitle}>{result?.synced ? "Sincronizadas com a música" : "Letras sincronizadas"}</Text>
         </View>
         {result && <Text style={[styles.source, { color: accentColor }]}>LRCLIB</Text>}
       </View>}
       {loading ? <View style={compact ? styles.compactLoading : styles.emptyState} />
         : !result ? <View style={[styles.emptyState, compact && styles.compactEmptyState]}>{error ? <><MaterialIcons name="cloud-off" size={compact ? 26 : 38} color="rgba(255,255,255,0.55)" /><Text style={styles.emptyTitle}>Falha na busca das letras</Text><Text style={styles.emptyText}>{error}</Text>{onRetry && <Pressable onPress={onRetry} accessibilityRole="button" style={({ pressed }) => [styles.retryButton, { borderColor: accentColor }, pressed && { opacity: 0.7 }]}><Text style={[styles.retryText, { color: accentColor }]}>Tentar novamente</Text></Pressable>}</> : <Text style={styles.emptyTitle}>Nada por aqui</Text>}</View>
-          : <>
-            {result.syncedText && result.plainText && <View style={[styles.modeSwitch, compact && styles.compactModeSwitch]}>
-              <Pressable onPress={() => setPlainMode(false)} accessibilityRole="button" accessibilityState={{ selected: !plainMode }} style={[styles.modeButton, !plainMode && { backgroundColor: accentColor }]}><Text style={[styles.modeLabel, !plainMode && styles.modeLabelActive]}>Sincronizadas</Text></Pressable>
-              <Pressable onPress={() => setPlainMode(true)} accessibilityRole="button" accessibilityState={{ selected: plainMode }} style={[styles.modeButton, plainMode && { backgroundColor: accentColor }]}><Text style={[styles.modeLabel, plainMode && styles.modeLabelActive]}>Simples</Text></Pressable>
-            </View>}
-            <ScrollView
+          : !result.synced ? <View style={[styles.emptyState, compact && styles.compactEmptyState]}>
+            <Text style={styles.emptyTitle}>Letras sincronizadas indisponíveis</Text>
+            <Text style={styles.emptyText}>Esta faixa não tem letras sincronizadas.</Text>
+          </View> : <ScrollView
               ref={scrollRef}
               showsVerticalScrollIndicator={false}
               scrollEventThrottle={100}
@@ -140,8 +126,7 @@ export function PlayerLyrics({ result, loading, currentTime, accentColor, compac
                   ? <Pressable key={`${line.time}-${index}`} onLayout={onLayout} onPress={() => onSeek(line.time)} style={lineStyle}>{lineContent}</Pressable>
                   : <View key={`${line.time}-${index}`} onLayout={onLayout} style={lineStyle}>{lineContent}</View>;
               })}
-            </ScrollView>
-          </>}
+            </ScrollView>}
     </View>
   );
 }
@@ -159,11 +144,6 @@ const styles = StyleSheet.create({
   source: { fontSize: 9, fontWeight: "800", letterSpacing: 0.7, marginTop: 2 },
   lines: { paddingTop: 14, paddingBottom: 72 },
   compactLines: { paddingTop: 0, paddingBottom: 24 },
-  modeSwitch: { flexDirection: "row", alignSelf: "flex-start", marginBottom: 8, padding: 3, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.09)", gap: 3 },
-  compactModeSwitch: { marginLeft: 4, marginBottom: 5 },
-  modeButton: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 9 },
-  modeLabel: { color: "rgba(255,255,255,0.65)", fontSize: 11, fontWeight: "700" },
-  modeLabelActive: { color: "#111" },
   lineButton: { minHeight: 58, justifyContent: "center", paddingVertical: 7 },
   compactLineButton: { minHeight: 68, justifyContent: "center", paddingVertical: 8 },
   line: { color: "rgba(255,255,255,0.38)", fontSize: 21, lineHeight: 32, fontWeight: "700", flexShrink: 1, includeFontPadding: false },

@@ -198,11 +198,12 @@ describe("media control lifecycle", () => {
     expect(configSource).toContain('buildArchs: ["armeabi-v7a", "arm64-v8a", "x86", "x86_64"]');
   });
 
-  it("builds and uploads both Android install formats", () => {
+  it("builds and uploads only the Android APK", () => {
     const workflow = readFileSync(join(process.cwd(), ".github", "workflows", "build-android.yml"), "utf8");
     expect(workflow).toContain("./gradlew assembleRelease");
-    expect(workflow).toContain("./gradlew bundleRelease");
     expect(workflow).toContain("android/app/build/outputs/apk/release/app-release.apk");
-    expect(workflow).toContain("android/app/build/outputs/bundle/release/app-release.aab");
+    expect(workflow).not.toContain("bundleRelease");
+    expect(workflow).not.toContain("app-release.aab");
+    expect(workflow).not.toContain("one-release-aab");
   });
 });

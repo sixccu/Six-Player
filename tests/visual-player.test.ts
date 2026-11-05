@@ -68,7 +68,7 @@ describe("player visual motion", () => {
     expect(nativeViewSource).toContain("renderer.prepareImage(decoded, blurIntensity = 60)");
   });
 
-  it("positions utility actions and five transport controls lower, without separate ten-second jump buttons", () => {
+  it("shows text navigation and three transport controls, without separate ten-second jump buttons", () => {
     expect(playerSource).toContain("styles.playerControlRow, { top: playerLayout.transportTop");
     expect(playerSource).toContain("styles.playerUtilityActions");
     expect(playerSource).toContain("styles.playerMetaBlock, { top: playerLayout.metaTop");
@@ -77,11 +77,14 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("styles.playerPanelHeaderBar, { top: playerLayout.headerTop");
     expect(playerSource).not.toContain("setPlayerListHeaderLayout");
     expect(playerSource).toContain('playerUtilityButton: { width: 40, height: 42');
-    expect(playerSource).toContain('name="chat-bubble-outline"');
-    expect(playerSource).toContain('name="reorder"');
+    expect(playerSource).toContain('playerTextNavigationLabel}>Playlist</Text>');
+    expect(playerSource).toContain('playerTextNavigationLabel}>Letras</Text>');
+    expect(playerSource).not.toContain('name="chat-bubble-outline"');
+    expect(playerSource).not.toContain('name="reorder"');
     expect(playerSource).toContain('name="headphones"');
-    expect(playerSource).toContain('name="shuffle"');
+    expect(playerSource).not.toContain('name="shuffle"');
     expect(playerSource).toContain('name="repeat"');
+    expect(playerSource.indexOf('accessibilityLabel="Repetir faixa"')).toBeLessThan(playerSource.indexOf('accessibilityLabel="Favoritar faixa"'));
     expect(playerSource).not.toContain('name="replay-10"');
     expect(playerSource).not.toContain('name="forward-10"');
     expect(playerSource).not.toContain('accessibilityLabel="Voltar dez segundos"');
@@ -89,15 +92,20 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("styles.timeRowAligned");
     expect(playerSource).toContain('timeRowAligned: { marginLeft: 24, marginRight: 24 }');
     expect(playerSource).toContain('progressToolbar: { height: 33, flexDirection: "row", alignItems: "center", gap: 8 }');
-    expect(playerSource).toContain("const miniArtworkHandoff = Math.min(1, Math.max(0, (collapse - 0.99) / 0.01));");
+    expect(playerSource).toContain("const miniArtworkHandoff = Math.min(1, Math.max(0, (collapse - 0.9) / 0.1));");
+    expect(playerSource).toContain("(collapse - 0.9) / 0.1");
     expect(playerSource).toContain("miniPlayerCoverSlotAnimatedStyle");
-    expect(playerSource).toContain('playerCenterPlayButton: { width: 56, height: 56, borderRadius: 28');
-    expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={40} />');
+    expect(playerSource).toContain('playerCenterPlayButton: { width: 60, height: 60, borderRadius: 30');
+    expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={48} />');
     expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={34} />');
+    expect(playerSource).not.toContain("shuffleEnabled");
     expect(playerSource).not.toContain('backgroundColor: "#fff" },\n});');
     expect(playerSource).toContain('width="10.5" height="34" rx="2" fill={color}');
     expect(lyricsSource).toContain("const maxScroll = Math.max(0, contentHeight.current - viewportHeight.current)");
     expect(lyricsSource).toContain("compactLines: { paddingTop: 0, paddingBottom: 24 }");
+    expect(lyricsSource).not.toContain("modeSwitch");
+    expect(lyricsSource).not.toContain(">Simples</Text>");
+    expect(lyricsSource).toContain("!result.synced");
     expect(lyricsSource).toContain("lineCenter - viewportHeight.current / 2");
     expect(lyricsSource).toContain('isActive && { color: "#fff"');
     expect(lyricsSource).toContain("compactLineButton: { minHeight: 68");
@@ -149,7 +157,7 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain("lyricsSwipeResponder");
     expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');
     expect(playerSource).toContain('name="keyboard-arrow-down"');
-    expect(playerSource).toContain('name="chat-bubble-outline"');
+    expect(playerSource).toContain('playerTextNavigationLabel}>Letras</Text>');
     expect(playerSource).toContain("playerUtilityActions");
     expect(playerSource).toContain('pointerEvents={isExpanded && !panelMode ? "auto" : "none"}');
     expect(playerSource).toContain("top: playerLayout.headerTop");
@@ -164,7 +172,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("onMoveShouldSetPanResponderCapture: (_, gesture) => isExpandedRef.current && !isPlayerPanelTouch(touchStartYRef.current) && gesture.dy > 8");
     expect(playerSource).toContain("onStartShouldSetPanResponder: (event) => isExpandedRef.current && !isPlayerPanelTouch(event.nativeEvent.pageY)");
     expect(playerSource).toContain("playerDismissOffset.value = 0;");
-    expect(playerSource).toContain("playerTransportButton: { width: 48, height: 64");
+    expect(playerSource).toContain("playerTransportButton: { width: 48, height: 56");
     expect(playerSource).not.toContain("playerDismissGesture");
     expect(playerSource).toContain("(isLandscape ? computeDesktopPlayerLayout : computePlayerLayout)({");
     expect(playerSource).toContain("const remainingTime = Math.max(0, progressDuration - displayedCurrentTime)");

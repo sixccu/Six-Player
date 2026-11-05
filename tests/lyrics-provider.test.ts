@@ -109,8 +109,8 @@ describe("server-backed lyrics client", () => {
     expect(player).not.toMatch(/Traduzir letra|ORIGINAL|PORTUGUÊS|onToggleTranslation|language/i);
     expect(player).toContain("Tentar novamente");
     expect(player).toContain("Sincronizadas");
-    expect(player).toContain("Simples");
-    expect(player).toContain("plainMode && result?.plainText ? parsePlainLyrics(result.plainText)");
+    expect(player).not.toContain("Simples");
+    expect(player).toContain("!result.synced");
     expect(app).toContain("lyricsReloadAttempt");
     expect(app).toContain("onRetry={() => setLyricsReloadAttempt");
   });
