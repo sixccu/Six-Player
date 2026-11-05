@@ -12,6 +12,7 @@ export function Collapsible({ children, title }: PropsWithChildren & { title: st
     <View className="bg-background">
       <TouchableOpacity
         className="flex-row items-center gap-1.5"
+        style={{ minHeight: 48 }}
         onPress={() => setIsOpen((value) => !value)}
         activeOpacity={0.8}
       >

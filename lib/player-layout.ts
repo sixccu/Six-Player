@@ -4,6 +4,8 @@ export type PlayerLayoutInput = {
   width: number;
   height: number;
   insets: PlayerInsets;
+  /** React Native font scale; layout dimensions remain logical dp. */
+  fontScale?: number;
 };
 
 export type PlayerSquare = { x: number; y: number; size: number };
@@ -27,7 +29,9 @@ export type PlayerLayout = {
   headerCover: PlayerSquare;
   panelTop: number;
   panelBottom: number;
+  headerHeight: number;
   miniTop: number;
+  miniPlayerHeight: number;
   miniCover: PlayerSquare;
   compressed: boolean;
 };
@@ -50,6 +54,22 @@ export const MINI_PLAYER_COVER_RADIUS = 8;
 
 const MIN_COVER_SIZE = 64;
 
+function normalizedFontScale(fontScale: number | undefined) {
+  return Math.max(1, finite(fontScale ?? 1, 1));
+}
+
+export function getPlayerMetaHeight(fontScale = 1) {
+  return Math.max(PLAYER_META_HEIGHT, Math.ceil(41 * normalizedFontScale(fontScale)));
+}
+
+export function getPlayerHeaderHeight(fontScale = 1) {
+  return Math.max(PLAYER_HEADER_HEIGHT, Math.ceil(31 * normalizedFontScale(fontScale)));
+}
+
+export function getMiniPlayerHeight(fontScale = 1) {
+  return Math.max(MINI_PLAYER_HEIGHT, Math.ceil((14 + 12) * normalizedFontScale(fontScale) + 3 + 16));
+}
+
 function finite(value: number, fallback: number) {
   return Number.isFinite(value) ? value : fallback;
 }
@@ -64,10 +84,14 @@ function safeInsets(rawInsets: PlayerInsets): PlayerInsets {
 }
 
 /** Vertical player proportions guided by the supplied screenshot; layout stays safe in compact windows. */
-export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets: rawInsets }: PlayerLayoutInput): PlayerLayout {
+export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets: rawInsets, fontScale: rawFontScale }: PlayerLayoutInput): PlayerLayout {
   const width = Math.max(1, finite(rawWidth, 1));
   const height = Math.max(1, finite(rawHeight, 1));
+  const fontScale = normalizedFontScale(rawFontScale);
   const insets = safeInsets(rawInsets);
+  const metaHeight = getPlayerMetaHeight(fontScale);
+  const headerHeight = getPlayerHeaderHeight(fontScale);
+  const miniPlayerHeight = getMiniPlayerHeight(fontScale);
   const contentLeft = insets.left + 20;
   const contentRight = insets.right + 20;
   const contentWidth = Math.max(160, width - contentLeft - contentRight);
@@ -76,27 +100,27 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
   const targetTransportTop = insets.top + usableHeight * 0.8;
   const safeTransportTop = height - insets.bottom - PLAYER_TRANSPORT_HEIGHT - PLAYER_MODE_BUTTONS_HEIGHT - 24;
   const transportTop = Math.max(coverY + MIN_COVER_SIZE + 148, Math.min(targetTransportTop, safeTransportTop));
-  const fixedAfterCover = 16 + PLAYER_BOTTOM_ACTIONS_HEIGHT + 8 + PLAYER_META_HEIGHT + 10 + PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE;
+  const fixedAfterCover = 16 + PLAYER_BOTTOM_ACTIONS_HEIGHT + 8 + metaHeight + 10 + PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE;
   const maxCoverForStack = Math.max(MIN_COVER_SIZE, transportTop - coverY - fixedAfterCover);
   const desiredCover = Math.min(contentWidth * 0.98, usableHeight * 0.52, 440);
   const coverSize = Math.floor(Math.max(MIN_COVER_SIZE, Math.min(desiredCover, maxCoverForStack)));
   const coverX = contentLeft + (contentWidth - coverSize) / 2;
   const utilityActionsTop = coverY + coverSize + 16;
   const metaTop = utilityActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT + 8;
-  const progressTop = metaTop + PLAYER_META_HEIGHT + 10;
+  const progressTop = metaTop + metaHeight + 10;
   const bottomActionsTop = height - insets.bottom - PLAYER_MODE_BUTTONS_HEIGHT - 12;
   const headerTop = insets.top + 4;
   const headerCover = {
     x: contentLeft + 28 - PLAYER_PANEL_COVER_SIZE / 2,
-    y: headerTop + PLAYER_HEADER_HEIGHT / 2 - PLAYER_PANEL_COVER_SIZE / 2,
+    y: headerTop + headerHeight / 2 - PLAYER_PANEL_COVER_SIZE / 2,
     size: PLAYER_PANEL_COVER_SIZE,
   };
-  const panelTop = Math.max(insets.top + 88, height * 0.13, headerTop + PLAYER_HEADER_HEIGHT + 10);
+  const panelTop = Math.max(insets.top + 88, height * 0.13, headerTop + headerHeight + 10);
   const panelBottom = insets.bottom + 12;
-  const miniTop = height - insets.bottom - MINI_PLAYER_HEIGHT;
+  const miniTop = height - insets.bottom - miniPlayerHeight;
   const miniCover = {
     x: insets.left + 12,
-    y: miniTop + (MINI_PLAYER_HEIGHT - MINI_PLAYER_COVER_SIZE) / 2,
+    y: miniTop + (miniPlayerHeight - MINI_PLAYER_COVER_SIZE) / 2,
     size: MINI_PLAYER_COVER_SIZE,
   };
 
@@ -119,18 +143,21 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
     headerCover,
     panelTop,
     panelBottom,
+    headerHeight,
     miniTop,
+    miniPlayerHeight,
     miniCover,
     compressed: coverSize + 1 < desiredCover || transportTop >= safeTransportTop,
   };
 }
 
 /** Landscape player geometry: artwork/metadata on the left, playback controls on the right. */
-export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight, insets: rawInsets }: PlayerLayoutInput): PlayerLayout {
+export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight, insets: rawInsets, fontScale: rawFontScale }: PlayerLayoutInput): PlayerLayout {
   const width = Math.max(1, finite(rawWidth, 1));
   const height = Math.max(1, finite(rawHeight, 1));
+  const fontScale = normalizedFontScale(rawFontScale);
   const insets = safeInsets(rawInsets);
-  const base = computePlayerLayout({ width, height, insets });
+  const base = computePlayerLayout({ width, height, insets, fontScale });
   const contentLeft = insets.left + 24;
   const contentRight = insets.right + 24;
   const contentWidth = Math.max(120, width - contentLeft - contentRight);
@@ -144,7 +171,8 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
   const panelLeft = coverX + coverSize + 32;
   const progressTop = insets.top + Math.max(56, Math.round((height - insets.top - insets.bottom) * 0.28));
   const headerTop = insets.top + 4;
-  const panelTop = headerTop + PLAYER_HEADER_HEIGHT + 10;
+  const headerHeight = getPlayerHeaderHeight(fontScale);
+  const panelTop = headerTop + headerHeight + 10;
   const panelBottom = insets.bottom + 12;
   return {
     ...base,
@@ -170,6 +198,7 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
     },
     panelTop,
     panelBottom,
+    headerHeight,
     compressed: coverSize < 120 || height < 300,
   };
 }

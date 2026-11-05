@@ -27,9 +27,9 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#000", overflow: "hidden" },
   content: { flex: 1, paddingHorizontal: 22, paddingTop: 24, zIndex: 1 },
-  topBar: { flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 34 },
+  topBar: { flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 34, minHeight: 44 },
   backButton: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },
-  headerTitle: { color: "#fff", fontSize: 25, fontWeight: "700" },
+  headerTitle: { flex: 1, minWidth: 0, flexShrink: 1, color: "#fff", fontSize: 25, fontWeight: "700" },
   sectionTitle: { color: "#fff", fontSize: 17, fontWeight: "700", marginTop: 18 },
   pressed: { opacity: 0.68 },
 });

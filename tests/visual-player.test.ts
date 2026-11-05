@@ -116,10 +116,10 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("compactLineButton: { minHeight: 68");
     expect(lyricsSource).toContain("activeLineTranslateY");
     expect(lyricsSource).toContain("compactContainer: { paddingHorizontal: 12");
-    expect(lyricsSource).toContain("includeFontPadding: false");
+    expect(lyricsSource).not.toContain("allowFontScaling={false}");
     expect(lyricsSource).toContain('textBreakStrategy="simple"');
-    expect(lyricsSource).toContain("lineHeight: 32");
-    expect(lyricsSource).toContain("lineHeight: 38");
+    expect(lyricsSource).not.toContain("lineHeight: 32");
+    expect(lyricsSource).not.toContain("lineHeight: 38");
   });
   it("keeps touch playback and cover gestures while hiding obsolete power settings", () => {
     expect(playerSource).toContain("sourceTransitionQueueRef");

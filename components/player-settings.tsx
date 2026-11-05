@@ -1,5 +1,5 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 
 const INSTAGRAM_URL = "https://www.instagram.com/onexxe?xtok=MWxjYjB2Z3lmYTE2MA==";
 
@@ -18,10 +18,12 @@ export function PlayerSettingsPopover({
   accentColor,
   accentBorder,
 }: PlayerSettingsPopoverProps) {
+  const { height } = useWindowDimensions();
   if (!visible) return null;
 
   return (
-    <View style={[styles.panel, { width, borderColor: accentBorder }]} accessibilityViewIsModal={false}>
+    <View style={[styles.panel, { width, maxHeight: Math.max(96, height - 110), borderColor: accentBorder }]} accessibilityViewIsModal={false}>
+      <ScrollView contentContainerStyle={styles.panelContent} showsVerticalScrollIndicator={false}>
       <Text style={styles.sectionTitle}>CONTATO OU REDES</Text>
       <Pressable
         onPress={() => { void Linking.openURL(INSTAGRAM_URL).catch(() => undefined); }}
@@ -39,6 +41,7 @@ export function PlayerSettingsPopover({
         ⚠️ O app está recebendo atualizações importantes. Durante esse período, podem ocorrer instabilidades ou erros. Estamos trabalhando para melhorar sua experiência. Agradecemos a compreensão.
       </Text>
       <Text style={styles.version}>Versão {version}</Text>
+      </ScrollView>
     </View>
   );
 }
@@ -50,13 +53,11 @@ const styles = StyleSheet.create({
     right: 18,
     zIndex: 30,
     paddingHorizontal: 14,
-    paddingTop: 14,
-    paddingBottom: 12,
     borderWidth: 1,
     borderRadius: 16,
     backgroundColor: "rgba(18,18,18,0.97)",
-    gap: 4,
   },
+  panelContent: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: 12, gap: 4 },
   sectionTitle: {
     color: "rgba(255,255,255,0.5)",
     fontSize: 10,
@@ -65,7 +66,7 @@ const styles = StyleSheet.create({
     marginBottom: 3,
   },
   instagramRow: {
-    minHeight: 40,
+    minHeight: 48,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
@@ -84,7 +85,6 @@ const styles = StyleSheet.create({
   warning: {
     color: "rgba(255,255,255,0.7)",
     fontSize: 11,
-    lineHeight: 16,
     marginTop: 2,
   },
   version: {
