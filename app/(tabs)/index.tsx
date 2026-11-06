@@ -49,6 +49,7 @@ import { getCoverSwipeAction, isHorizontalCoverSwipe, isVerticalCoverSwipe } fro
 import { formatPlaybackSpeed, normalizePlaybackSpeed, playbackSpeedFromOffset, playbackSpeedProgress } from "@/lib/playback-speed";
 import { applyPlaybackRateWithPitchShift } from "@/lib/playback-rate";
 import { getActiveLyricIndex, loadLyricsForTrack, type LyricsResult } from "@/lib/lyrics";
+import { planLyricsClockTransition, type LyricsClockSample } from "@/lib/lyrics-clock";
 import { ensureNativePlaybackStarted } from "@/lib/audio-autoplay";
 import { waitForReplacedSource } from "@/lib/player-transition";
 import { getNextQueueIndex } from "@/lib/playback-controls";
@@ -523,7 +524,7 @@ export default function HomeScreen() {
   const coverPlayScale = useSharedValue(1);
   const playerDismissOffset = useSharedValue(windowHeight);
   const lyricsAudioClock = useSharedValue(0);
-  const previousLyricsClockTime = useRef<number | null>(null);
+  const previousLyricsClockSample = useRef<LyricsClockSample | null>(null);
   const [isExpanded, setIsExpanded] = useState(false);
   const isExpandedRef = useRef(false);
   const [appState, setAppState] = useState(AppState.currentState);
@@ -1706,18 +1707,19 @@ export default function HomeScreen() {
   const progressPercent = Math.max(0, Math.min(100, (displayedCurrentTime / progressDuration) * 100));
   useEffect(() => {
     const nextTime = Number.isFinite(displayedCurrentTime) ? Math.max(0, displayedCurrentTime) : 0;
-    const previousTime = previousLyricsClockTime.current;
-    const seekPreviewActive = seekPreviewTime !== null;
-    const nativePlaybackContinues = Boolean(status?.playing) && !seekPreviewActive;
+    const transition = planLyricsClockTransition(
+      previousLyricsClockSample.current,
+      { trackId: activeTrack?.id ?? null, time: nextTime, wallTime: Date.now() },
+      Boolean(status?.playing),
+      seekPreviewTime !== null,
+      playbackSpeed,
+    );
     cancelAnimation(lyricsAudioClock);
-    if (!nativePlaybackContinues || previousTime === null || nextTime < previousTime || nextTime - previousTime > 0.5) {
-      lyricsAudioClock.value = nextTime;
-    } else {
-      const duration = Math.max(35, Math.min(130, (nextTime - previousTime) * 1000));
-      lyricsAudioClock.value = withTiming(nextTime, { duration, easing: ReanimatedEasing.linear });
-    }
-    previousLyricsClockTime.current = nextTime;
-  }, [displayedCurrentTime, lyricsAudioClock, seekPreviewTime, status?.playing]);
+    lyricsAudioClock.value = transition.shouldAnimate
+      ? withTiming(nextTime, { duration: transition.durationMs, easing: ReanimatedEasing.linear })
+      : nextTime;
+    previousLyricsClockSample.current = transition.sample;
+  }, [activeTrack?.id, displayedCurrentTime, lyricsAudioClock, playbackSpeed, seekPreviewTime, status?.playing]);
   const lyricsActiveIndex = useMemo(
     () => getActiveLyricIndex(lyrics?.lines ?? [], Number.isFinite(displayedCurrentTime) ? Math.max(0, displayedCurrentTime) : 0),
     [displayedCurrentTime, lyrics?.lines],

@@ -54,7 +54,13 @@ export function parseLrc(value: string): LyricsLine[] {
       }
       const trailing = body.slice(segmentStart);
       if (trailing.trim()) words.push({ time: segmentTime, text: trailing });
-      const text = body.replace(/<(\d{1,3}):(\d{2})(?:[.:]\d{1,3})?>/g, "").trim();
+      let text = "";
+      let textCursor = 0;
+      for (const tag of wordTags) {
+        text += body.slice(textCursor, tag.index);
+        textCursor = tag.index + tag.length;
+      }
+      text = `${text}${body.slice(textCursor)}`.trim();
       if (!text) continue;
       const baseTime = timestamps[0];
       for (const time of timestamps) {
