@@ -14,6 +14,11 @@ describe("lyrics parser", () => {
     expect(getActiveLyricIndex(lines, 3)).toBe(1);
     expect(getActiveLyricIndex(lines, 5)).toBe(2);
   });
+  it("recomputes correctly after pauses, resumes and forward/backward seeks from the audio clock", () => {
+    const lines = parseLrc("[00:01.00]One\n[00:02.25]Two\n[00:04.50]Three");
+    const playbackClockSamples = [0.99, 1, 2.24, 2.25, 2.25, 4.5, 1.4, 0.99];
+    expect(playbackClockSamples.map((time) => getActiveLyricIndex(lines, time))).toEqual([-1, 0, 0, 1, 1, 2, 0, -1]);
+  });
   it("calculates a clamped progress fraction to the next lyric timestamp", () => {
     const lines = parseLrc("[00:01.00]Um.\n[00:03.00]Dois.\n[00:05.00]Três.");
     expect(getLyricProgress(lines, 0, 1)).toBe(0);

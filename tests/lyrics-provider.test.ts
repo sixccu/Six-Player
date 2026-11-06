@@ -112,6 +112,7 @@ describe("server-backed lyrics client", () => {
     expect(player).not.toContain("Simples");
     expect(player).toContain("!result.synced");
     expect(app).toContain("lyricsReloadAttempt");
-    expect(app).toContain("onRetry={() => setLyricsReloadAttempt");
+    expect(app).toContain("const retryLyrics = useCallback(() => setLyricsReloadAttempt");
+    expect(app).toContain("onRetry={retryLyrics}");
   });
 });

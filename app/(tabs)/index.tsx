@@ -48,7 +48,7 @@ import { getWallpaperTheme } from "@/lib/wallpaper-theme";
 import { getCoverSwipeAction, isHorizontalCoverSwipe, isVerticalCoverSwipe } from "@/lib/cover-swipe-action";
 import { formatPlaybackSpeed, normalizePlaybackSpeed, playbackSpeedFromOffset, playbackSpeedProgress } from "@/lib/playback-speed";
 import { applyPlaybackRateWithPitchShift } from "@/lib/playback-rate";
-import { loadLyricsForTrack, type LyricsResult } from "@/lib/lyrics";
+import { getActiveLyricIndex, loadLyricsForTrack, type LyricsResult } from "@/lib/lyrics";
 import { ensureNativePlaybackStarted } from "@/lib/audio-autoplay";
 import { waitForReplacedSource } from "@/lib/player-transition";
 import { getNextQueueIndex } from "@/lib/playback-controls";
@@ -584,7 +584,9 @@ export default function HomeScreen() {
   const [lyricsLoading, setLyricsLoading] = useState(false);
   const [lyricsError, setLyricsError] = useState<string | null>(null);
   const [lyricsReloadAttempt, setLyricsReloadAttempt] = useState(0);
-  const audioPlayer = useAudioPlayer(undefined, { updateInterval: 200 });
+  // Expo Audio publishes native playback-status events at this cadence; lyric
+  // timing follows currentTime from these events, never a JS wall-clock timer.
+  const audioPlayer = useAudioPlayer(undefined, { updateInterval: 100 });
   const status = useAudioPlayerStatus(audioPlayer);
   const tracksRef = useRef<Track[]>(tracks);
   const selectedFolderRef = useRef<TrackFolder | null>(selectedFolder);
@@ -1700,6 +1702,12 @@ export default function HomeScreen() {
   const displayedCurrentTime = seekPreviewTime ?? status?.currentTime ?? 0;
   const remainingTime = Math.max(0, progressDuration - displayedCurrentTime);
   const progressPercent = Math.max(0, Math.min(100, (displayedCurrentTime / progressDuration) * 100));
+  const lyricsActiveIndex = useMemo(
+    () => getActiveLyricIndex(lyrics?.lines ?? [], Number.isFinite(displayedCurrentTime) ? Math.max(0, displayedCurrentTime) : 0),
+    [displayedCurrentTime, lyrics?.lines],
+  );
+  const retryLyrics = useCallback(() => setLyricsReloadAttempt((attempt) => attempt + 1), []);
+  const seekToLyric = useCallback((time: number) => audioPlayer.seekTo(time), [audioPlayer]);
   const lyricsPanelTop = playerLayout.panelTop;
   // Lyrics and Playlist now run all the way down to the bottom safe area.
   const lyricsPanelBottom = playerLayout.panelBottom;
@@ -2005,11 +2013,11 @@ export default function HomeScreen() {
               result={lyrics}
               loading={lyricsLoading}
               error={lyricsError ?? undefined}
-              onRetry={() => setLyricsReloadAttempt((attempt) => attempt + 1)}
-              currentTime={displayedCurrentTime}
+              onRetry={retryLyrics}
+              activeIndex={lyricsActiveIndex}
               accentColor={wallpaperTheme.accentText}
               compact
-              onSeek={(time) => audioPlayer.seekTo(time)}
+              onSeek={seekToLyric}
             />
           </Animated.View>
         </ReanimatedAnimated.View>

@@ -124,6 +124,13 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain('isActive && { color: "#fff"');
     expect(lyricsSource).toContain("compactLineButton: { minHeight: 68");
     expect(lyricsSource).toContain("activeLineTranslateY");
+    expect(lyricsSource).toContain("memo(function PlayerLyrics");
+    expect(lyricsSource).toContain("nearbyInactiveOpacity");
+    expect(lyricsSource).toContain("distantInactiveOpacity");
+    expect(lyricsSource).toContain("useLayoutEffect(() => {");
+    expect(lyricsSource).not.toContain("setInterval");
+    expect(playerSource).toContain("const lyricsActiveIndex = useMemo");
+    expect(playerSource).toContain("activeIndex={lyricsActiveIndex}");
     expect(lyricsSource).toContain("compactContainer: { paddingHorizontal: 12");
     expect(lyricsSource).not.toContain("allowFontScaling={false}");
     expect(lyricsSource).toContain('textBreakStrategy="simple"');
@@ -156,7 +163,7 @@ describe("player visual motion", () => {
     expect(settingsSource).toContain("https://www.instagram.com/onexxe?xtok=MWxjYjB2Z3lmYTE2MA==");
     expect(settingsSource).toContain("⚠️ O app está recebendo atualizações importantes.");
     expect(settingsSource).toContain("Versão {version}");
-    expect(playerSource).toContain("updateInterval: 200");
+    expect(playerSource).toContain("updateInterval: 100");
     expect(playerSource).toContain("miniPlayer");
     expect(playerSource).not.toContain('id: "player", title: "Player"');
     expect(playerSource).toContain("styles.miniPlayerBar");
@@ -195,7 +202,8 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("const remainingTime = Math.max(0, progressDuration - displayedCurrentTime)");
     expect(playerSource).toContain("-{formatTime(remainingTime)}");
     expect(playerSource).not.toContain("const lyricsProgressTop");
-    expect(lyricsSource).toContain("getActiveLyricIndex");
+    expect(playerSource).toContain("getActiveLyricIndex(lyrics?.lines");
+    expect(lyricsSource).toContain("activeIndex: number");
     expect(lyricsSource).toContain("compactLineButton");
     expect(lyricsSource).toContain("LRCLIB");
     expect(lyricsSource).toContain("Tentar novamente");

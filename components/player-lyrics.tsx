@@ -1,13 +1,13 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { getActiveLyricIndex, type LyricsResult } from "@/lib/lyrics";
+import type { LyricsResult } from "@/lib/lyrics";
 
 export type PlayerLyricsProps = {
   result: LyricsResult | null;
   loading: boolean;
-  /** Native player clock in seconds. This is the only source used for timed lyrics. */
-  currentTime: number;
+  /** Timestamped line index derived from the native playback clock. */
+  activeIndex: number;
   accentColor: string;
   compact?: boolean;
   error?: string;
@@ -17,10 +17,9 @@ export type PlayerLyricsProps = {
 
 type LineLayout = { y: number; height: number };
 
-export function PlayerLyrics({ result, loading, currentTime, accentColor, compact = false, error, onRetry, onSeek }: PlayerLyricsProps) {
+export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, activeIndex, accentColor, compact = false, error, onRetry, onSeek }: PlayerLyricsProps) {
   const scrollRef = useRef<ScrollView>(null);
   const lineLayouts = useRef<LineLayout[]>([]);
-  const scrollY = useRef(0);
   const viewportHeight = useRef(0);
   const contentHeight = useRef(0);
   const lastAutoScrolledIndex = useRef(-1);
@@ -30,26 +29,20 @@ export function PlayerLyrics({ result, loading, currentTime, accentColor, compac
   const lastCenteredLayoutRevision = useRef(-1);
   const lines = result?.lines ?? [];
   const syncedMode = Boolean(result?.synced);
-  // currentTime comes from useAudioPlayerStatus; do not introduce an independent timer here.
-  const activeIndex = useMemo(
-    () => syncedMode ? getActiveLyricIndex(result?.lines ?? [], Number.isFinite(currentTime) ? Math.max(0, currentTime) : 0) : -1,
-    [currentTime, result?.lines, syncedMode],
-  );
-  const previousActiveIndex = useRef(-1);
   const emphasizedIndex = useRef(-1);
   const activeEmphasis = useRef(new Animated.Value(1)).current;
   const activeLineMotion = useRef(new Animated.Value(1)).current;
   const activeLineTranslateY = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [10, 0] });
+  const nearbyInactiveOpacity = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [0.68, 0.48] });
+  const distantInactiveOpacity = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [0.52, 0.32] });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     lineLayouts.current = [];
     contentHeight.current = 0;
     lastAutoScrolledIndex.current = -1;
     lastCenteredViewportHeight.current = 0;
     lastCenteredLayoutRevision.current = -1;
-    previousActiveIndex.current = -1;
     emphasizedIndex.current = -1;
-    scrollY.current = 0;
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, [result]);
 
@@ -63,14 +56,13 @@ export function PlayerLyrics({ result, loading, currentTime, accentColor, compac
     const lineCenter = layout.y + layout.height / 2;
     const maxScroll = Math.max(0, contentHeight.current - viewportHeight.current);
     const target = Math.min(maxScroll, Math.max(0, lineCenter - viewportHeight.current / 2));
-    previousActiveIndex.current = activeIndex;
     lastAutoScrolledIndex.current = activeIndex;
     lastCenteredViewportHeight.current = viewportHeight.current;
     lastCenteredLayoutRevision.current = layoutRevision;
     scrollRef.current?.scrollTo({ y: target, animated: true });
   }, [activeIndex, layoutRevision, measuredViewportHeight, syncedMode]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (emphasizedIndex.current === activeIndex) return;
     emphasizedIndex.current = activeIndex;
     activeEmphasis.stopAnimation();
@@ -81,7 +73,7 @@ export function PlayerLyrics({ result, loading, currentTime, accentColor, compac
       Animated.timing(activeEmphasis, { toValue: 1, duration: 240, useNativeDriver: true }),
       Animated.timing(activeLineMotion, { toValue: 1, duration: 260, useNativeDriver: true }),
     ]).start();
-  }, [activeEmphasis, activeIndex, activeLineMotion]);
+  }, [activeEmphasis, activeIndex, activeLineMotion, result]);
 
   return (
     <View style={[styles.container, compact && styles.compactContainer]}>
@@ -100,8 +92,6 @@ export function PlayerLyrics({ result, loading, currentTime, accentColor, compac
           </View> : <ScrollView
               ref={scrollRef}
               showsVerticalScrollIndicator={false}
-              scrollEventThrottle={100}
-              onScroll={(event) => { scrollY.current = event.nativeEvent.contentOffset.y; }}
               onLayout={(event) => { const height = event.nativeEvent.layout.height; viewportHeight.current = height; setMeasuredViewportHeight((current) => Math.abs(current - height) < 1 ? current : height); }}
               onContentSizeChange={(_, height) => {
                 if (Math.abs(contentHeight.current - height) < 1) return;
@@ -112,7 +102,17 @@ export function PlayerLyrics({ result, loading, currentTime, accentColor, compac
             >
               {lines.map((line, index) => {
                 const isActive = syncedMode && index === activeIndex;
-                const lineContent = <Animated.Text textBreakStrategy="simple" style={[styles.line, isActive && styles.activeLine, isActive && { color: "#fff", opacity: activeEmphasis, transform: [{ translateY: activeLineTranslateY }] }]}>{line.text}</Animated.Text>;
+                const distanceFromActive = activeIndex < 0 ? Number.POSITIVE_INFINITY : Math.abs(index - activeIndex);
+                const inactiveOpacity = distanceFromActive === 1 ? nearbyInactiveOpacity : distantInactiveOpacity;
+                const lineContent = <Animated.Text
+                  textBreakStrategy="simple"
+                  style={[
+                    styles.line,
+                    isActive && styles.activeLine,
+                    { opacity: isActive ? activeEmphasis : activeIndex < 0 ? 0.38 : inactiveOpacity },
+                    isActive && { color: "#fff", transform: [{ translateY: activeLineTranslateY }] },
+                  ]}
+                >{line.text}</Animated.Text>;
                 const lineStyle = [styles.lineButton, compact && styles.compactLineButton];
                 const onLayout = (event: { nativeEvent: { layout: { y: number; height: number } } }) => {
                   const { y, height } = event.nativeEvent.layout;
@@ -129,7 +129,7 @@ export function PlayerLyrics({ result, loading, currentTime, accentColor, compac
             </ScrollView>}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   container: { flex: 1, minHeight: 0, paddingHorizontal: 20, paddingTop: 20 },
