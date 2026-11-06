@@ -1,4 +1,5 @@
-export type LyricsLine = { time: number; text: string };
+export type LyricsWord = { time: number; text: string };
+export type LyricsLine = { time: number; text: string; words?: LyricsWord[] };
 
 function parseTimestamp(minutes: string, seconds: string, fraction = "") {
   const minuteValue = Number(minutes);
@@ -8,6 +9,7 @@ function parseTimestamp(minutes: string, seconds: string, fraction = "") {
   const timestamp = minuteValue * 60 + secondValue + fractionValue;
   return Number.isFinite(timestamp) ? timestamp : null;
 }
+
 export function splitLyricsIntoSentences(value: string): string[] {
   const normalized = value.replace(/\s+/g, " ").trim();
   if (!normalized) return [];
@@ -24,22 +26,57 @@ export function splitLyricsIntoSentences(value: string): string[] {
   if (start < normalized.length) sentences.push(normalized.slice(start).trim());
   return sentences.map((sentence) => sentence.trim().replace(/[.!?]+$/, "")).filter(Boolean).map((sentence) => `${sentence}.`);
 }
+
 export function parseLrc(value: string): LyricsLine[] {
   const parsed: LyricsLine[] = [];
   for (const rawLine of value.split(/\r?\n/)) {
     const timestamps = [...rawLine.matchAll(/\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g)]
-      .map((match) => parseTimestamp(match[1], match[2], match[3] ?? "")).filter((time): time is number => time !== null);
-    const text = rawLine.replace(/\[(\d{1,3}):(\d{2})(?:[.:]\d{1,3})?\]/g, "").trim();
-    if (!text || timestamps.length === 0) continue;
-    const sentences = splitLyricsIntoSentences(text);
+      .map((match) => parseTimestamp(match[1], match[2], match[3] ?? ""))
+      .filter((time): time is number => time !== null);
+    const body = rawLine.replace(/\[(\d{1,3}):(\d{2})(?:[.:]\d{1,3})?\]/g, "").trim();
+    if (!body || timestamps.length === 0) continue;
+
+    // Enhanced LRC places <mm:ss.xx> markers before the word/segment that starts there.
+    // Keep those timestamps only when at least two timed segments are available; otherwise
+    // retain the normal line-level behavior rather than implying word synchronization.
+    const wordTags = [...body.matchAll(/<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>/g)]
+      .map((match) => ({ index: match.index ?? 0, length: match[0].length, time: parseTimestamp(match[1], match[2], match[3] ?? "") }))
+      .filter((tag): tag is { index: number; length: number; time: number } => tag.time !== null);
+    if (wordTags.length > 0) {
+      const words: LyricsWord[] = [];
+      let segmentStart = 0;
+      let segmentTime = timestamps[0];
+      for (const tag of wordTags) {
+        const segment = body.slice(segmentStart, tag.index);
+        if (segment.trim()) words.push({ time: segmentTime, text: segment });
+        segmentTime = tag.time;
+        segmentStart = tag.index + tag.length;
+      }
+      const trailing = body.slice(segmentStart);
+      if (trailing.trim()) words.push({ time: segmentTime, text: trailing });
+      const text = body.replace(/<(\d{1,3}):(\d{2})(?:[.:]\d{1,3})?>/g, "").trim();
+      if (!text) continue;
+      const baseTime = timestamps[0];
+      for (const time of timestamps) {
+        const offset = time - baseTime;
+        const shiftedWords = words.map((word) => ({ ...word, time: word.time + offset }));
+        parsed.push({ time, text, ...(shiftedWords.length > 1 ? { words: shiftedWords } : {}) });
+      }
+      continue;
+    }
+
+    // Preserve the existing standard-LRC behavior, including sentence splitting.
+    const sentences = splitLyricsIntoSentences(body);
     for (const time of timestamps) for (const sentence of sentences) parsed.push({ time, text: sentence });
   }
   return parsed.sort((first, second) => first.time - second.time);
 }
+
 export function parsePlainLyrics(value: string): LyricsLine[] {
   return value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
     .flatMap((line) => splitLyricsIntoSentences(line).map((text) => ({ time: -1, text })));
 }
+
 /** Return the timestamped line in force at the playback position, without leading the vocal. */
 export function getActiveLyricIndex(lines: LyricsLine[], currentTime: number) {
   if (lines.length === 0 || !Number.isFinite(currentTime)) return -1;
@@ -51,23 +88,48 @@ export function getActiveLyricIndex(lines: LyricsLine[], currentTime: number) {
   while (low <= high) {
     const middle = Math.floor((low + high) / 2);
     const time = lines[middle].time;
-    if (time < 0 || time > currentTime) {
-      high = middle - 1;
-    } else {
-      activeIndex = middle;
-      low = middle + 1;
-    }
+    if (time < 0 || time > currentTime) high = middle - 1;
+    else { activeIndex = middle; low = middle + 1; }
   }
   while (activeIndex > 0 && lines[activeIndex - 1].time === lines[activeIndex].time) activeIndex -= 1;
   return activeIndex;
 }
+
+/** Find the word segment in force at the audio clock, using its word timestamps. */
+export function getActiveLyricWordIndex(words: LyricsWord[], currentTime: number) {
+  if (words.length === 0 || !Number.isFinite(currentTime)) return -1;
+  let low = 0;
+  let high = words.length - 1;
+  let activeIndex = -1;
+  while (low <= high) {
+    const middle = Math.floor((low + high) / 2);
+    if (words[middle].time > currentTime) high = middle - 1;
+    else { activeIndex = middle; low = middle + 1; }
+  }
+  while (activeIndex > 0 && words[activeIndex - 1].time === words[activeIndex].time) activeIndex -= 1;
+  return activeIndex;
+}
+
+/** Return the next distinct LRCLIB line timestamp without inventing a duration. */
+export function getNextLyricTimestamp(lines: LyricsLine[], index: number) {
+  if (index < 0 || index >= lines.length) return null;
+  const start = lines[index].time;
+  let low = index + 1;
+  let high = lines.length - 1;
+  let nextTime: number | null = null;
+  while (low <= high) {
+    const middle = Math.floor((low + high) / 2);
+    if (lines[middle].time <= start) low = middle + 1;
+    else { nextTime = lines[middle].time; high = middle - 1; }
+  }
+  return nextTime;
+}
+
 /** Fraction of the current timed line elapsed before the next timestamp. */
 export function getLyricProgress(lines: LyricsLine[], index: number, currentTime: number) {
   if (index < 0 || index >= lines.length || lines[index].time < 0) return 0;
   const start = lines[index].time;
-  let end = start + 4;
-  for (let next = index + 1; next < lines.length; next += 1) {
-    if (lines[next].time > start) { end = lines[next].time; break; }
-  }
+  const end = getNextLyricTimestamp(lines, index);
+  if (end === null || end <= start) return 0;
   return Math.min(1, Math.max(0, (currentTime - start) / Math.max(0.25, end - start)));
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getActiveLyricIndex, getLyricProgress, parseLrc, parsePlainLyrics } from "../lib/lyrics-parser";
+import { getActiveLyricIndex, getActiveLyricWordIndex, getLyricProgress, getNextLyricTimestamp, parseLrc, parsePlainLyrics } from "../lib/lyrics-parser";
 
 describe("lyrics parser", () => {
   it("parses and sorts timed LRC lines with repeated timestamps", () => {
@@ -19,11 +19,31 @@ describe("lyrics parser", () => {
     const playbackClockSamples = [0.99, 1, 2.24, 2.25, 2.25, 4.5, 1.4, 0.99];
     expect(playbackClockSamples.map((time) => getActiveLyricIndex(lines, time))).toEqual([-1, 0, 0, 1, 1, 2, 0, -1]);
   });
-  it("calculates a clamped progress fraction to the next lyric timestamp", () => {
+  it("parses Enhanced LRC word timestamps and selects the exact word from playback time", () => {
+    const lines = parseLrc("[00:01.00]<00:01.00>Never <00:01.42>gonna <00:01.88>give\n[00:03.00]you up");
+    expect(lines[0].text).toBe("Never gonna give");
+    expect(lines[0].words).toEqual([
+      { time: 1, text: "Never " },
+      { time: 1.42, text: "gonna " },
+      { time: 1.88, text: "give" },
+    ]);
+    expect(getActiveLyricWordIndex(lines[0].words ?? [], 0.99)).toBe(-1);
+    expect(getActiveLyricWordIndex(lines[0].words ?? [], 1.41)).toBe(0);
+    expect(getActiveLyricWordIndex(lines[0].words ?? [], 1.42)).toBe(1);
+    expect(getActiveLyricWordIndex(lines[0].words ?? [], 1.88)).toBe(2);
+  });
+  it("returns only actual next lyric timestamps for line-level fallback progress", () => {
+    const lines = parseLrc("[00:01.00]A\n[00:01.00]B\n[00:03.50]C");
+    expect(getNextLyricTimestamp(lines, 0)).toBe(3.5);
+    expect(getNextLyricTimestamp(lines, 1)).toBe(3.5);
+    expect(getNextLyricTimestamp(lines, 2)).toBeNull();
+  });
+  it("calculates line progress only between real lyric timestamps", () => {
     const lines = parseLrc("[00:01.00]Um.\n[00:03.00]Dois.\n[00:05.00]Três.");
     expect(getLyricProgress(lines, 0, 1)).toBe(0);
     expect(getLyricProgress(lines, 0, 2)).toBe(0.5);
     expect(getLyricProgress(lines, 0, 4)).toBe(1);
+    expect(getLyricProgress(lines, 2, 6)).toBe(0);
     expect(getLyricProgress(lines, -1, 2)).toBe(0);
   });
   it("splits multiple sentences in an LRC row without changing its timestamp", () => {

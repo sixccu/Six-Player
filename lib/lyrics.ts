@@ -38,7 +38,13 @@ function isLyricsResult(value: unknown): value is LyricsResult {
   return result.provider === "LRCLIB" && typeof result.synced === "boolean" && typeof result.plainText === "string"
     && (result.syncedText === null || typeof result.syncedText === "string")
     && Array.isArray(result.lines) && result.lines.length > 0
-    && result.lines.every((line) => typeof line?.time === "number" && typeof line?.text === "string");
+    && result.lines.every((line) => typeof line?.time === "number" && typeof line?.text === "string"
+      && (line.words === undefined || Array.isArray(line.words) && line.words.every((word) => Number.isFinite(word?.time) && typeof word?.text === "string")));
+}
+function reparseSyncedText(result: LyricsResult): LyricsResult {
+  if (!result.synced || !result.syncedText) return result;
+  const lines = parseLrc(result.syncedText);
+  return lines.length > 0 ? { ...result, lines } : result;
 }
 async function readPersistentCache(key: string): Promise<LyricsResult | null> {
   try {
@@ -51,7 +57,7 @@ async function readPersistentCache(key: string): Promise<LyricsResult | null> {
       void AsyncStorage.removeItem(storage).catch(() => undefined);
       return null;
     }
-    return entry.result;
+    return reparseSyncedText(entry.result);
   } catch {
     return null;
   }
@@ -71,7 +77,7 @@ async function requestLyricsFromServer(track: LyricsTrack): Promise<LyricsResult
   const result = await apiCall<unknown>(`/api/lyrics?${params.toString()}`);
   if (result === null) return null;
   if (!isLyricsResult(result)) throw new Error("O servidor retornou um formato de letras inválido.");
-  return result;
+  return reparseSyncedText(result);
 }
 
 export async function loadLyricsForTrack(track: LyricsTrack): Promise<LyricsResult | null> {
@@ -110,4 +116,5 @@ export function clearLyricsCache() {
   inFlightLookups.clear();
 }
 
-export { getActiveLyricIndex, getLyricProgress, parseLrc, parsePlainLyrics } from "./lyrics-parser";
+export { getActiveLyricIndex, getActiveLyricWordIndex, getLyricProgress, getNextLyricTimestamp, parseLrc, parsePlainLyrics } from "./lyrics-parser";
+export type { LyricsLine, LyricsWord } from "./lyrics-parser";

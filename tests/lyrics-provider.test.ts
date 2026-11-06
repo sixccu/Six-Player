@@ -59,6 +59,22 @@ describe("server-backed lyrics client", () => {
     expect(mockApiCall).toHaveBeenCalledTimes(1);
   });
 
+  it("reparses Enhanced LRC timestamps from the preserved syncedText, including after cache reload", async () => {
+    mockApiCall.mockResolvedValue({
+      ...syncedResult,
+      lines: [{ time: 1, text: "Never gonna" }],
+      syncedText: "[00:01.00]<00:01.00>Never <00:01.42>gonna",
+    });
+    const track = { title: "Karaoke test", artist: "One artist" };
+    const first = await loadLyricsForTrack(track);
+    expect(first?.lines[0].words).toEqual([{ time: 1, text: "Never " }, { time: 1.42, text: "gonna" }]);
+
+    clearLyricsCache();
+    const cached = await loadLyricsForTrack(track);
+    expect(cached?.lines[0].words).toEqual(first?.lines[0].words);
+    expect(mockApiCall).toHaveBeenCalledTimes(1);
+  });
+
   it("returns no result when the server has no lyrics", async () => {
     mockApiCall.mockResolvedValue(null);
 
@@ -110,7 +126,7 @@ describe("server-backed lyrics client", () => {
     expect(player).toContain("Tentar novamente");
     expect(player).toContain("Sincronizadas");
     expect(player).not.toContain("Simples");
-    expect(player).toContain("!result.synced");
+    expect(player).toContain("Boolean(result?.synced)");
     expect(app).toContain("lyricsReloadAttempt");
     expect(app).toContain("const retryLyrics = useCallback(() => setLyricsReloadAttempt");
     expect(app).toContain("onRetry={retryLyrics}");
