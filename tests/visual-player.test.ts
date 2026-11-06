@@ -133,7 +133,10 @@ describe("player visual motion", () => {
     expect(lyricsSource).not.toContain("setInterval");
     expect(lyricsSource).toContain("ReanimatedAnimated.Text");
     expect(lyricsSource).toContain("getNextLyricTimestamp");
-    expect(lyricsSource).toContain("LineTimeFill");
+    expect(lyricsSource).toContain("LineSweepText");
+    expect(lyricsSource).not.toContain("lineProgressTrack");
+    expect(lyricsSource).not.toContain("lineProgressFill");
+    expect(lyricsSource).toContain("outputRange: [1.14, 1]");
     expect(lyricsSource).toContain('textShadowColor: "rgba(168,85,247,0.42)"');
     expect(playerSource).toContain("const lyricsActiveIndex = useMemo");
     expect(playerSource).toContain("activeIndex={lyricsActiveIndex}");

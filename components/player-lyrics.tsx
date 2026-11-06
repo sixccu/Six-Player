@@ -18,7 +18,7 @@ export type PlayerLyricsProps = {
   onSeek?: (time: number) => void;
 };
 
-type LineLayout = { y: number; height: number; width: number };
+type LineLayout = { y: number; height: number };
 
 const KaraokeWord = memo(function KaraokeWord({ word, endTime, audioClock }: { word: LyricsWord; endTime: number; audioClock: SharedValue<number> }) {
   const timingStyle = useAnimatedStyle(() => {
@@ -30,11 +30,17 @@ const KaraokeWord = memo(function KaraokeWord({ word, endTime, audioClock }: { w
   return <ReanimatedAnimated.Text style={[styles.karaokeWord, timingStyle]}>{word.text}</ReanimatedAnimated.Text>;
 });
 
-const LineTimeFill = memo(function LineTimeFill({ startTime, endTime, width, color, audioClock }: { startTime: number; endTime: number; width: number; color: string; audioClock: SharedValue<number> }) {
-  const fillStyle = useAnimatedStyle(() => ({
-    width: width * interpolate(audioClock.value, [startTime, endTime], [0, 1], Extrapolation.CLAMP),
-  }), [startTime, endTime, width]);
-  return <View pointerEvents="none" style={[styles.lineProgressTrack, { width }]}><ReanimatedAnimated.View style={[styles.lineProgressFill, { backgroundColor: color }, fillStyle]} /></View>;
+/** Sweep through text over the real interval between two line timestamps; this does not create stored word timings. */
+const LineSweepText = memo(function LineSweepText({ text, startTime, endTime, audioClock }: { text: string; startTime: number; endTime: number; audioClock: SharedValue<number> }) {
+  const segments = text.match(/\S+\s*/g) ?? [text];
+  const totalCharacters = Math.max(1, text.length);
+  let consumedCharacters = 0;
+  return <>{segments.map((segment, index) => {
+    const segmentStart = startTime + ((consumedCharacters / totalCharacters) * (endTime - startTime));
+    consumedCharacters += segment.length;
+    const segmentEnd = startTime + ((consumedCharacters / totalCharacters) * (endTime - startTime));
+    return <KaraokeWord key={`${index}-${segment}`} word={{ time: segmentStart, text: segment }} endTime={segmentEnd} audioClock={audioClock} />;
+  })}</>;
 });
 
 export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, activeIndex, audioClock, accentColor, compact = false, error, onRetry, onSeek }: PlayerLyricsProps) {
@@ -52,8 +58,8 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
   const emphasizedIndex = useRef(-1);
   const activeEmphasis = useRef(new Animated.Value(1)).current;
   const activeLineMotion = useRef(new Animated.Value(1)).current;
-  const activeLineTranslateY = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [10, 0] });
-  const activeLineScale = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [0.985, 1] });
+  const activeLineTranslateY = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [18, 0] });
+  const activeLineScale = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [1.14, 1] });
   const nearbyInactiveOpacity = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [0.68, 0.48] });
   const distantInactiveOpacity = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [0.52, 0.32] });
 
@@ -121,7 +127,6 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
                 const distanceFromActive = activeIndex < 0 ? Number.POSITIVE_INFINITY : Math.abs(index - activeIndex);
                 const inactiveOpacity = distanceFromActive === 1 ? nearbyInactiveOpacity : distantInactiveOpacity;
                 const nextLineTime = isActive ? getNextLyricTimestamp(lines, index) : null;
-                const measuredLine = lineLayouts.current[index];
                 const hasWordTiming = Boolean(line.words && line.words.length > 1);
                 const lineContent = <Animated.Text
                   textBreakStrategy="simple"
@@ -131,7 +136,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
                     !syncedMode && { color: "rgba(255,255,255,0.82)" },
                     { opacity: isActive ? activeEmphasis : !syncedMode ? 0.82 : activeIndex < 0 ? 0.38 : inactiveOpacity },
                     isActive && {
-                      color: "#fff",
+                      color: hasWordTiming ? "#fff" : "rgba(255,255,255,0.62)",
                       textShadowColor: "rgba(168,85,247,0.42)",
                       textShadowOffset: { width: 0, height: 0 },
                       textShadowRadius: 8,
@@ -143,23 +148,21 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
                     const endTime = line.words![wordIndex + 1]?.time ?? nextLineTime ?? word.time;
                     return <KaraokeWord key={`${word.time}-${wordIndex}`} word={word} endTime={endTime} audioClock={audioClock} />;
                   })
-                  : line.text}</Animated.Text>;
+                  : isActive && nextLineTime !== null
+                    ? <LineSweepText text={line.text} startTime={line.time} endTime={nextLineTime} audioClock={audioClock} />
+                    : line.text}</Animated.Text>;
                 const lineStyle = [styles.lineButton, compact && styles.compactLineButton];
-                const onLayout = (event: { nativeEvent: { layout: { y: number; height: number; width: number } } }) => {
-                  const { y, height, width } = event.nativeEvent.layout;
+                const onLayout = (event: { nativeEvent: { layout: { y: number; height: number } } }) => {
+                  const { y, height } = event.nativeEvent.layout;
                   const previous = lineLayouts.current[index];
-                  lineLayouts.current[index] = { y, height, width };
-                  if (index === activeIndex && (!previous || Math.abs(previous.y - y) > 1 || Math.abs(previous.height - height) > 1 || Math.abs(previous.width - width) > 1)) {
+                  lineLayouts.current[index] = { y, height };
+                  if (index === activeIndex && (!previous || Math.abs(previous.y - y) > 1 || Math.abs(previous.height - height) > 1)) {
                     setLayoutRevision((revision) => revision + 1);
                   }
                 };
-                const lineChildren = <>
-                  {lineContent}
-                  {isActive && !hasWordTiming && nextLineTime !== null && measuredLine?.width ? <LineTimeFill startTime={line.time} endTime={nextLineTime} width={measuredLine.width} color="#a855f7" audioClock={audioClock} /> : null}
-                </>;
                 return syncedMode && onSeek
-                  ? <Pressable key={`${line.time}-${index}`} onLayout={onLayout} onPress={() => onSeek(line.time)} style={lineStyle}>{lineChildren}</Pressable>
-                  : <View key={`${line.time}-${index}`} onLayout={onLayout} style={lineStyle}>{lineChildren}</View>;
+                  ? <Pressable key={`${line.time}-${index}`} onLayout={onLayout} onPress={() => onSeek(line.time)} style={lineStyle}>{lineContent}</Pressable>
+                  : <View key={`${line.time}-${index}`} onLayout={onLayout} style={lineStyle}>{lineContent}</View>;
               })}
             </ScrollView>}
     </View>
@@ -179,13 +182,11 @@ const styles = StyleSheet.create({
   source: { fontSize: 9, fontWeight: "800", letterSpacing: 0.7, marginTop: 2 },
   lines: { paddingTop: 14, paddingBottom: 72 },
   compactLines: { paddingTop: 0, paddingBottom: 24 },
-  lineButton: { position: "relative", minHeight: 58, justifyContent: "center", paddingVertical: 7 },
+  lineButton: { minHeight: 58, justifyContent: "center", paddingVertical: 7 },
   compactLineButton: { minHeight: 68, justifyContent: "center", paddingVertical: 8 },
   line: { color: "rgba(255,255,255,0.38)", fontSize: 21, fontWeight: "700", flexShrink: 1 },
-  activeLine: { color: "#fff", fontSize: 26, fontWeight: "800" },
+  activeLine: { fontSize: 26, fontWeight: "800" },
   karaokeWord: { fontWeight: "800" },
-  lineProgressTrack: { position: "absolute", left: 0, bottom: 2, height: 2, borderRadius: 2, overflow: "hidden", backgroundColor: "rgba(168,85,247,0.12)" },
-  lineProgressFill: { height: "100%", borderRadius: 2, opacity: 0.88 },
   emptyState: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 22, gap: 10 },
   emptyTitle: { color: "#fff", fontSize: 17, fontWeight: "800", textAlign: "center" },
   emptyText: { color: "rgba(255,255,255,0.52)", fontSize: 13, textAlign: "center" },
