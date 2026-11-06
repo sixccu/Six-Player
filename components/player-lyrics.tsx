@@ -1,7 +1,7 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import ReanimatedAnimated, { Extrapolation, interpolate, interpolateColor, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
+import { memo, useLayoutEffect, useRef, useState, type ElementRef } from "react";
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
+import ReanimatedAnimated, { cancelAnimation, Easing as ReanimatedEasing, Extrapolation, interpolate, interpolateColor, scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { getNextLyricTimestamp, type LyricsResult, type LyricsWord } from "@/lib/lyrics";
 
 export type PlayerLyricsProps = {
@@ -19,6 +19,7 @@ export type PlayerLyricsProps = {
 };
 
 type LineLayout = { y: number; height: number };
+type LyricScrollView = ElementRef<typeof ReanimatedAnimated.ScrollView>;
 
 const KaraokeWord = memo(function KaraokeWord({ word, endTime, audioClock }: { word: LyricsWord; endTime: number; audioClock: SharedValue<number> }) {
   const timingStyle = useAnimatedStyle(() => {
@@ -44,7 +45,19 @@ const LineSweepText = memo(function LineSweepText({ text, startTime, endTime, au
 });
 
 export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, activeIndex, audioClock, accentColor, compact = false, error, onRetry, onSeek }: PlayerLyricsProps) {
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useAnimatedRef<LyricScrollView>();
+  const targetScrollOffset = useSharedValue(0);
+  const currentScrollOffset = useSharedValue(0);
+  const scrollHandler = useAnimatedScrollHandler({
+    onScroll: (event) => { currentScrollOffset.value = event.contentOffset.y; },
+    onBeginDrag: () => {
+      cancelAnimation(targetScrollOffset);
+      targetScrollOffset.value = currentScrollOffset.value;
+    },
+  });
+  useDerivedValue(() => {
+    scrollTo(scrollRef, 0, targetScrollOffset.value, false);
+  });
   const lineLayouts = useRef<LineLayout[]>([]);
   const viewportHeight = useRef(0);
   const contentHeight = useRef(0);
@@ -56,22 +69,30 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
   const lines = result?.lines ?? [];
   const syncedMode = Boolean(result?.synced);
   const emphasizedIndex = useRef(-1);
+  const [transitionFromIndex, setTransitionFromIndex] = useState(-1);
   const activeEmphasis = useRef(new Animated.Value(1)).current;
   const activeLineMotion = useRef(new Animated.Value(1)).current;
-  const activeLineTranslateY = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [18, 0] });
-  const activeLineScale = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [1.14, 1] });
-  const nearbyInactiveOpacity = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [0.68, 0.48] });
-  const distantInactiveOpacity = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [0.52, 0.32] });
+  const incomingLineScale = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] });
+  const outgoingLineScale = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [1, 0.84] });
+  const outgoingLineOpacity = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [0.9, 0.24] });
+  const nearbyInactiveOpacity = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [0.68, 0.44] });
+  const distantInactiveOpacity = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [0.48, 0.28] });
 
   useLayoutEffect(() => {
     lastAutoScrolledIndex.current = -1;
     lastCenteredViewportHeight.current = 0;
     lastCenteredLayoutRevision.current = -1;
     emphasizedIndex.current = -1;
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
-  }, [result?.syncedText, result?.plainText, result?.synced]);
+    setTransitionFromIndex(-1);
+    activeEmphasis.stopAnimation();
+    activeLineMotion.stopAnimation();
+    activeEmphasis.setValue(1);
+    activeLineMotion.setValue(1);
+    targetScrollOffset.value = 0;
+    currentScrollOffset.value = 0;
+  }, [activeEmphasis, activeLineMotion, currentScrollOffset, result?.syncedText, result?.plainText, result?.synced, targetScrollOffset]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (activeIndex < 0 || !syncedMode) return;
     const layout = lineLayouts.current[activeIndex];
     if (!layout || viewportHeight.current <= 0) return;
@@ -84,19 +105,21 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
     lastAutoScrolledIndex.current = activeIndex;
     lastCenteredViewportHeight.current = viewportHeight.current;
     lastCenteredLayoutRevision.current = layoutRevision;
-    scrollRef.current?.scrollTo({ y: target, animated: true });
-  }, [activeIndex, layoutRevision, measuredViewportHeight, result?.syncedText, result?.plainText, result?.synced, syncedMode]);
+    cancelAnimation(targetScrollOffset);
+    targetScrollOffset.value = withTiming(target, { duration: 420, easing: ReanimatedEasing.inOut(ReanimatedEasing.cubic) });
+  }, [activeIndex, currentScrollOffset, layoutRevision, measuredViewportHeight, result?.syncedText, result?.plainText, result?.synced, syncedMode, targetScrollOffset]);
 
   useLayoutEffect(() => {
     if (emphasizedIndex.current === activeIndex) return;
+    setTransitionFromIndex(emphasizedIndex.current);
     emphasizedIndex.current = activeIndex;
     activeEmphasis.stopAnimation();
     activeLineMotion.stopAnimation();
-    activeEmphasis.setValue(0.78);
+    activeEmphasis.setValue(0.42);
     activeLineMotion.setValue(0);
     Animated.parallel([
-      Animated.timing(activeEmphasis, { toValue: 1, duration: 300, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-      Animated.timing(activeLineMotion, { toValue: 1, duration: 360, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+      Animated.timing(activeEmphasis, { toValue: 1, duration: 420, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }),
+      Animated.timing(activeLineMotion, { toValue: 1, duration: 420, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }),
     ]).start();
   }, [activeEmphasis, activeIndex, activeLineMotion, result?.syncedText, result?.plainText, result?.synced]);
 
@@ -111,8 +134,10 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
       </View>}
       {loading ? <View style={compact ? styles.compactLoading : styles.emptyState} />
         : !result ? <View style={[styles.emptyState, compact && styles.compactEmptyState]}>{error ? <><MaterialIcons name="cloud-off" size={compact ? 26 : 38} color="rgba(255,255,255,0.55)" /><Text style={styles.emptyTitle}>Falha na busca das letras</Text><Text style={styles.emptyText}>{error}</Text>{onRetry && <Pressable onPress={onRetry} accessibilityRole="button" style={({ pressed }) => [styles.retryButton, { borderColor: accentColor }, pressed && { opacity: 0.7 }]}><Text style={[styles.retryText, { color: accentColor }]}>Tentar novamente</Text></Pressable>}</> : <Text style={styles.emptyTitle}>Nada por aqui</Text>}</View>
-          : <ScrollView
+          : <ReanimatedAnimated.ScrollView
               ref={scrollRef}
+              onScroll={scrollHandler}
+              scrollEventThrottle={16}
               showsVerticalScrollIndicator={false}
               onLayout={(event) => { const height = event.nativeEvent.layout.height; viewportHeight.current = height; setMeasuredViewportHeight((current) => Math.abs(current - height) < 1 ? current : height); }}
               onContentSizeChange={(_, height) => {
@@ -125,6 +150,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
               {lines.map((line, index) => {
                 const isActive = syncedMode && index === activeIndex;
                 const distanceFromActive = activeIndex < 0 ? Number.POSITIVE_INFINITY : Math.abs(index - activeIndex);
+                const isOutgoing = !isActive && transitionFromIndex === index;
                 const inactiveOpacity = distanceFromActive === 1 ? nearbyInactiveOpacity : distantInactiveOpacity;
                 const nextLineTime = isActive ? getNextLyricTimestamp(lines, index) : null;
                 const hasWordTiming = Boolean(line.words && line.words.length > 1);
@@ -134,14 +160,15 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
                     styles.line,
                     isActive && styles.activeLine,
                     !syncedMode && { color: "rgba(255,255,255,0.82)" },
-                    { opacity: isActive ? activeEmphasis : !syncedMode ? 0.82 : activeIndex < 0 ? 0.38 : inactiveOpacity },
+                    { opacity: isActive ? activeEmphasis : isOutgoing ? outgoingLineOpacity : !syncedMode ? 0.82 : activeIndex < 0 ? 0.38 : inactiveOpacity },
                     isActive && {
                       color: hasWordTiming ? "#fff" : "rgba(255,255,255,0.62)",
                       textShadowColor: "rgba(168,85,247,0.42)",
                       textShadowOffset: { width: 0, height: 0 },
                       textShadowRadius: 8,
-                      transform: [{ translateY: activeLineTranslateY }, { scale: activeLineScale }],
+                      transform: [{ scale: incomingLineScale }],
                     },
+                    isOutgoing && { transform: [{ scale: outgoingLineScale }] },
                   ]}
                 >{isActive && hasWordTiming
                   ? line.words!.map((word, wordIndex) => {
@@ -164,7 +191,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
                   ? <Pressable key={`${line.time}-${index}`} onLayout={onLayout} onPress={() => onSeek(line.time)} style={lineStyle}>{lineContent}</Pressable>
                   : <View key={`${line.time}-${index}`} onLayout={onLayout} style={lineStyle}>{lineContent}</View>;
               })}
-            </ScrollView>}
+            </ReanimatedAnimated.ScrollView>}
     </View>
   );
 });

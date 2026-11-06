@@ -123,9 +123,7 @@ describe("player visual motion", () => {
     expect(lyricsSource).not.toContain("Letras sincronizadas indisponíveis");
     expect(lyricsSource).toContain("lineCenter - viewportHeight.current / 2");
     expect(lyricsSource).toContain('color: "#fff"');
-    expect(lyricsSource).toContain("activeLineScale");
     expect(lyricsSource).toContain("compactLineButton: { minHeight: 68");
-    expect(lyricsSource).toContain("activeLineTranslateY");
     expect(lyricsSource).toContain("memo(function PlayerLyrics");
     expect(lyricsSource).toContain("nearbyInactiveOpacity");
     expect(lyricsSource).toContain("distantInactiveOpacity");
@@ -136,7 +134,16 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("LineSweepText");
     expect(lyricsSource).not.toContain("lineProgressTrack");
     expect(lyricsSource).not.toContain("lineProgressFill");
-    expect(lyricsSource).toContain("outputRange: [1.14, 1]");
+    expect(lyricsSource).toContain("outputRange: [0.82, 1]");
+    expect(lyricsSource).toContain("outputRange: [1, 0.84]");
+    expect(lyricsSource).toContain("outputRange: [0.9, 0.24]");
+    expect(lyricsSource).toContain("Easing.inOut(Easing.cubic)");
+    expect(lyricsSource).toContain("duration: 420");
+    expect(lyricsSource).toContain("useAnimatedScrollHandler");
+    expect(lyricsSource).toContain("targetScrollOffset.value = withTiming(target");
+    expect(lyricsSource).toContain("scrollTo(scrollRef, 0, targetScrollOffset.value, false)");
+    expect(lyricsSource).not.toContain("scaleY");
+    expect(lyricsSource).not.toContain("activeLineTranslateY");
     expect(lyricsSource).toContain('textShadowColor: "rgba(168,85,247,0.42)"');
     expect(playerSource).toContain("const lyricsActiveIndex = useMemo");
     expect(playerSource).toContain("activeIndex={lyricsActiveIndex}");
