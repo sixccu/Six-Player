@@ -10,7 +10,7 @@ A geometria do player voltou aos tamanhos lógicos originais em dp, sem aumentar
 
 O texto segue acompanhando a acessibilidade, mas a ampliação foi limitada a 1,15× do tamanho de design para evitar que escalas extremas empurrem títulos e controles para fora da posição. Título e contagem dos cartões usam uma linha com reticências, mantendo o desenho sem sobreposição ou recorte.
 
-O fundo animado Android baseado na capa da música foi restaurado. A barra do mini player agora recebe elevação Android e permanece por cima da tela do player; o fundo usa cinza quase preto opaco para que o gradiente animado não apareça por trás do título e dos controles. O gesto mantém a arte alinhada ao slot do mini player durante os primeiros 12% da subida; a partir daí, a capa viaja para a posição grande. A troca de visibilidade é exclusiva (sem crossfade de duas imagens), e o toque escalonado no botão do mini player foi removido porque deslocava a capa para fora do slot.
+O fundo animado Android baseado na capa da música foi restaurado. A ordem visual separa as camadas: o player passa por cima do título, do pause e do fundo da barra do mini player; somente a capa do mini player é renderizada em uma camada independente acima do player. A barra tem fundo cinza quase preto opaco quando está recolhida. O gesto mantém a arte alinhada ao slot do mini player durante os primeiros 12% da subida; a partir daí, a capa viaja para a posição grande. A troca de visibilidade é exclusiva (sem crossfade de duas imagens), e o toque escalonado no botão do mini player foi removido porque deslocava a capa para fora do slot.
 
 As correções anteriores de rolagem em painéis extensos e de altura natural das letras foram mantidas.
 

@@ -99,11 +99,14 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('progressToolbar: { height: 33, flexDirection: "row", alignItems: "center", gap: 8 }');
     expect(playerSource).toContain("const miniProgress = Math.min(1, Math.max(0, collapse / 0.88));");
     expect(playerSource).toContain("const miniArtworkVisible = collapse >= 0.88 ? 0 : 1;");
-    expect(playerSource).toContain("return { opacity: collapse >= 0.88 ? 1 : 0 };");
-    expect(playerSource).toContain("miniPlayerCoverSlotAnimatedStyle");
+    expect(playerSource).toContain("opacity: collapse >= 0.88 ? 1 : 0, transform: [{ translateY }]");
+    expect(playerSource).toContain("miniPlayerCoverOverlayAnimatedStyle");
     expect(playerSource).toContain("<SpicyDynamicBackground");
     expect(playerSource).toContain("animationEnabled={isExpanded && appState === \"active\"}");
     expect(playerSource).toContain("miniPlayerBar: { position: \"absolute\", left: 0, right: 0, bottom: 0, zIndex: 50, elevation: 8");
+    expect(playerSource).toContain("playerLayer: { zIndex: 60, elevation: 9 }");
+    expect(playerSource).toContain("miniPlayerCoverOverlay: { position: \"absolute\", zIndex: 70, elevation: 12");
+    expect(playerSource).toContain("<View pointerEvents=\"none\" style={styles.miniPlayerCoverSlot} />");
     expect(playerSource).toContain("style={styles.miniPlayerTouch}");
     expect(playerSource).not.toContain("style={[styles.miniPlayerTouch, { transform: [{ scale: layoutScale }] }]}");
     expect(playerSource).toContain('playerCenterPlayButton: { width: 60, height: 60, borderRadius: 30');
@@ -131,6 +134,8 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("sourceTransitionQueueRef");
     expect(playerSource).toContain("const coverMorphAnimatedStyle = useAnimatedStyle");
     expect(playerSource).toContain("const miniProgress = Math.min(1, Math.max(0, collapse / 0.88));");
+    expect(playerSource).toContain("const miniBarOffset = (1 - collapse) * (miniPlayerHeight + insets.bottom + 8);");
+    expect(playerSource).toContain("morphMiniY + miniBarOffset - expandedY");
     expect(playerSource).toContain("const x = expandedX + (morphMiniX - expandedX) * miniProgress;");
     expect(playerSource).toContain("borderRadius: radius / scale");
     expect(playerSource).not.toContain("setCoverLayout");
