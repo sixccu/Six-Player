@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { computeDesktopPlayerLayout, computePlayerLayout, getMiniPlayerHeight, getPlayerHeaderHeight, getPlayerMetaHeight } from "../lib/player-layout";
+import { computeDesktopPlayerLayout, computePlayerLayout, getMiniPlayerHeight, getPlayerHeaderHeight, getPlayerMetaHeight, getResponsiveFolderCardWidth, getResponsiveLayoutScale } from "../lib/player-layout";
 
 const homeSource = readFileSync("app/(tabs)/index.tsx", "utf8");
 const lyricsSource = readFileSync("components/player-lyrics.tsx", "utf8");
@@ -10,6 +10,8 @@ const appSettingsSource = readFileSync("app/settings.tsx", "utf8");
 const themeLabSource = readFileSync("app/dev/theme-lab.tsx", "utf8");
 const fluidPreviewSource = readFileSync("app/dev/fluid-preview.tsx", "utf8");
 const rootLayoutSource = readFileSync("app/_layout.tsx", "utf8");
+const appConfigSource = readFileSync("app.config.ts", "utf8");
+const androidResizablePluginSource = readFileSync("plugins/with-android-resizable-activity.cjs", "utf8");
 
 const insetProfiles = [
   { top: 24, bottom: 16, left: 0, right: 0 },
@@ -77,10 +79,25 @@ describe("Android responsive layout profiles", () => {
       expect(getMiniPlayerHeight(fontScale)).toBe(getMiniPlayerHeight(1));
     }
     expect(rootLayoutSource).toContain("maxFontSizeMultiplier: 1.15");
-    expect(homeSource).toContain("Math.min(154, Math.max(100, (windowWidth - insets.left - insets.right - 58) / 2))");
-    expect(homeSource).toContain("const layoutScale = Math.min(1, windowWidth / 360)");
+    expect(getResponsiveLayoutScale(148)).toBe(0.8);
+    expect(getResponsiveLayoutScale(360)).toBe(1);
+    expect(getResponsiveFolderCardWidth(148)).toBe(104);
+    expect(getResponsiveFolderCardWidth(148, 16, 16)).toBe(72);
+    expect(getResponsiveFolderCardWidth(360)).toBe(151);
+    expect(homeSource).toContain("const layoutWidth = Math.max(1, playerFrame?.width ?? windowWidth)");
+    expect(homeSource).toContain("const layoutScale = getResponsiveLayoutScale(layoutWidth)");
+    expect(homeSource).toContain("getResponsiveFolderCardWidth(layoutWidth, insets.left, insets.right)");
+    expect(homeSource).toContain("const searchWidth = Math.min(190, Math.max(96, layoutWidth - insets.left - insets.right - 104)) * layoutScale;");
+    expect(homeSource).toContain('appRoot: { flex: 1, width: "100%", minWidth: 0');
+    expect(homeSource).toContain("width={Math.max(120, Math.min(310, layoutWidth - insets.left - insets.right - 24))}");
     expect(homeSource).toContain("transform: [{ scale: layoutScale }] }");
     expect(homeSource).toContain("size={21 * layoutScale}");
+    expect(homeSource).toContain("fontSize: 18 * layoutScale");
+    expect(homeSource).toContain("maxHeight: Math.max(180, layoutHeight - insets.top - 24)");
+    expect(rootLayoutSource).toContain('GestureHandlerRootView style={{ flex: 1, width: "100%", minWidth: 0 }}');
+    expect(appConfigSource).toContain('"./plugins/with-android-resizable-activity.cjs"');
+    expect(androidResizablePluginSource).toContain('application.$["android:resizeableActivity"] = "true"');
+    expect(androidResizablePluginSource).toContain('mainActivity.$["android:resizeableActivity"] = "true"');
   });
 
   it("does not disable Android font scaling and scrolls text-heavy overlays", () => {

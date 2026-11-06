@@ -52,7 +52,7 @@ import { loadLyricsForTrack, type LyricsResult } from "@/lib/lyrics";
 import { ensureNativePlaybackStarted } from "@/lib/audio-autoplay";
 import { waitForReplacedSource } from "@/lib/player-transition";
 import { getNextQueueIndex } from "@/lib/playback-controls";
-import { computeDesktopPlayerLayout, computePlayerLayout, MINI_PLAYER_COVER_RADIUS, PLAYER_COVER_RADIUS } from "@/lib/player-layout";
+import { computeDesktopPlayerLayout, computePlayerLayout, getResponsiveFolderCardWidth, getResponsiveLayoutScale, MINI_PLAYER_COVER_RADIUS, PLAYER_COVER_RADIUS } from "@/lib/player-layout";
 
 
 const USER_LOGO = require("../../assets/images/icon.png");
@@ -527,17 +527,19 @@ export default function HomeScreen() {
   const [appState, setAppState] = useState(AppState.currentState);
   // Measured size of the app window (split screen / pop-up view aware).
   const [playerFrame, setPlayerFrame] = useState<{ width: number; height: number } | null>(null);
-  const isLandscape = (playerFrame?.width ?? windowWidth) > (playerFrame?.height ?? windowHeight);
+  const layoutWidth = Math.max(1, playerFrame?.width ?? windowWidth);
+  const layoutHeight = Math.max(1, playerFrame?.height ?? windowHeight);
+  const isLandscape = layoutWidth > layoutHeight;
   const playerLayout = useMemo(() => (isLandscape ? computeDesktopPlayerLayout : computePlayerLayout)({
-    width: playerFrame?.width ?? windowWidth,
-    height: playerFrame?.height ?? windowHeight,
+    width: layoutWidth,
+    height: layoutHeight,
     insets: { top: insets.top, bottom: insets.bottom, left: insets.left, right: insets.right },
     fontScale,
-  }), [fontScale, insets.bottom, insets.left, insets.right, insets.top, isLandscape, playerFrame?.height, playerFrame?.width, windowHeight, windowWidth]);
+  }), [fontScale, insets.bottom, insets.left, insets.right, insets.top, isLandscape, layoutHeight, layoutWidth]);
   const miniPlayerHeight = playerLayout.miniPlayerHeight;
-  const layoutScale = Math.min(1, windowWidth / 360);
+  const layoutScale = getResponsiveLayoutScale(layoutWidth);
   const searchBoxHeight = 42 * layoutScale;
-  const folderCardWidth = Math.min(154, Math.max(100, (windowWidth - insets.left - insets.right - 58) / 2));
+  const folderCardWidth = getResponsiveFolderCardWidth(layoutWidth, insets.left, insets.right);
   const playerLayoutRef = useRef(playerLayout);
   playerLayoutRef.current = playerLayout;
   const playerCoverSize = Math.floor(playerLayout.cover.size);
@@ -1693,7 +1695,7 @@ export default function HomeScreen() {
     if (!uri) return;
     void Image.prefetch(uri).catch(() => false);
   }, [activeTrack?.coverUri]);
-  const searchWidth = Math.min(190, Math.max(96, windowWidth - insets.left - insets.right - 104)) * layoutScale;
+  const searchWidth = Math.min(190, Math.max(96, layoutWidth - insets.left - insets.right - 104)) * layoutScale;
   const progressDuration = status?.duration || activeTrack?.duration || 1;
   const displayedCurrentTime = seekPreviewTime ?? status?.currentTime ?? 0;
   const remainingTime = Math.max(0, progressDuration - displayedCurrentTime);
@@ -1853,7 +1855,7 @@ export default function HomeScreen() {
         </View>
         <PlayerSettingsPopover
           visible={settingsOpen && !searchOpen}
-          width={Math.max(180, Math.min(310, windowWidth - 36))}
+          width={Math.max(120, Math.min(310, layoutWidth - insets.left - insets.right - 24))}
           version={Constants.expoConfig?.version ?? "1.0.0"}
           accentColor={wallpaperTheme.accentText}
           accentBorder={wallpaperTheme.accentBorder}
@@ -1871,17 +1873,17 @@ export default function HomeScreen() {
             contentContainerStyle={styles.libraryScroll}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refreshLibrary(true)} tintColor={wallpaperTheme.accentText} colors={[wallpaperTheme.accentText]} />}
           >
-            <Text style={styles.libraryEyebrow}>SUA BIBLIOTECA</Text>
-            <Text style={styles.libraryGroupTitle}>Músicas</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.folderRail}>
+            <Text style={[styles.libraryEyebrow, { fontSize: 11 * layoutScale, letterSpacing: 1.6 * layoutScale, paddingHorizontal: 22 * layoutScale }]}>SUA BIBLIOTECA</Text>
+            <Text style={[styles.libraryGroupTitle, { fontSize: 18 * layoutScale, paddingHorizontal: 22 * layoutScale, marginTop: 18 * layoutScale }]}>Músicas</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.folderRail, { gap: 14 * layoutScale, paddingHorizontal: 22 * layoutScale, paddingTop: 20 * layoutScale, paddingBottom: 28 * layoutScale }]}>
               {folders.filter((folder) => folder.id === "all").map((folder) => <TrackFolderCard key={folder.id} folder={folder} accent={wallpaperTheme.accentText} cardWidth={folderCardWidth} onPress={() => { setSelectedFolder(folder); selectedFolderRef.current = folder; if (folder.tracks[0]) void playTrack(folder.tracks[0]); }} onLongPress={() => { if (folder.tracks.length > 0) { setActionTrack(folder.tracks[0]); } }} />)}
             </ScrollView>
-            <Text style={styles.libraryGroupTitle}>Playlists</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.folderRail}>
+            <Text style={[styles.libraryGroupTitle, { fontSize: 18 * layoutScale, paddingHorizontal: 22 * layoutScale, marginTop: 18 * layoutScale }]}>Playlists</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.folderRail, { gap: 14 * layoutScale, paddingHorizontal: 22 * layoutScale, paddingTop: 20 * layoutScale, paddingBottom: 28 * layoutScale }]}>
               {folders.filter((folder) => folder.id !== "all" && folder.id !== "favorites").map((folder) => <TrackFolderCard key={folder.id} folder={folder} accent={wallpaperTheme.accentText} cardWidth={folderCardWidth} onPress={() => { setSelectedFolder(folder); selectedFolderRef.current = folder; if (folder.tracks[0]) void playTrack(folder.tracks[0]); }} onLongPress={() => { if (folder.tracks.length > 0) { setActionTrack(folder.tracks[0]); } }} />)}
             </ScrollView>
-            <Text style={styles.libraryGroupTitle}>Favoritas</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.folderRail}>
+            <Text style={[styles.libraryGroupTitle, { fontSize: 18 * layoutScale, paddingHorizontal: 22 * layoutScale, marginTop: 18 * layoutScale }]}>Favoritas</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.folderRail, { gap: 14 * layoutScale, paddingHorizontal: 22 * layoutScale, paddingTop: 20 * layoutScale, paddingBottom: 28 * layoutScale }]}>
               {folders.filter((folder) => folder.id === "favorites").map((folder) => <TrackFolderCard key={folder.id} folder={folder} accent={wallpaperTheme.accentText} cardWidth={folderCardWidth} onPress={() => { setSelectedFolder(folder); selectedFolderRef.current = folder; if (folder.tracks[0]) void playTrack(folder.tracks[0]); }} onLongPress={() => { if (folder.tracks.length > 0) { setActionTrack(folder.tracks[0]); } }} />)}
 
             </ScrollView>
@@ -2031,7 +2033,7 @@ export default function HomeScreen() {
       <Modal visible={actionTrack !== null} transparent animationType="slide" onRequestClose={() => { setActionTrack(null); }}>
         <Pressable style={styles.actionSheetOverlay} onPress={() => { setActionTrack(null); }}>
           <Pressable style={styles.actionSheetTouchTarget} onPress={(event) => event.stopPropagation()}>
-            <Animated.View style={[styles.trackActionSheet, { maxHeight: Math.max(180, windowHeight - insets.top - 24), opacity: actionSheetEntrance, transform: [{ translateY: actionSheetOffset }, { scale: actionSheetEntrance.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }], paddingBottom: Math.max(insets.bottom + 18, 32), backgroundColor: "#000", borderColor: "#161616", overflow: "hidden" }]}>
+            <Animated.View style={[styles.trackActionSheet, { maxHeight: Math.max(180, layoutHeight - insets.top - 24), opacity: actionSheetEntrance, transform: [{ translateY: actionSheetOffset }, { scale: actionSheetEntrance.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }], paddingBottom: Math.max(insets.bottom + 18, 32), backgroundColor: "#000", borderColor: "#161616", overflow: "hidden" }]}>
             <View {...actionSheetResponder.panHandlers} style={styles.actionSheetHandleTouchTarget} accessibilityLabel="Arrastar para fechar">
               <View style={[styles.actionSheetHandle, { backgroundColor: "rgba(0,0,0,0.72)" }]} />
             </View>
@@ -2131,7 +2133,7 @@ const styles = StyleSheet.create({
   playerDetailsColumn: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, minWidth: 0 },
   playerDetailsColumnLandscape: { position: "relative", left: 0, right: 0, top: 0, flex: 1, alignSelf: "stretch", minHeight: 0, maxWidth: 520, justifyContent: "center" },
   screen: { flex: 1, backgroundColor: "#000", overflow: "hidden" }, screenLandscape: { width: "100%", marginLeft: 0, marginRight: 0 }, deviceStatusBanner: { position: "absolute", top: 68, right: 18, zIndex: 20, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 16, backgroundColor: "#202020", borderWidth: 1, borderColor: "#383838" }, deviceStatusText: { color: "#fff", fontSize: 12, fontWeight: "700" }, swipeRowContainer: { position: "relative", overflow: "hidden" }, swipeRow: { flexDirection: "row", alignItems: "center", minWidth: 0 }, trackRowMain: { flex: 1, minWidth: 0 }, moreButton: { width: 48, minHeight: 76, alignItems: "center", justifyContent: "center" }, deleteButton: { minHeight: 44, marginRight: 14, paddingHorizontal: 12, borderRadius: 10, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: "#7d2525" }, deleteButtonText: { color: "#fff", fontSize: 13, fontWeight: "700" }, deleteReveal: { position: "absolute", left: 0, top: 0, bottom: 0, width: 150, alignItems: "flex-end", justifyContent: "center", paddingRight: 22, backgroundColor: "#3a1717" }, header: { width: "100%", minWidth: 0, height: 76, paddingHorizontal: 22, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },   headerActions: { flexDirection: "row", alignItems: "center", gap: 8 }, searchButton: { width: 42, height: 42, borderRadius: 13, borderWidth: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#151515" }, settingsButton: { width: 42, height: 42, borderRadius: 0, borderWidth: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#151515" }, searchBox: { flexGrow: 0, flexShrink: 1, width: 190, maxWidth: "100%", height: 42, paddingHorizontal: 10, borderRadius: 13, borderWidth: 1, backgroundColor: "#151515", flexDirection: "row", alignItems: "center", gap: 7, overflow: "hidden" }, settingsPanel: { marginTop: 10, marginBottom: 4, borderRadius: 14, backgroundColor: "#111", borderWidth: 1, borderColor: "#222", overflow: "hidden" }, settingsRow: { minHeight: 48, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, settingsRowLabel: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }, settingsText: { color: "#ddd", fontSize: 14 }, wallpaperOptions: { paddingHorizontal: 8, paddingBottom: 8 }, wallpaperOption: { minHeight: 48, paddingHorizontal: 8, borderRadius: 10, flexDirection: "row", alignItems: "center", gap: 10 }, wallpaperOptionActive: { backgroundColor: "#1d1d1d" }, wallpaperPreview: { width: 30, height: 30, borderRadius: 8, borderWidth: 1, borderColor: "#333" }, wallpaperPreviewAmbient: { backgroundColor: "#251919" }, wallpaperPreviewBlack: { backgroundColor: "#000" }, searchInput: { flex: 1, minWidth: 0, height: "100%", color: "#fff", backgroundColor: "transparent", borderWidth: 0, paddingHorizontal: 0, paddingVertical: 0, fontSize: 15, textAlign: "left", textAlignVertical: "center" }, brand: { flexDirection: "row", alignItems: "center", gap: 10 }, brandName: { color: "#fff", fontSize: 22, fontWeight: "700", letterSpacing: -0.5 },   tabHeading: { flexDirection: "row", gap: 24, paddingHorizontal: 22, paddingBottom: 16 }, heading: { color: "#555", fontSize: 16, fontWeight: "700" }, headingActive: { color: "#fff" }, list: { paddingBottom: 24 }, loader: { marginTop: 80 }, trackRow: { minHeight: 76, paddingHorizontal: 22, paddingVertical: 12, flexDirection: "row", alignItems: "center", borderBottomColor: "#101010", borderBottomWidth: 1, gap: 15 }, trackThumb: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#151515", alignItems: "center", justifyContent: "center", overflow: "hidden" }, trackThumbImage: { width: "100%", height: "100%" }, trackInfo: { flex: 1, minWidth: 0 }, artistLabel: { width: "100%", minWidth: 0, flexShrink: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, artistText: { flex: 1, minWidth: 0 }, artistBitrate: { marginLeft: 8, fontSize: 11, fontWeight: "700", letterSpacing: 0.2 }, trackTitle: { color: "#f5f5f5", fontSize: 15, fontWeight: "700" }, trackArtist: { color: "#777", fontSize: 13, marginTop: 4 }, empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 24 }, emptyTitle: { color: "rgba(255,255,255,0.68)", fontSize: 15, fontWeight: "600" }, emptyRefresh: { flexGrow: 1, minHeight: 420 }, emptyHint: { color: "#555", fontSize: 12, marginTop: 8 }, emptyText: { color: "#777", marginTop: 18, fontSize: 14 }, bottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, height: 82, paddingBottom: 12, backgroundColor: "#000", borderTopColor: "#111", borderTopWidth: 1, flexDirection: "row", justifyContent: "space-around", alignItems: "center" }, bottomItem: { alignItems: "center", gap: 3, minWidth: 110 }, bottomText: { color: "#666", fontSize: 12 }, bottomTextActive: { color: "#fff" },   playerScreen: { position: "absolute", left: 0, right: 0, top: 0, backgroundColor: "#000", overflow: "hidden" },
-  appRoot: { flex: 1, backgroundColor: "#000" },
+  appRoot: { flex: 1, width: "100%", minWidth: 0, backgroundColor: "#000" },
   playerLayer: { zIndex: 60, elevation: 9 },
   playerMetaBlock: { position: "absolute" },
   playerPanelBody: { position: "absolute", overflow: "hidden" },

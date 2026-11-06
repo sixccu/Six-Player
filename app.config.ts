@@ -92,6 +92,7 @@ const config: ExpoConfig = {
   },
   plugins: [
     "./plugins/with-one-audio-metadata.cjs",
+    "./plugins/with-android-resizable-activity.cjs",
     "expo-router",
     "expo-screen-orientation",
     "expo-asset",

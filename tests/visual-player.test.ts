@@ -166,7 +166,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("const miniPlayerResponder = useMemo");
     expect(playerSource).toContain("if (offset < height * 0.5 || gesture.vy < -0.6) animatePlayerOpenRef.current();");
     expect(playerSource).toContain("playerControlRow");
-    expect(playerSource).toContain("const isLandscape = (playerFrame?.width ?? windowWidth) > (playerFrame?.height ?? windowHeight)");
+    expect(playerSource).toContain("const isLandscape = layoutWidth > layoutHeight");
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
     expect(playerSource).toContain("playerUtilityActions");
     expect(playerSource).toContain("playerListMode");

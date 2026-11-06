@@ -65,6 +65,22 @@ function finite(value: number, fallback: number) {
   return Number.isFinite(value) ? value : fallback;
 }
 
+/** Return a bounded control scale from the measured app-window width in dp. */
+export function getResponsiveLayoutScale(rawWidth: number) {
+  const width = Math.max(1, finite(rawWidth, 360));
+  return Math.min(1, Math.max(0.8, width / 360));
+}
+
+/** Keep one usable library card in compact/split windows and two on phone widths. */
+export function getResponsiveFolderCardWidth(rawWidth: number, rawLeftInset = 0, rawRightInset = 0) {
+  const width = Math.max(1, finite(rawWidth, 360));
+  const leftInset = Math.max(0, finite(rawLeftInset, 0));
+  const rightInset = Math.max(0, finite(rawRightInset, 0));
+  const available = Math.max(72, width - leftInset - rightInset - 44);
+  if (available < 280) return Math.min(154, available);
+  return Math.min(154, Math.max(100, (available - 14) / 2));
+}
+
 function safeInsets(rawInsets: PlayerInsets): PlayerInsets {
   return {
     top: Math.max(0, finite(rawInsets.top, 0)),

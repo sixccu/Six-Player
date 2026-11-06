@@ -1,21 +1,19 @@
-# Correção de DPI e transições — One
+# Correção de DPI e janelas estreitas — One
 
 ## Diagnóstico
 
-A revisão da captura mostrou que a correção anterior aumentava algumas áreas conforme a escala de texto, mas não tratava o estreitamento da largura lógica (dp) provocado por mudanças de densidade/tamanho de exibição do Android. Também tinha removido por engano o renderer animado do player e fazia o crossfade da capa do mini player no meio do gesto, antes de a capa viajante alcançar a posição de destino.
+A captura mostra que o conteúdo do app estava sendo calculado para a largura global do dispositivo, embora a área real da Activity pudesse ser menor. A tela principal já media o próprio frame com `onLayout` para o player, mas os cálculos de escala, cartões, busca e popover ainda usavam `useWindowDimensions()`. Quando os dois valores divergiam — por mudança no tamanho de exibição, densidade ou bounds da janela — partes da interface ficavam grandes para o espaço disponível e eram cortadas.
 
-## Correções desta revisão
+## Correções
 
-A geometria do player voltou aos tamanhos lógicos originais em dp, sem aumentar controles ou a altura do mini player por causa do `fontScale`. Quando a largura lógica disponível cai abaixo de 360 dp, uma escala responsiva reduz visualmente os botões e ícones principais do player, os controles de busca e o conteúdo do mini player; em larguras usuais, o tamanho original é preservado. Os cartões da biblioteca também reduzem largura e tamanho da capa para continuar cabendo no viewport estreito.
+A tela agora usa a largura e altura medidas no contêiner real do app para orientar player, escala de controles, cartões, busca, configurações e folhas de ação. O root explicita largura total e permite encolher (`width: "100%"`, `minWidth: 0`). Em janelas estreitas, os cartões e capas reduzem de tamanho, títulos e espaçamentos da biblioteca acompanham uma escala moderada e os popovers respeitam a largura/altura úteis. A escala visual dos controles tem piso de 0,8 para não tornar botões e ícones minúsculos; em largura normal o desenho mantém o tamanho original.
 
-O texto segue acompanhando a acessibilidade, mas a ampliação foi limitada a 1,15× do tamanho de design para evitar que escalas extremas empurrem títulos e controles para fora da posição. Título e contagem dos cartões usam uma linha com reticências, mantendo o desenho sem sobreposição ou recorte.
+Foi adicionado um plugin de configuração Expo para declarar a Activity Android redimensionável, tanto no nível da aplicação quanto da `MainActivity`, mantendo a orientação retrato existente. Isso permite que o Android entregue as novas dimensões à interface ao mudar a densidade, o tamanho de exibição ou os bounds da janela.
 
-O fundo animado Android baseado na capa da música foi restaurado. A ordem visual separa as camadas: o player passa por cima do título, do pause e do fundo da barra do mini player; somente a capa do mini player é renderizada em uma camada independente acima do player. A barra tem fundo cinza quase preto opaco quando está recolhida. O gesto mantém a arte alinhada ao slot do mini player durante os primeiros 12% da subida; a partir daí, a capa viaja para a posição grande. A troca de visibilidade é exclusiva (sem crossfade de duas imagens), e o toque escalonado no botão do mini player foi removido porque deslocava a capa para fora do slot.
-
-As correções anteriores de rolagem em painéis extensos e de altura natural das letras foram mantidas.
+As correções anteriores de rolagem em painéis extensos, altura natural das letras, fundo animado do player e hierarquia/capa do mini player foram preservadas.
 
 ## Verificação
 
-`pnpm check`, `pnpm test`, `pnpm lint` e `git diff --check` passaram. A suíte registra 95 testes aprovados e 1 ignorado. A cobertura de responsividade verifica várias larguras e alturas lógicas, escalas de fonte até 3×, estabilidade das dimensões do player, redução de cartões e controles em viewports estreitos, fundo animado Android e handoff tardio da capa.
+`npx expo prebuild --platform android --no-install` confirmou no `AndroidManifest.xml` gerado `android:resizeableActivity="true"` para a aplicação e a Activity, além de manter `android:screenOrientation="portrait"`. Também passaram `pnpm check`, `pnpm test`, `pnpm lint` e `git diff --check`; a suíte registra 95 testes aprovados e 1 ignorado. Foram incluídos testes lógicos para viewports estreitos (incluindo 148 dp), largura padrão de 360 dp e insets laterais.
 
-Este Sandbox não tem `adb` nem emulador Android; por isso, não foi possível comparar visualmente a captura em aparelho nos valores de DPI do usuário. O build Android será acionado pelo GitHub Actions após o envio do commit.
+Este ambiente não possui aparelho conectado nem emulador Android, então não foi possível reproduzir visualmente o ajuste de DPI específico do usuário. O teste de unidade simula larguras lógicas e o build Android será gerado pelo GitHub Actions após o envio do commit.
