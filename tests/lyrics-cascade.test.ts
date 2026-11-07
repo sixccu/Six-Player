@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getLyricsCascadeDelay, getLyricsCenteredScrollOffset, LYRICS_CASCADE_RISE_PX } from "../lib/lyrics-cascade";
+import { getLyricsCascadeDelay, getLyricsCenteredScrollOffset, getLyricsEdgePadding, LYRICS_CASCADE_RISE_PX } from "../lib/lyrics-cascade";
 
 describe("staggered lyrics entrance", () => {
   it("delays each upcoming line more than the one before it", () => {
@@ -20,12 +20,19 @@ describe("staggered lyrics entrance", () => {
     const viewportHeight = 500;
     const lineCenter = 700;
     const scrollOffset = getLyricsCenteredScrollOffset(lineCenter, viewportHeight, 900);
-    expect(scrollOffset).toBe(436);
-    expect(lineCenter - LYRICS_CASCADE_RISE_PX - scrollOffset).toBe(viewportHeight / 2);
+    expect(scrollOffset).toBe(472);
+    const visualLineCenter = lineCenter - LYRICS_CASCADE_RISE_PX - scrollOffset;
+    expect(visualLineCenter).toBe(214);
+    expect(visualLineCenter).toBeLessThan(viewportHeight / 2);
   });
 
   it("clamps centering at the beginning and end of the lyric list", () => {
     expect(getLyricsCenteredScrollOffset(100, 500, 900)).toBe(0);
     expect(getLyricsCenteredScrollOffset(1200, 500, 700)).toBe(700);
+  });
+
+  it("adds enough top and bottom room to center the first and last compact lines", () => {
+    expect(getLyricsEdgePadding(500)).toEqual({ paddingTop: 176, paddingBottom: 220 });
+    expect(getLyricsEdgePadding(0)).toEqual({ paddingTop: 8, paddingBottom: 40 });
   });
 });

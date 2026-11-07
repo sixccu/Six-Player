@@ -1,10 +1,9 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import { useKeepAwake } from "expo-keep-awake";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ElementRef } from "react";
 import { Animated, Easing, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import ReanimatedAnimated, { cancelAnimation, Easing as ReanimatedEasing, Extrapolation, interpolate, interpolateColor, scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { getActiveLyricIndex, getNextLyricTimestamp, type LyricsLine, type LyricsResult, type LyricsWord } from "@/lib/lyrics";
-import { getLyricsCascadeDelay, getLyricsCenteredScrollOffset, LYRICS_CASCADE_MAX_DISTANCE, LYRICS_CASCADE_RISE_PX } from "@/lib/lyrics-cascade";
+import { getLyricsCascadeDelay, getLyricsCenteredScrollOffset, getLyricsEdgePadding, LYRICS_CASCADE_MAX_DISTANCE, LYRICS_CASCADE_PREPARE_PX, LYRICS_CASCADE_RISE_PX, LYRICS_COMPACT_ROW_HEIGHT } from "@/lib/lyrics-cascade";
 import { planLyricsClockTransition, type LyricsClockSample } from "@/lib/lyrics-clock";
 
 export type PlayerLyricsProps = {
@@ -60,9 +59,10 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, 
   const isActive = syncedMode && index === activeIndex;
   const distance = activeIndex < 0 ? Number.POSITIVE_INFINITY : Math.abs(index - activeIndex);
   const targetOpacity = !syncedMode ? 0.82 : activeIndex < 0 ? 0.38 : isActive ? 1 : distance === 1 ? 0.48 : distance === 2 ? 0.34 : 0.22;
-  // Each of the next seven rows rises a little later than the row before it.
+  // Replay the delayed entrance for every new active line, not only when the panel mounts.
   const staggerDelay = syncedMode ? getLyricsCascadeDelay(index, activeIndex) : 0;
   const upwardOffset = syncedMode && activeIndex >= 0 ? -LYRICS_CASCADE_RISE_PX : 0;
+  const isUpcoming = syncedMode && activeIndex >= 0 && index > activeIndex && index <= activeIndex + LYRICS_CASCADE_MAX_DISTANCE;
   const shouldAnimate = isActive || (syncedMode && distance <= LYRICS_CASCADE_MAX_DISTANCE);
   const hasWordTiming = Boolean(line.words && line.words.length > 1);
 
@@ -74,6 +74,9 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, 
       translateY.setValue(0);
       return undefined;
     }
+    // Place each upcoming row slightly lower before its own delayed upward entrance.
+    // The active row never gets this reset, so it cannot drop when it reaches center.
+    if (isUpcoming) translateY.setValue(LYRICS_CASCADE_PREPARE_PX);
 
     Animated.parallel([
       Animated.timing(opacity, {
@@ -86,7 +89,7 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, 
       Animated.timing(translateY, {
         // Keep the same upward offset when a preview row becomes active; resetting
         // it to zero made the newly centered lyric visibly drop back down.
-        toValue: upwardOffset,
+        toValue: isUpcoming ? 0 : upwardOffset,
         duration: 360,
         delay: staggerDelay,
         easing: Easing.out(Easing.cubic),
@@ -98,7 +101,7 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, 
       opacity.stopAnimation();
       translateY.stopAnimation();
     };
-  }, [isActive, opacity, shouldAnimate, staggerDelay, targetOpacity, translateY, upwardOffset]);
+  }, [isActive, isUpcoming, opacity, shouldAnimate, staggerDelay, targetOpacity, translateY, upwardOffset]);
 
   const text = (
     <Animated.View style={[styles.lineMotion, { opacity, transform: [{ translateY }] }]}>
@@ -121,7 +124,6 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, 
 
 /** This panel is mounted only while Lyrics is open; it owns the awake lock and audio-clock driver. */
 export const ActiveLyricsPanel = memo(function ActiveLyricsPanel({ result, loading, audioClock, accentColor, compact = false, error, onRetry, onSeek, trackId, currentTime, isPlaying, isSeeking, playbackRate }: ActiveLyricsPanelProps) {
-  useKeepAwake("one-player-lyrics");
   const previousSample = useRef<LyricsClockSample | null>(null);
   const lines = result?.lines ?? EMPTY_LINES;
   const safeTime = Number.isFinite(currentTime) ? Math.max(0, currentTime) : 0;
@@ -174,6 +176,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
   const lastCenteredLayoutRevision = useRef(-1);
   const lines = result?.lines ?? EMPTY_LINES;
   const syncedMode = Boolean(result?.synced);
+  const compactEdgePadding = useMemo(() => getLyricsEdgePadding(measuredViewportHeight), [measuredViewportHeight]);
 
   useLayoutEffect(() => {
     lineLayouts.current = [];
@@ -226,7 +229,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
                 contentHeight.current = height;
                 setLayoutRevision((revision) => revision + 1);
               }}
-              contentContainerStyle={[styles.lines, compact && styles.compactLines]}
+              contentContainerStyle={[styles.lines, compact && styles.compactLines, compact && compactEdgePadding]}
             >
               {lines.map((line, index) => {
                 const isActive = syncedMode && index === activeIndex;
@@ -260,7 +263,7 @@ const styles = StyleSheet.create({
   lines: { paddingTop: 16, paddingBottom: 88, width: "100%", alignItems: "stretch" },
   compactLines: { paddingTop: 8, paddingBottom: 40 },
   lineButton: { width: "100%", alignSelf: "stretch", minHeight: 88, justifyContent: "center", paddingVertical: 16, overflow: "visible" },
-  compactLineButton: { minHeight: 104 },
+  compactLineButton: { minHeight: LYRICS_COMPACT_ROW_HEIGHT },
   lineMotion: { width: "100%", alignSelf: "stretch", overflow: "visible" },
   line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32, fontWeight: "700", textAlign: "left", flexShrink: 1, includeFontPadding: false },
   compactLine: { fontSize: 25, lineHeight: 35 },

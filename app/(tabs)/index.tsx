@@ -6,6 +6,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import { Asset } from "expo-asset";
 import Constants from "expo-constants";
 import { setAudioModeAsync, setIsAudioActiveAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -729,10 +730,19 @@ export default function HomeScreen() {
     onPanResponderRelease: (_, gesture) => {
       const action = getCoverSwipeAction(gesture.dx, gesture.dy, gesture.vx, gesture.vy);
       if (action === "show-lyrics") { setPlayerListMode(null); setShowLyrics(true); }
+      else if (action === "show-playlist") { setShowLyrics(false); setPlayerListMode("playlist"); }
       else if (action === "collapse-player") closePlayerRef.current();
-      else if (action === "next-track") skipRef.current(1, false);
-      else if (action === "previous-track") skipRef.current(-1, false);
       else if (Math.abs(gesture.dx) < 12 && Math.abs(gesture.dy) < 12 && Date.now() >= ignoreCoverTapUntilRef.current) togglePlayRef.current();
+    },
+  }), []);
+  const lyricsPlaylistSwipeResponder = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => false,
+    onMoveShouldSetPanResponderCapture: (_, gesture) => panelModeRef.current && isHorizontalCoverSwipe(gesture.dx, gesture.dy),
+    onMoveShouldSetPanResponder: (_, gesture) => panelModeRef.current && isHorizontalCoverSwipe(gesture.dx, gesture.dy),
+    onPanResponderRelease: (_, gesture) => {
+      const action = getCoverSwipeAction(gesture.dx, gesture.dy, gesture.vx, gesture.vy);
+      if (action === "show-lyrics") { setPlayerListMode(null); setShowLyrics(true); }
+      else if (action === "show-playlist") { setShowLyrics(false); setPlayerListMode("playlist"); }
     },
   }), []);
   // Touches inside the Lyrics/Playlist scroll area keep scrolling the list.
@@ -1713,6 +1723,24 @@ export default function HomeScreen() {
   const visualPlaying = playIntent ?? Boolean(status?.playing);
 
   useEffect(() => {
+    if (!lyricsViewActive) return undefined;
+    const tag = "one-player-lyrics";
+    let disposed = false;
+    void activateKeepAwakeAsync(tag).then(() => {
+      if (disposed) return deactivateKeepAwake(tag);
+      return undefined;
+    }).catch((error: unknown) => {
+      console.warn("Could not keep the screen awake while lyrics are visible:", error);
+    });
+    return () => {
+      disposed = true;
+      void deactivateKeepAwake(tag).catch((error: unknown) => {
+        console.warn("Could not release the lyrics screen-awake lock:", error);
+      });
+    };
+  }, [lyricsViewActive]);
+
+  useEffect(() => {
     coverPlayScale.value = withTiming(visualPlaying ? 1 : 0.94, { duration: 180, easing: ReanimatedEasing.out(ReanimatedEasing.cubic) });
   }, [coverPlayScale, visualPlaying]);
 
@@ -1964,19 +1992,16 @@ export default function HomeScreen() {
               <Text numberOfLines={1} style={styles.desktopTrackArtist}>{activeTrack.artist}</Text>
             </View>
           ) : (
-            <View style={[styles.playerMetaBlock, { top: playerLayout.metaTop, left: playerLayout.progressTrackLeft, width: Math.max(0, playerLayout.contentWidth - 144) }]}>
-              <View style={styles.playerMeta}>
-                <Text numberOfLines={1} style={styles.playerTitle}>{activeTrack.title}</Text>
-                <Text numberOfLines={1} style={styles.playerArtist}>{activeTrack.artist}</Text>
+            <View style={[styles.playerMetaBlock, { top: playerLayout.metaTop, left: playerLayout.progressTrackLeft, right: playerLayout.contentRight + 104 }]}>
+              <View style={[styles.playerMeta, { minWidth: 0, overflow: "hidden" }]}>
+                <Text numberOfLines={1} ellipsizeMode="tail" style={styles.playerTitle}>{activeTrack.title}</Text>
+                <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.playerArtist, { flexShrink: 1, minWidth: 0 }]}>{activeTrack.artist}</Text>
               </View>
               {infoExpanded && <View style={styles.playerInfoCard}><Text style={styles.infoEyebrow}>INFORMAÇÕES</Text><Text style={styles.infoTitle}>{activeTrack.title}</Text><Text style={styles.infoArtist}>{activeTrack.artist}</Text></View>}
             </View>
           ))}
-          {!panelMode && <View style={[styles.playerUtilityActions, isLandscape && styles.playerUtilityActionsLandscape, { top: playerLayout.metaTop + 2, left: isLandscape ? desktopPanelLeft : playerLayout.contentLeft, right: isLandscape ? playerLayout.contentRight : playerLayout.contentRight + 4, transform: [{ scale: layoutScale }] }]} accessibilityLabel="Fila, favoritos e opções da faixa">
+          {!panelMode && <View style={[styles.playerUtilityActions, isLandscape && styles.playerUtilityActionsLandscape, { top: playerLayout.metaTop + 2, left: isLandscape ? desktopPanelLeft : playerLayout.contentLeft, right: isLandscape ? playerLayout.contentRight : playerLayout.contentRight + 4, transform: [{ scale: layoutScale }] }]} accessibilityLabel="Favoritos e opções da faixa">
             <View style={styles.playerTrailingActions}>
-              <Pressable onPress={() => { setShowLyrics(false); setPlayerListMode("playlist"); }} style={({ pressed }) => [styles.playerUtilityButton, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Abrir fila de reprodução" accessibilityState={{ selected: Boolean(playerListMode) }}>
-                <View style={styles.playerQueueAction}><MaterialIcons name="queue-music" size={21} color="#fff" /></View>
-              </Pressable>
               <Pressable onPress={() => toggleFavorite(activeTrack)} style={({ pressed }) => [styles.playerUtilityButton, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} accessibilityState={{ selected: favoriteTrackIds.includes(activeTrack.id) }}>
                 <MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={25} color="#fff" />
               </Pressable>
@@ -1995,7 +2020,7 @@ export default function HomeScreen() {
             </Pressable>
             <Pressable onPress={() => skipRef.current(1, false)} style={({ pressed }) => [styles.playerTransportButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Próxima faixa"><TransportGlyph direction="next" /></Pressable>
           </View>}
-          {playerListMode && <Animated.View pointerEvents="auto" style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 3, opacity: playerListReveal, transform: [{ translateY: playerListReveal.interpolate({ inputRange: [0, 1], outputRange: [playerLayout.height * 0.12, 0] }) }] }]}>
+          {playerListMode && <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} pointerEvents="auto" style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 3, opacity: playerListReveal, transform: [{ translateY: playerListReveal.interpolate({ inputRange: [0, 1], outputRange: [playerLayout.height * 0.12, 0] }) }] }]}>
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.playerMusicPanel}>
               <Text style={styles.playerPanelEyebrow}>{playerListMode === "playlist" ? "PLAYLIST" : "MÚSICAS"}</Text>
               <Text numberOfLines={1} style={styles.playerPanelTitle}>{playerListMode === "playlist" ? (selectedFolder?.title ?? "Pasta atual") : "Todas as músicas"}</Text>
@@ -2006,7 +2031,7 @@ export default function HomeScreen() {
               </Pressable>)}
             </ScrollView>
           </Animated.View>}
-          <Animated.View pointerEvents={lyricsViewActive ? "auto" : "none"} style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 2, opacity: lyricsPanelOpacity }]}>
+          <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} pointerEvents={lyricsViewActive ? "auto" : "none"} style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 2, opacity: lyricsPanelOpacity }]}>
             {lyricsViewActive && <ActiveLyricsPanel
               result={lyrics}
               loading={lyricsLoading}
@@ -2030,6 +2055,7 @@ export default function HomeScreen() {
           pointerEvents={isExpanded && !panelMode ? "auto" : "none"}
           accessibilityRole="button"
           accessibilityLabel={visualPlaying ? "Pausar música" : "Retomar música"}
+          accessibilityHint="Arraste para a esquerda para abrir Letras ou para a direita para abrir Playlist."
           style={[styles.cover, { left: playerLayout.cover.x, top: playerLayout.cover.y, width: playerCoverSize, height: playerCoverSize }, coverMorphAnimatedStyle]}
         >
           <Image source={activeCover} style={styles.coverImage} resizeMode="cover" resizeMethod="scale" fadeDuration={0} />

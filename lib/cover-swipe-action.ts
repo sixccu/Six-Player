@@ -2,7 +2,7 @@ export const COVER_SWIPE_DISTANCE_THRESHOLD = 56;
 export const COVER_SWIPE_VERTICAL_RATIO = 1.05;
 export const COVER_SWIPE_HORIZONTAL_RATIO = 1.1;
 
-export type CoverSwipeAction = "show-lyrics" | "collapse-player" | "next-track" | "previous-track";
+export type CoverSwipeAction = "show-lyrics" | "show-playlist" | "collapse-player";
 
 export function isVerticalCoverSwipe(dx: number, dy: number) {
   return Math.abs(dy) >= 6 && Math.abs(dy) > Math.abs(dx) * COVER_SWIPE_VERTICAL_RATIO;
@@ -20,7 +20,7 @@ export function getCoverSwipeAction(dx: number, dy: number, velocityXOrY = 0, ve
   if (isHorizontalCoverSwipe(dx, dy)) {
     const passedDistance = Math.abs(dx) >= COVER_SWIPE_DISTANCE_THRESHOLD;
     const passedFlick = Math.abs(velocityX) >= 0.75 && Math.abs(dx) >= 18;
-    if (passedDistance || passedFlick) return dx < 0 ? "next-track" : "previous-track";
+    if (passedDistance || passedFlick) return dx < 0 ? "show-lyrics" : "show-playlist";
   }
   if (!isVerticalCoverSwipe(dx, dy)) return null;
   const passedDistance = Math.abs(dy) >= COVER_SWIPE_DISTANCE_THRESHOLD;
