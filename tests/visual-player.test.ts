@@ -9,6 +9,7 @@ const rendererSource = readFileSync("native/android/DynamicBackgroundRenderer.kt
 const pluginSource = readFileSync("plugins/with-one-audio-metadata.cjs", "utf8");
 const playerSource = readFileSync("app/(tabs)/index.tsx", "utf8");
 const lyricsSource = readFileSync("components/player-lyrics.tsx", "utf8");
+const cascadeSource = readFileSync("lib/lyrics-cascade.ts", "utf8");
 const settingsSource = readFileSync("components/player-settings.tsx", "utf8");
 
 describe("player visual motion", () => {
@@ -116,17 +117,16 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain('backgroundColor: "#fff" },\n});');
     expect(playerSource).toContain('width="10.5" height="34" rx="2" fill={color}');
     expect(lyricsSource).toContain("const maxScroll = Math.max(0, contentHeight.current - viewportHeight.current)");
-    expect(lyricsSource).toContain("compactLines: { paddingTop: 0, paddingBottom: 24 }");
+    expect(lyricsSource).toContain("compactLines: { paddingTop: 8, paddingBottom: 40 }");
     expect(lyricsSource).not.toContain("modeSwitch");
     expect(lyricsSource).not.toContain(">Simples</Text>");
     expect(lyricsSource).toContain("Letras sem sincronização");
     expect(lyricsSource).not.toContain("Letras sincronizadas indisponíveis");
     expect(lyricsSource).toContain("lineCenter - viewportHeight.current / 2");
     expect(lyricsSource).toContain('color: "#fff"');
-    expect(lyricsSource).toContain("compactLineButton: { minHeight: 68");
+    expect(lyricsSource).toContain("compactLineButton: { minHeight: 104");
     expect(lyricsSource).toContain("memo(function PlayerLyrics");
-    expect(lyricsSource).toContain("nearbyInactiveOpacity");
-    expect(lyricsSource).toContain("distantInactiveOpacity");
+    expect(lyricsSource).toContain("targetOpacity");
     expect(lyricsSource).toContain("useLayoutEffect(() => {");
     expect(lyricsSource).not.toContain("setInterval");
     expect(lyricsSource).toContain("ReanimatedAnimated.Text");
@@ -134,9 +134,10 @@ describe("player visual motion", () => {
     expect(lyricsSource).not.toContain("LineSweepText");
     expect(lyricsSource).not.toContain("lineProgressTrack");
     expect(lyricsSource).not.toContain("lineProgressFill");
-    expect(lyricsSource).toContain("outputRange: [0.985, 1.015]");
-    expect(lyricsSource).toContain("outputRange: [1, 0.985]");
-    expect(lyricsSource).toContain("outputRange: [0.72, 0.24]");
+    expect(lyricsSource).toContain("getLyricsCascadeDelay(index, activeIndex)");
+    expect(cascadeSource).toContain("distance * LYRICS_CASCADE_STEP_MS");
+    expect(lyricsSource).toContain("toValue: staggerDelay > 0 ? -14 : 0");
+    expect(lyricsSource).not.toContain("activeLineMotion");
     expect(lyricsSource).toContain("Easing.inOut(Easing.cubic)");
     expect(lyricsSource).toContain("duration: 360");
     expect(lyricsSource).toContain("useAnimatedScrollHandler");
@@ -147,15 +148,14 @@ describe("player visual motion", () => {
     expect(lyricsSource).not.toContain("textShadowColor");
     expect(lyricsSource).toContain("KaraokeWord");
     expect(lyricsSource).not.toContain("LineSweepText");
-    expect(lyricsSource).toContain("Standard LRC has line timestamps only: do not infer word positions.");
-    expect(lyricsSource).not.toContain("activeLine: { fontSize");
-    expect(lyricsSource).toContain('line: { color: "#fff", fontSize: 22, lineHeight: 32');
-    expect(playerSource).toContain("const lyricsActiveIndex = useMemo");
-    expect(playerSource).toContain("activeIndex={lyricsActiveIndex}");
+    expect(lyricsSource).toContain("Standard LRC contains line times only; never fabricate per-word timing.");
+    expect(lyricsSource).toContain('line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32');
+    expect(lyricsSource).toContain("removeClippedSubviews={false}");
+    expect(lyricsSource).toContain('useKeepAwake("one-player-lyrics")');
+    expect(lyricsSource).toContain("planLyricsClockTransition(");
+    expect(playerSource).toContain('const lyricsViewActive = isExpanded && showLyrics && appState === "active";');
+    expect(playerSource).toContain("{lyricsViewActive && <ActiveLyricsPanel");
     expect(playerSource).toContain("audioClock={lyricsAudioClock}");
-    expect(playerSource).toContain("planLyricsClockTransition(");
-    expect(playerSource).toContain("wallTime: Date.now()");
-    expect(playerSource).toContain("transition.shouldAnimate");
     expect(lyricsSource).toContain("compactContainer: { paddingHorizontal: 12");
     expect(lyricsSource).toContain("includeFontPadding: false");
     expect(lyricsSource).toContain('textBreakStrategy="simple"');
@@ -227,7 +227,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("const remainingTime = Math.max(0, progressDuration - displayedCurrentTime)");
     expect(playerSource).toContain("-{formatTime(remainingTime)}");
     expect(playerSource).not.toContain("const lyricsProgressTop");
-    expect(playerSource).toContain("getActiveLyricIndex(lyrics?.lines");
+    expect(lyricsSource).toContain("getActiveLyricIndex(lines, safeTime)");
     expect(lyricsSource).toContain("activeIndex: number");
     expect(lyricsSource).toContain("compactLineButton");
     expect(lyricsSource).toContain("LRCLIB");

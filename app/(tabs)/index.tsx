@@ -40,7 +40,7 @@ import ReanimatedAnimated, {
 } from "react-native-reanimated";
 import { ScreenContainer } from "@/components/screen-container";
 import { SpicyDynamicBackground } from "@/components/spicy-dynamic-background";
-import { PlayerLyrics } from "@/components/player-lyrics";
+import { ActiveLyricsPanel } from "@/components/player-lyrics";
 import { PlayerSettingsPopover } from "@/components/player-settings";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient as SvgLinearGradient, Path, Rect, Stop } from "react-native-svg";
@@ -48,8 +48,7 @@ import { getWallpaperTheme } from "@/lib/wallpaper-theme";
 import { getCoverSwipeAction, isHorizontalCoverSwipe, isVerticalCoverSwipe } from "@/lib/cover-swipe-action";
 import { formatPlaybackSpeed, normalizePlaybackSpeed, playbackSpeedFromOffset, playbackSpeedProgress } from "@/lib/playback-speed";
 import { applyPlaybackRateWithPitchShift } from "@/lib/playback-rate";
-import { getActiveLyricIndex, loadLyricsForTrack, type LyricsResult } from "@/lib/lyrics";
-import { planLyricsClockTransition, type LyricsClockSample } from "@/lib/lyrics-clock";
+import { loadLyricsForTrack, type LyricsResult } from "@/lib/lyrics";
 import { ensureNativePlaybackStarted } from "@/lib/audio-autoplay";
 import { waitForReplacedSource } from "@/lib/player-transition";
 import { getNextQueueIndex } from "@/lib/playback-controls";
@@ -524,7 +523,6 @@ export default function HomeScreen() {
   const coverPlayScale = useSharedValue(1);
   const playerDismissOffset = useSharedValue(windowHeight);
   const lyricsAudioClock = useSharedValue(0);
-  const previousLyricsClockSample = useRef<LyricsClockSample | null>(null);
   const [isExpanded, setIsExpanded] = useState(false);
   const isExpandedRef = useRef(false);
   const [appState, setAppState] = useState(AppState.currentState);
@@ -1705,31 +1703,13 @@ export default function HomeScreen() {
   const displayedCurrentTime = seekPreviewTime ?? status?.currentTime ?? 0;
   const remainingTime = Math.max(0, progressDuration - displayedCurrentTime);
   const progressPercent = Math.max(0, Math.min(100, (displayedCurrentTime / progressDuration) * 100));
-  useEffect(() => {
-    const nextTime = Number.isFinite(displayedCurrentTime) ? Math.max(0, displayedCurrentTime) : 0;
-    const transition = planLyricsClockTransition(
-      previousLyricsClockSample.current,
-      { trackId: activeTrack?.id ?? null, time: nextTime, wallTime: Date.now() },
-      Boolean(status?.playing),
-      seekPreviewTime !== null,
-      playbackSpeed,
-    );
-    cancelAnimation(lyricsAudioClock);
-    lyricsAudioClock.value = transition.shouldAnimate
-      ? withTiming(nextTime, { duration: transition.durationMs, easing: ReanimatedEasing.linear })
-      : nextTime;
-    previousLyricsClockSample.current = transition.sample;
-  }, [activeTrack?.id, displayedCurrentTime, lyricsAudioClock, playbackSpeed, seekPreviewTime, status?.playing]);
-  const lyricsActiveIndex = useMemo(
-    () => getActiveLyricIndex(lyrics?.lines ?? [], Number.isFinite(displayedCurrentTime) ? Math.max(0, displayedCurrentTime) : 0),
-    [displayedCurrentTime, lyrics?.lines],
-  );
   const retryLyrics = useCallback(() => setLyricsReloadAttempt((attempt) => attempt + 1), []);
   const seekToLyric = useCallback((time: number) => audioPlayer.seekTo(time), [audioPlayer]);
   const lyricsPanelTop = playerLayout.panelTop;
   // Lyrics and Playlist now run all the way down to the bottom safe area.
   const lyricsPanelBottom = playerLayout.panelBottom;
   const lyricsPanelOpacity = lyricsReveal.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
+  const lyricsViewActive = isExpanded && showLyrics && appState === "active";
   const visualPlaying = playIntent ?? Boolean(status?.playing);
 
   useEffect(() => {
@@ -2026,18 +2006,22 @@ export default function HomeScreen() {
               </Pressable>)}
             </ScrollView>
           </Animated.View>}
-          <Animated.View pointerEvents={showLyrics ? "auto" : "none"} style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 2, opacity: lyricsPanelOpacity }]}>
-            <PlayerLyrics
+          <Animated.View pointerEvents={lyricsViewActive ? "auto" : "none"} style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 2, opacity: lyricsPanelOpacity }]}>
+            {lyricsViewActive && <ActiveLyricsPanel
               result={lyrics}
               loading={lyricsLoading}
               error={lyricsError ?? undefined}
               onRetry={retryLyrics}
-              activeIndex={lyricsActiveIndex}
               audioClock={lyricsAudioClock}
               accentColor={wallpaperTheme.accentText}
               compact
               onSeek={seekToLyric}
-            />
+              trackId={activeTrack.id}
+              currentTime={displayedCurrentTime}
+              isPlaying={Boolean(status?.playing)}
+              isSeeking={seekPreviewTime !== null}
+              playbackRate={playbackSpeed}
+            />}
           </Animated.View>
         </ReanimatedAnimated.View>
         {/* One cover travels between the mini player, the player and the Lyrics/Playlist header. */}

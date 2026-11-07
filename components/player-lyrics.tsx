@@ -1,8 +1,11 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import { memo, useLayoutEffect, useRef, useState, type ElementRef } from "react";
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
+import { useKeepAwake } from "expo-keep-awake";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ElementRef } from "react";
+import { Animated, Easing, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import ReanimatedAnimated, { cancelAnimation, Easing as ReanimatedEasing, Extrapolation, interpolate, interpolateColor, scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
-import { getNextLyricTimestamp, type LyricsResult, type LyricsWord } from "@/lib/lyrics";
+import { getActiveLyricIndex, getNextLyricTimestamp, type LyricsLine, type LyricsResult, type LyricsWord } from "@/lib/lyrics";
+import { getLyricsCascadeDelay } from "@/lib/lyrics-cascade";
+import { planLyricsClockTransition, type LyricsClockSample } from "@/lib/lyrics-clock";
 
 export type PlayerLyricsProps = {
   result: LyricsResult | null;
@@ -18,8 +21,16 @@ export type PlayerLyricsProps = {
   onSeek?: (time: number) => void;
 };
 
+type ActiveLyricsPanelProps = Omit<PlayerLyricsProps, "activeIndex"> & {
+  trackId: string | null;
+  currentTime: number;
+  isPlaying: boolean;
+  isSeeking: boolean;
+  playbackRate: number;
+};
 type LineLayout = { y: number; height: number };
 type LyricScrollView = ElementRef<typeof ReanimatedAnimated.ScrollView>;
+const EMPTY_LINES: LyricsLine[] = [];
 
 const KaraokeWord = memo(function KaraokeWord({ word, endTime, audioClock }: { word: LyricsWord; endTime: number; audioClock: SharedValue<number> }) {
   const timingStyle = useAnimatedStyle(() => {
@@ -29,6 +40,111 @@ const KaraokeWord = memo(function KaraokeWord({ word, endTime, audioClock }: { w
     return { color: interpolateColor(progress, [0, 1], ["#a394b8", "#fff"]) };
   }, [word.time, endTime]);
   return <ReanimatedAnimated.Text style={[styles.karaokeWord, timingStyle]}>{word.text}</ReanimatedAnimated.Text>;
+});
+
+type LyricsLineItemProps = {
+  line: LyricsLine;
+  index: number;
+  activeIndex: number;
+  syncedMode: boolean;
+  compact: boolean;
+  audioClock: SharedValue<number>;
+  nextLineTime: number | null;
+  onSeek?: (time: number) => void;
+  onLayout: (event: LayoutChangeEvent) => void;
+};
+
+const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, syncedMode, compact, audioClock, nextLineTime, onSeek, onLayout }: LyricsLineItemProps) {
+  const opacity = useRef(new Animated.Value(0.22)).current;
+  const translateY = useRef(new Animated.Value(0)).current;
+  const isActive = syncedMode && index === activeIndex;
+  const distance = activeIndex < 0 ? Number.POSITIVE_INFINITY : Math.abs(index - activeIndex);
+  const targetOpacity = !syncedMode ? 0.82 : activeIndex < 0 ? 0.38 : isActive ? 1 : distance === 1 ? 0.48 : distance === 2 ? 0.34 : 0.22;
+  // Each of the next five rows rises a little later than the row before it.
+  const staggerDelay = syncedMode ? getLyricsCascadeDelay(index, activeIndex) : 0;
+  const shouldAnimate = isActive || (syncedMode && distance <= 6);
+  const hasWordTiming = Boolean(line.words && line.words.length > 1);
+
+  useEffect(() => {
+    opacity.stopAnimation();
+    translateY.stopAnimation();
+    if (!shouldAnimate) {
+      opacity.setValue(targetOpacity);
+      translateY.setValue(0);
+      return undefined;
+    }
+
+    Animated.parallel([
+      Animated.timing(opacity, {
+        toValue: targetOpacity,
+        duration: isActive ? 340 : 380,
+        delay: staggerDelay,
+        easing: Easing.inOut(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateY, {
+        toValue: staggerDelay > 0 ? -14 : 0,
+        duration: 360,
+        delay: staggerDelay,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ], { stopTogether: false }).start();
+
+    return () => {
+      opacity.stopAnimation();
+      translateY.stopAnimation();
+    };
+  }, [isActive, opacity, shouldAnimate, staggerDelay, targetOpacity, translateY]);
+
+  const text = (
+    <Animated.View style={[styles.lineMotion, { opacity, transform: [{ translateY }] }]}>
+      <Animated.Text textBreakStrategy="simple" style={[styles.line, compact && styles.compactLine]}>
+        {isActive && hasWordTiming
+          ? line.words!.map((word, wordIndex) => {
+            const endTime = line.words![wordIndex + 1]?.time ?? nextLineTime ?? word.time;
+            return <KaraokeWord key={`${word.time}-${wordIndex}`} word={word} endTime={endTime} audioClock={audioClock} />;
+          })
+          // Standard LRC contains line times only; never fabricate per-word timing.
+          : line.text}
+      </Animated.Text>
+    </Animated.View>
+  );
+  const lineStyle = [styles.lineButton, compact && styles.compactLineButton];
+  return syncedMode && onSeek
+    ? <Pressable onLayout={onLayout} onPress={() => onSeek(line.time)} style={lineStyle}>{text}</Pressable>
+    : <View onLayout={onLayout} style={lineStyle}>{text}</View>;
+});
+
+/** This panel is mounted only while Lyrics is open; it owns the awake lock and audio-clock driver. */
+export const ActiveLyricsPanel = memo(function ActiveLyricsPanel({ result, loading, audioClock, accentColor, compact = false, error, onRetry, onSeek, trackId, currentTime, isPlaying, isSeeking, playbackRate }: ActiveLyricsPanelProps) {
+  useKeepAwake("one-player-lyrics");
+  const previousSample = useRef<LyricsClockSample | null>(null);
+  const lines = result?.lines ?? EMPTY_LINES;
+  const safeTime = Number.isFinite(currentTime) ? Math.max(0, currentTime) : 0;
+  const activeIndex = useMemo(() => getActiveLyricIndex(lines, safeTime), [lines, safeTime]);
+
+  useEffect(() => {
+    const transition = planLyricsClockTransition(
+      previousSample.current,
+      { trackId, time: safeTime, wallTime: Date.now() },
+      isPlaying,
+      isSeeking,
+      playbackRate,
+    );
+    cancelAnimation(audioClock);
+    audioClock.value = transition.shouldAnimate
+      ? withTiming(safeTime, { duration: transition.durationMs, easing: ReanimatedEasing.linear })
+      : safeTime;
+    previousSample.current = transition.sample;
+  }, [audioClock, isPlaying, isSeeking, playbackRate, safeTime, trackId]);
+
+  useEffect(() => () => {
+    cancelAnimation(audioClock);
+    previousSample.current = null;
+  }, [audioClock]);
+
+  return <PlayerLyrics result={result} loading={loading} activeIndex={activeIndex} audioClock={audioClock} accentColor={accentColor} compact={compact} error={error} onRetry={onRetry} onSeek={onSeek} />;
 });
 
 export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, activeIndex, audioClock, accentColor, compact = false, error, onRetry, onSeek }: PlayerLyricsProps) {
@@ -53,17 +169,8 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
   const [measuredViewportHeight, setMeasuredViewportHeight] = useState(0);
   const [layoutRevision, setLayoutRevision] = useState(0);
   const lastCenteredLayoutRevision = useRef(-1);
-  const lines = result?.lines ?? [];
+  const lines = result?.lines ?? EMPTY_LINES;
   const syncedMode = Boolean(result?.synced);
-  const emphasizedIndex = useRef(-1);
-  const [transitionFromIndex, setTransitionFromIndex] = useState(-1);
-  const activeEmphasis = useRef(new Animated.Value(1)).current;
-  const activeLineMotion = useRef(new Animated.Value(1)).current;
-  const incomingLineScale = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [0.985, 1.015] });
-  const outgoingLineScale = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [1, 0.985] });
-  const outgoingLineOpacity = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [0.72, 0.24] });
-  const nearbyInactiveOpacity = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [0.56, 0.42] });
-  const distantInactiveOpacity = activeLineMotion.interpolate({ inputRange: [0, 1], outputRange: [0.34, 0.22] });
 
   useLayoutEffect(() => {
     lineLayouts.current = [];
@@ -71,15 +178,9 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
     lastAutoScrolledIndex.current = -1;
     lastCenteredViewportHeight.current = 0;
     lastCenteredLayoutRevision.current = -1;
-    emphasizedIndex.current = -1;
-    setTransitionFromIndex(-1);
-    activeEmphasis.stopAnimation();
-    activeLineMotion.stopAnimation();
-    activeEmphasis.setValue(1);
-    activeLineMotion.setValue(1);
     targetScrollOffset.value = 0;
     currentScrollOffset.value = 0;
-  }, [activeEmphasis, activeLineMotion, currentScrollOffset, result?.syncedText, result?.plainText, result?.synced, targetScrollOffset]);
+  }, [currentScrollOffset, result?.syncedText, result?.plainText, result?.synced, targetScrollOffset]);
 
   useLayoutEffect(() => {
     if (activeIndex < 0 || !syncedMode) return;
@@ -95,22 +196,8 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
     lastCenteredViewportHeight.current = viewportHeight.current;
     lastCenteredLayoutRevision.current = layoutRevision;
     cancelAnimation(targetScrollOffset);
-    targetScrollOffset.value = withTiming(target, { duration: 360, easing: ReanimatedEasing.inOut(ReanimatedEasing.cubic) });
+    targetScrollOffset.value = withTiming(target, { duration: 480, easing: ReanimatedEasing.inOut(ReanimatedEasing.cubic) });
   }, [activeIndex, currentScrollOffset, layoutRevision, measuredViewportHeight, result?.syncedText, result?.plainText, result?.synced, syncedMode, targetScrollOffset]);
-
-  useLayoutEffect(() => {
-    if (emphasizedIndex.current === activeIndex) return;
-    setTransitionFromIndex(emphasizedIndex.current);
-    emphasizedIndex.current = activeIndex;
-    activeEmphasis.stopAnimation();
-    activeLineMotion.stopAnimation();
-    activeEmphasis.setValue(0.42);
-    activeLineMotion.setValue(0);
-    Animated.parallel([
-      Animated.timing(activeEmphasis, { toValue: 1, duration: 360, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }),
-      Animated.timing(activeLineMotion, { toValue: 1, duration: 360, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }),
-    ]).start();
-  }, [activeEmphasis, activeIndex, activeLineMotion, result?.syncedText, result?.plainText, result?.synced]);
 
   return (
     <View style={[styles.container, compact && styles.compactContainer]}>
@@ -128,6 +215,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
               onScroll={scrollHandler}
               scrollEventThrottle={16}
               showsVerticalScrollIndicator={false}
+              removeClippedSubviews={false}
               onLayout={(event) => { const height = event.nativeEvent.layout.height; viewportHeight.current = height; setMeasuredViewportHeight((current) => Math.abs(current - height) < 1 ? current : height); }}
               onContentSizeChange={(_, height) => {
                 if (Math.abs(contentHeight.current - height) < 1) return;
@@ -138,33 +226,8 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
             >
               {lines.map((line, index) => {
                 const isActive = syncedMode && index === activeIndex;
-                const distanceFromActive = activeIndex < 0 ? Number.POSITIVE_INFINITY : Math.abs(index - activeIndex);
-                const isOutgoing = !isActive && transitionFromIndex === index;
-                const inactiveOpacity = distanceFromActive === 1 ? nearbyInactiveOpacity : distantInactiveOpacity;
                 const nextLineTime = isActive ? getNextLyricTimestamp(lines, index) : null;
-                const hasWordTiming = Boolean(line.words && line.words.length > 1);
-                const lineContent = <Animated.Text
-                  textBreakStrategy="simple"
-                  style={[
-                    styles.line,
-                    compact && styles.compactLine,
-                    !syncedMode && { color: "rgba(255,255,255,0.82)" },
-                    { opacity: isActive ? activeEmphasis : isOutgoing ? outgoingLineOpacity : !syncedMode ? 0.82 : activeIndex < 0 ? 0.38 : inactiveOpacity },
-                    isActive && {
-                      color: "#fff",
-                      transform: [{ scale: incomingLineScale }],
-                    },
-                    isOutgoing && { transform: [{ scale: outgoingLineScale }] },
-                  ]}
-                >{isActive && hasWordTiming
-                  ? line.words!.map((word, wordIndex) => {
-                    const endTime = line.words![wordIndex + 1]?.time ?? nextLineTime ?? word.time;
-                    return <KaraokeWord key={`${word.time}-${wordIndex}`} word={word} endTime={endTime} audioClock={audioClock} />;
-                  })
-                  // Standard LRC has line timestamps only: do not infer word positions.
-                  : line.text}</Animated.Text>;
-                const lineStyle = [styles.lineButton, compact && styles.compactLineButton];
-                const onLayout = (event: { nativeEvent: { layout: { y: number; height: number } } }) => {
+                const onLayout = (event: LayoutChangeEvent) => {
                   const { y, height } = event.nativeEvent.layout;
                   const previous = lineLayouts.current[index];
                   lineLayouts.current[index] = { y, height };
@@ -172,9 +235,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
                     setLayoutRevision((revision) => revision + 1);
                   }
                 };
-                return syncedMode && onSeek
-                  ? <Pressable key={`${line.time}-${index}`} onLayout={onLayout} onPress={() => onSeek(line.time)} style={lineStyle}>{lineContent}</Pressable>
-                  : <View key={`${line.time}-${index}`} onLayout={onLayout} style={lineStyle}>{lineContent}</View>;
+                return <LyricsLineItem key={`${line.time}-${index}`} line={line} index={index} activeIndex={activeIndex} syncedMode={syncedMode} compact={compact} audioClock={audioClock} nextLineTime={nextLineTime} onSeek={onSeek} onLayout={onLayout} />;
               })}
             </ReanimatedAnimated.ScrollView>}
     </View>
@@ -192,11 +253,12 @@ const styles = StyleSheet.create({
   eyebrow: { color: "rgba(255,255,255,0.76)", fontSize: 11, fontWeight: "800", letterSpacing: 1.7 },
   subtitle: { color: "rgba(255,255,255,0.46)", fontSize: 12, marginTop: 5 },
   source: { fontSize: 9, fontWeight: "800", letterSpacing: 0.7, marginTop: 2 },
-  lines: { paddingTop: 14, paddingBottom: 72 },
-  compactLines: { paddingTop: 0, paddingBottom: 24 },
-  lineButton: { minHeight: 58, justifyContent: "center", paddingVertical: 7 },
-  compactLineButton: { minHeight: 68, justifyContent: "center", paddingVertical: 8 },
-  line: { color: "#fff", fontSize: 22, lineHeight: 32, fontWeight: "700", flexShrink: 1, includeFontPadding: false },
+  lines: { paddingTop: 16, paddingBottom: 88, width: "100%", alignItems: "stretch" },
+  compactLines: { paddingTop: 8, paddingBottom: 40 },
+  lineButton: { width: "100%", alignSelf: "stretch", minHeight: 88, justifyContent: "center", paddingVertical: 16, overflow: "visible" },
+  compactLineButton: { minHeight: 104 },
+  lineMotion: { width: "100%", alignSelf: "stretch", overflow: "visible" },
+  line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32, fontWeight: "700", textAlign: "left", flexShrink: 1, includeFontPadding: false },
   compactLine: { fontSize: 25, lineHeight: 35 },
   karaokeWord: { fontWeight: "700" },
   emptyState: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 22, gap: 10 },
