@@ -124,3 +124,8 @@ export function parseId3Bytes(bytes: Uint8Array): ParsedEmbeddedMetadata {
 }
 
 export function cleanMetadataValue(value?: string) { return cleanValue(value); }
+
+/** Reuse cached audio data only for the exact local URI it was read from. */
+export function isAudioCacheForUri<T extends { uri?: string }>(entry: T | null | undefined, uri: string): entry is T & { uri: string } {
+  return Boolean(uri) && entry?.uri === uri;
+}

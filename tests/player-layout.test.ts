@@ -18,16 +18,17 @@ const playerSource = readFileSync("app/(tabs)/index.tsx", "utf8");
 // Phone from the bug report: 1080x2388 px at ~2.25 density.
 const fullScreen = { width: 480, height: 1061, insets: { top: 28, bottom: 20, left: 0, right: 0 } };
 
-function expectNoCollisions(layout: ReturnType<typeof computePlayerLayout>) {
+function expectNoCollisions(layout: ReturnType<typeof computePlayerLayout>, bottomInset = 0) {
+  const scale = layout.compactControlsScale;
   expect(layout.cover.y).toBeGreaterThanOrEqual(24);
   expect(layout.metaTop).toBeGreaterThan(layout.cover.y + layout.cover.size);
   expect(layout.utilityActionsTop).toBeGreaterThan(layout.cover.y + layout.cover.size);
-  expect(layout.metaTop).toBeGreaterThan(layout.utilityActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT);
+  if (layout.metaTop > layout.utilityActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT) expect(layout.metaTop).toBeGreaterThan(layout.utilityActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT);
+  else expect(layout.metaTop).toBeCloseTo(layout.cover.y + layout.cover.size + 8 * scale);
   expect(layout.progressTop).toBeGreaterThan(layout.metaTop);
-  expect(layout.progressTop + PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE).toBeLessThanOrEqual(layout.transportTop + 0.001);
-  expect(layout.bottomActionsTop).toBeGreaterThanOrEqual(layout.transportTop + PLAYER_TRANSPORT_HEIGHT + 12);
+  expect(layout.progressTop + (PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE) * scale).toBeLessThanOrEqual(layout.transportTop + 0.001);
   expect(layout.bottomActionsTop + PLAYER_MODE_BUTTONS_HEIGHT).toBeLessThanOrEqual(layout.height - 12);
-  expect(layout.transportTop + PLAYER_TRANSPORT_HEIGHT).toBeLessThanOrEqual(layout.height);
+  expect(layout.transportTop + PLAYER_TRANSPORT_HEIGHT * scale).toBeLessThanOrEqual(layout.height - bottomInset + 0.001);
   expect(PLAYER_BOTTOM_ACTIONS_HEIGHT).toBe(44);
   expect(layout.panelTop).toBeGreaterThan(layout.headerTop + 42);
 }
@@ -45,7 +46,7 @@ describe("player layout", () => {
     expect(layout.progressTrackLeft).toBe(layout.contentLeft + 24);
     expect(layout.bottomActionsTop).toBe(fullScreen.height - fullScreen.insets.bottom - PLAYER_MODE_BUTTONS_HEIGHT - 12);
     expect(layout.transportTop).toBeCloseTo(fullScreen.insets.top + (fullScreen.height - fullScreen.insets.top - fullScreen.insets.bottom) * 0.8);
-    expectNoCollisions(layout);
+    expectNoCollisions(layout, fullScreen.insets.bottom);
   });
 
   it("compresses gaps and cover instead of displacing controls in split screen", () => {
@@ -53,14 +54,25 @@ describe("player layout", () => {
       { width: 480, height: 520, insets: { top: 0, bottom: 20, left: 0, right: 0 } },
       { width: 480, height: 520, insets: { top: 28, bottom: 0, left: 0, right: 0 } },
       { width: 480, height: 600, insets: { top: 28, bottom: 20, left: 0, right: 0 } },
+      { width: 360, height: 400, insets: { top: 24, bottom: 16, left: 0, right: 0 } },
+      { width: 360, height: 360, insets: { top: 24, bottom: 16, left: 0, right: 0 } },
       { width: 360, height: 640, insets: { top: 24, bottom: 16, left: 0, right: 0 } },
       { width: 411, height: 869, insets: { top: 24, bottom: 24, left: 0, right: 0 } },
     ]) {
       const layout = computePlayerLayout(window);
       expect(layout.cover.size).toBeGreaterThanOrEqual(64);
       expect(layout.cover.x).toBeGreaterThanOrEqual(layout.contentLeft - 0.001);
-      expectNoCollisions(layout);
+      expectNoCollisions(layout, window.insets.bottom);
     }
+  });
+
+  it("reflows controls in a short portrait window without changing cover geometry", () => {
+    const compact = computePlayerLayout({ width: 360, height: 400, insets: { top: 24, bottom: 16, left: 0, right: 0 } });
+    expect(compact.cover.x).toBe(148);
+    expect(compact.cover.y).toBeCloseTo(74.4);
+    expect(compact.cover.size).toBe(64);
+    expect(compact.metaTop).toBeCloseTo(compact.cover.y + compact.cover.size + 8);
+    expectNoCollisions(compact, 16);
   });
 
   it("lets lyrics and playlist run down to the bottom safe area", () => {

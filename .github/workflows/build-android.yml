@@ -1,6 +1,7 @@
 name: Build Android APK
 on:
   workflow_dispatch:
+  pull_request:
   push:
     branches: ["main"]
 permissions:
@@ -33,31 +34,61 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - name: Install JavaScript dependencies
         run: pnpm install --frozen-lockfile
-      - name: Require a public lyrics API URL
+      - name: Require a healthy public lyrics API
         env:
-          EXPO_PUBLIC_API_BASE_URL: ${{ vars.API_BASE_URL || vars.OAUTH_SERVER_URL || secrets.API_BASE_URL || secrets.OAUTH_SERVER_URL || 'https://onelyrics-a5hzyfew.manus.space' }}
+          EXPO_PUBLIC_API_BASE_URL: ${{ vars.EXPO_PUBLIC_API_BASE_URL || vars.API_BASE_URL || vars.OAUTH_SERVER_URL || secrets.EXPO_PUBLIC_API_BASE_URL || secrets.API_BASE_URL || secrets.OAUTH_SERVER_URL || 'https://onelyrics-a5hzyfew.manus.space' }}
         run: |
           if [ -z "$EXPO_PUBLIC_API_BASE_URL" ]; then
-            echo "::error::Set the GitHub Actions variable API_BASE_URL (or secret API_BASE_URL/OAUTH_SERVER_URL) to the HTTPS URL of the app backend."
+            echo "::error::Set EXPO_PUBLIC_API_BASE_URL or API_BASE_URL in GitHub Actions."
             exit 1
           fi
           if [[ "$EXPO_PUBLIC_API_BASE_URL" != https://* ]]; then
             echo "::error::The lyrics API URL must use HTTPS."
             exit 1
           fi
+          curl --fail --silent --show-error --max-time 15 \
+            --user-agent 'Mozilla/5.0 (compatible; ONE-Android-CI/1.0)' \
+            "$EXPO_PUBLIC_API_BASE_URL/api/health" --output /tmp/one-api-health.json
+          node -e 'if (JSON.parse(require("node:fs").readFileSync("/tmp/one-api-health.json", "utf8")).ok !== true) process.exit(1)'
+      - name: Warn when backend database secret is not available to this workflow
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::warning::DATABASE_URL is not available as a GitHub Actions secret. The APK can still build, but the deployed LRCLIB API requires DATABASE_URL in its server environment or lyric requests may return 503."
+          else
+            echo "DATABASE_URL is available to this workflow (value intentionally not logged)."
+          fi
       - name: Validate TypeScript
         run: pnpm check
+      - name: Run lint
+        run: pnpm lint
+      - name: Run tests
+        run: pnpm test
       - name: Generate native Android project
         run: npx expo prebuild --platform android --no-install
         env:
           CI: true
+      - name: Validate generated Android manifest
+        run: node scripts/verify-android-manifest.cjs
       - name: Verify expo-media-control native patch
         run: node scripts/ensure-media-control-patch.cjs
       - name: Build release APK
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon --stacktrace
         env:
-          EXPO_PUBLIC_API_BASE_URL: ${{ vars.API_BASE_URL || vars.OAUTH_SERVER_URL || secrets.API_BASE_URL || secrets.OAUTH_SERVER_URL || 'https://onelyrics-a5hzyfew.manus.space' }}
+          EXPO_PUBLIC_API_BASE_URL: ${{ vars.EXPO_PUBLIC_API_BASE_URL || vars.API_BASE_URL || vars.OAUTH_SERVER_URL || secrets.EXPO_PUBLIC_API_BASE_URL || secrets.API_BASE_URL || secrets.OAUTH_SERVER_URL || 'https://onelyrics-a5hzyfew.manus.space' }}
+      - name: Verify final APK manifest permissions
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          aapt="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/36.0.0/aapt"
+          test -x "$aapt"
+          "$aapt" dump permissions "$apk" > /tmp/one-apk-permissions.txt
+          if grep -q 'android.permission.RECORD_AUDIO' /tmp/one-apk-permissions.txt; then
+            echo "::error::The final APK unexpectedly requests RECORD_AUDIO, which is unused by the active player."
+            exit 1
+          fi
+          echo "Final APK contains no RECORD_AUDIO permission."
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

@@ -95,6 +95,44 @@ describe("durable server-side LRCLIB cache", () => {
     expect(store.set).toHaveBeenCalledTimes(1);
   });
 
+  it("separates different versions of the same title by duration while tolerating small reports", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const duration = Number(new URL(String(input)).searchParams.get("duration"));
+      return response(200, { trackName: "Same", artistName: "Artist", syncedLyrics: `[00:01.00]Version ${duration}` });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { store } = createStore();
+    const first = await loadServerLyricsForTrack({ title: "Same", artist: "Artist", duration: 181 }, store);
+    const nearbyReport = await loadServerLyricsForTrack({ title: "Same", artist: "Artist", duration: 184 }, store);
+    const remaster = await loadServerLyricsForTrack({ title: "Same", artist: "Artist", duration: 240 }, store);
+
+    expect(first?.lines[0]?.text).toBe("Version 181.");
+    expect(nearbyReport).toEqual(first);
+    expect(remaster?.lines[0]?.text).toBe("Version 240.");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(store.set).toHaveBeenCalledTimes(2);
+  });
+
+  it("refreshes a positive cache entry after its 30-day validity period", async () => {
+    let requestCount = 0;
+    const fetchMock = vi.fn(async () => {
+      requestCount += 1;
+      return response(200, { syncedLyrics: `[00:01.00]Refresh ${requestCount}` });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { records, store } = createStore();
+    const track = { title: "Refresh me", artist: "Artist", duration: 180 };
+    await loadServerLyricsForTrack(track, store);
+    const [key, entry] = [...records.entries()][0];
+    records.set(key, { ...entry, cachedAt: Date.now() - 31 * 24 * 60 * 60 * 1000 });
+    clearServerLyricsMemoryCache();
+
+    const refreshed = await loadServerLyricsForTrack(track, store);
+    expect(refreshed?.lines[0]?.text).toBe("Refresh 2.");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(store.set).toHaveBeenCalledTimes(2);
+  });
+
   it("exposes plain-only lyrics when LRCLIB has no synchronized track", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));

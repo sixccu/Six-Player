@@ -2,8 +2,8 @@ import { LYRICS_FOCUS_RATIO } from "./lyrics-motion";
 
 export const LYRICS_CASCADE_MAX_DISTANCE = 7;
 export const LYRICS_CASCADE_STEP_MS = 90;
-export const LYRICS_CASCADE_RISE_PX = 14;
-export const LYRICS_CASCADE_PREPARE_PX = 18;
+export const LYRICS_CASCADE_RISE_PX = 48;
+export const LYRICS_CASCADE_PREPARE_PX = 32;
 export const LYRICS_COMPACT_ROW_HEIGHT = 104;
 
 /** Delay, in milliseconds, for an upcoming lyric row to begin its upward entrance. */

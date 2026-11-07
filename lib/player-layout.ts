@@ -34,6 +34,7 @@ export type PlayerLayout = {
   miniPlayerHeight: number;
   miniCover: PlayerSquare;
   compressed: boolean;
+  compactControlsScale: number;
 };
 
 export const PLAYER_TOP_BAR_HEIGHT = 48;
@@ -106,15 +107,29 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
   const coverY = insets.top + usableHeight * 0.14;
   const targetTransportTop = insets.top + usableHeight * 0.8;
   const safeTransportTop = height - insets.bottom - PLAYER_TRANSPORT_HEIGHT - PLAYER_MODE_BUTTONS_HEIGHT - 24;
-  const transportTop = Math.max(coverY + MIN_COVER_SIZE + 148, Math.min(targetTransportTop, safeTransportTop));
+  const baseTransportTop = Math.max(coverY + MIN_COVER_SIZE + 148, Math.min(targetTransportTop, safeTransportTop));
   const fixedAfterCover = 16 + PLAYER_BOTTOM_ACTIONS_HEIGHT + 8 + metaHeight + 10 + PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE;
-  const maxCoverForStack = Math.max(MIN_COVER_SIZE, transportTop - coverY - fixedAfterCover);
+  const maxCoverForStack = Math.max(MIN_COVER_SIZE, baseTransportTop - coverY - fixedAfterCover);
   const desiredCover = Math.min(contentWidth * 0.98, usableHeight * 0.52, 440);
   const coverSize = Math.floor(Math.max(MIN_COVER_SIZE, Math.min(desiredCover, maxCoverForStack)));
   const coverX = contentLeft + (contentWidth - coverSize) / 2;
   const utilityActionsTop = coverY + coverSize + 16;
-  const metaTop = utilityActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT + 8;
-  const progressTop = metaTop + metaHeight + 10;
+  const compactControlsScale = usableHeight < 420 ? Math.max(0.8, Math.min(1, usableHeight / 360)) : 1;
+  const compactLayout = usableHeight < 420;
+  // Keep artwork coordinates unchanged; only reflow and scale controls in a short window.
+  const metaTop = compactLayout ? coverY + coverSize + 8 * compactControlsScale : utilityActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT + 8;
+  const progressTop = compactLayout
+    ? metaTop + metaHeight * compactControlsScale + 4 * compactControlsScale
+    : metaTop + metaHeight + 10;
+  let transportTop = baseTransportTop;
+  if (compactLayout) {
+    const minimumTransportTop = progressTop + PLAYER_SEEK_AREA_HEIGHT * compactControlsScale + PLAYER_TRANSPORT_CLEARANCE * compactControlsScale;
+    const maximumTransportTop = height - insets.bottom - PLAYER_TRANSPORT_HEIGHT * compactControlsScale - 4 * compactControlsScale;
+    const compactTargetTransportTop = insets.top + usableHeight * 0.68;
+    transportTop = maximumTransportTop < minimumTransportTop
+      ? maximumTransportTop
+      : Math.min(maximumTransportTop, Math.max(minimumTransportTop, compactTargetTransportTop));
+  }
   const bottomActionsTop = height - insets.bottom - PLAYER_MODE_BUTTONS_HEIGHT - 12;
   const headerTop = insets.top + 4;
   const headerCover = {
@@ -155,6 +170,7 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
     miniPlayerHeight,
     miniCover,
     compressed: coverSize + 1 < desiredCover || transportTop >= safeTransportTop,
+    compactControlsScale,
   };
 }
 
@@ -207,6 +223,7 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
     panelBottom,
     headerHeight,
     compressed: coverSize < 120 || height < 300,
+    compactControlsScale: 1,
   };
 }
 

@@ -63,9 +63,12 @@ describe("lyrics parser", () => {
   });
   it("returns only actual next lyric timestamps for line-level fallback progress", () => {
     const lines = parseLrc("[00:01.00]A\n[00:01.00]B\n[00:03.50]C");
+    expect(lines).toEqual([
+      { time: 1, text: "A. B." },
+      { time: 3.5, text: "C." },
+    ]);
     expect(getNextLyricTimestamp(lines, 0)).toBe(3.5);
-    expect(getNextLyricTimestamp(lines, 1)).toBe(3.5);
-    expect(getNextLyricTimestamp(lines, 2)).toBeNull();
+    expect(getNextLyricTimestamp(lines, 1)).toBeNull();
   });
   it("calculates line progress only between real lyric timestamps", () => {
     const lines = parseLrc("[00:01.00]Um.\n[00:03.00]Dois.\n[00:05.00]Três.");
@@ -78,9 +81,7 @@ describe("lyrics parser", () => {
   it("splits multiple sentences in an LRC row without changing its timestamp", () => {
     const lines = parseLrc("[00:12.00]Uma frase! Outra frase? E uma terceira");
     expect(lines).toEqual([
-      { time: 12, text: "Uma frase." },
-      { time: 12, text: "Outra frase." },
-      { time: 12, text: "E uma terceira." },
+      { time: 12, text: "Uma frase. Outra frase. E uma terceira." },
     ]);
     expect(getActiveLyricIndex(lines, 12)).toBe(0);
   });

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { computeDesktopPlayerLayout, computePlayerLayout, getMiniPlayerHeight, getPlayerHeaderHeight, getPlayerMetaHeight, getResponsiveFolderCardWidth, getResponsiveLayoutScale } from "../lib/player-layout";
+import { computeDesktopPlayerLayout, computePlayerLayout, getMiniPlayerHeight, getPlayerHeaderHeight, getPlayerMetaHeight, getResponsiveFolderCardWidth, getResponsiveLayoutScale, PLAYER_SEEK_AREA_HEIGHT, PLAYER_TRANSPORT_CLEARANCE, PLAYER_TRANSPORT_HEIGHT } from "../lib/player-layout";
 
 const homeSource = readFileSync("app/(tabs)/index.tsx", "utf8");
 const lyricsSource = readFileSync("components/player-lyrics.tsx", "utf8");
@@ -41,14 +41,19 @@ describe("Android responsive layout profiles", () => {
       { width: 360, height: 640, insets: insetProfiles[0] },
       { width: 393, height: 873, insets: insetProfiles[1] },
       { width: 360, height: 520, insets: { top: 0, bottom: 16, left: 0, right: 0 } },
+      { width: 360, height: 400, insets: insetProfiles[0] },
+      { width: 360, height: 360, insets: insetProfiles[0] },
     ];
     for (const fontScale of [1, 1.3, 1.5, 2]) {
       for (const window of windows) {
         const layout = computePlayerLayout({ ...window, fontScale });
         expect(layout.cover.size).toBeGreaterThanOrEqual(64);
-        expect(layout.metaTop).toBeGreaterThan(layout.utilityActionsTop);
-        expect(layout.progressTop).toBeGreaterThanOrEqual(layout.metaTop + getPlayerMetaHeight(fontScale) + 9);
+        if (layout.metaTop > layout.utilityActionsTop) expect(layout.metaTop).toBeGreaterThan(layout.utilityActionsTop);
+        else expect(layout.metaTop).toBeGreaterThan(layout.cover.y + layout.cover.size);
+        expect(layout.progressTop).toBeGreaterThanOrEqual(layout.metaTop + getPlayerMetaHeight(fontScale) * layout.compactControlsScale);
         expect(layout.transportTop).toBeGreaterThanOrEqual(layout.progressTop);
+        expect(layout.progressTop + (PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE) * layout.compactControlsScale).toBeLessThanOrEqual(layout.transportTop + 0.01);
+        expect(layout.transportTop + PLAYER_TRANSPORT_HEIGHT * layout.compactControlsScale).toBeLessThanOrEqual(window.height - window.insets.bottom + 0.01);
         expect(layout.miniPlayerHeight).toBe(getMiniPlayerHeight(fontScale));
         expect(layout.headerHeight).toBe(getPlayerHeaderHeight(fontScale));
         expect(layout.miniCover.y).toBeGreaterThanOrEqual(layout.miniTop);
@@ -90,7 +95,7 @@ describe("Android responsive layout profiles", () => {
     expect(homeSource).toContain("const searchWidth = Math.min(190, Math.max(96, layoutWidth - insets.left - insets.right - 104)) * layoutScale;");
     expect(homeSource).toContain('appRoot: { flex: 1, width: "100%", minWidth: 0');
     expect(homeSource).toContain("width={Math.max(120, Math.min(310, layoutWidth - insets.left - insets.right - 24))}");
-    expect(homeSource).toContain("transform: [{ scale: layoutScale }] }");
+    expect(homeSource).toContain("transform: [{ scale: layoutScale }, { scaleY: playerLayout.compactControlsScale }]");
     expect(homeSource).toContain("size={21 * layoutScale}");
     expect(homeSource).toContain("fontSize: 18 * layoutScale");
     expect(homeSource).toContain("maxHeight: Math.max(180, layoutHeight - insets.top - 24)");

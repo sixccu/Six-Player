@@ -53,6 +53,8 @@ import { loadLyricsForTrack, type LyricsResult } from "@/lib/lyrics";
 import { ensureNativePlaybackStarted } from "@/lib/audio-autoplay";
 import { waitForReplacedSource } from "@/lib/player-transition";
 import { getNextQueueIndex } from "@/lib/playback-controls";
+import { getTrackEndAction } from "@/lib/playback-modes";
+import { isAudioCacheForUri } from "@/lib/audio-metadata";
 import { computeDesktopPlayerLayout, computePlayerLayout, getResponsiveFolderCardWidth, getResponsiveLayoutScale, MINI_PLAYER_COVER_RADIUS, PLAYER_COVER_RADIUS } from "@/lib/player-layout";
 
 
@@ -1047,13 +1049,15 @@ export default function HomeScreen() {
     if (trackFinished && !endHandled.current) {
       endHandled.current = true;
       const playbackQueue = selectedFolderRef.current?.tracks.length ? selectedFolderRef.current.tracks : tracks;
-      if (playMode === "repeat" || playbackQueue.length <= 1) {
+      const currentIndex = playbackQueue.findIndex((track) => track.id === activeTrack.id);
+      const hasNextTrack = currentIndex >= 0 && currentIndex < playbackQueue.length - 1;
+      const endAction = getTrackEndAction(playMode, hasNextTrack);
+      if (endAction === "repeat") {
         void playTrackRef.current(activeTrack, { openPlayer: false, autoPlay: true });
+      } else if (endAction === "next") {
+        void skipRef.current(1, false);
       } else {
-        const currentIndex = playbackQueue.findIndex((track) => track.id === activeTrack.id);
-        const hasNextTrack = currentIndex >= 0 && currentIndex < playbackQueue.length - 1;
-        if (hasNextTrack) void skipRef.current(1, false);
-        else audioPlayer.pause();
+        audioPlayer.pause();
       }
     }
     if (!trackFinished && currentPlaybackTime < currentPlaybackDuration - 1) endHandled.current = false;
@@ -1062,18 +1066,21 @@ export default function HomeScreen() {
   async function preloadCovers(items: Track[]) {
     const scanId = ++coverScanId.current;
     const pending = items.filter((track) => !track.coverUri && track.assetId && Platform.OS !== "web");
-    const stored = await AsyncStorage.getItem("one.coverCache.v2").catch(() => null);
-    let cache: Record<string, string> = {};
-    cache = parseStoredRecord<Record<string, string>>(stored);
+    const stored = await AsyncStorage.getItem("one.coverCache.v3").catch(() => null);
+    let cache: Record<string, { uri: string; coverUri: string }> = {};
+    cache = parseStoredRecord<typeof cache>(stored);
 
     for (let start = 0; start < pending.length; start += 3) {
       if (scanId !== coverScanId.current) return;
       const batch = pending.slice(start, start + 3);
       const resolvedCovers = await Promise.all(batch.map(async (track) => {
         try {
-          const coverUri = cache[track.id] ?? await readEmbeddedCover(track.uri);
+          const sourceUri = track.uri;
+          if (!sourceUri) return;
+          const cachedCover = cache[track.id];
+          const coverUri = (isAudioCacheForUri(cachedCover, sourceUri) ? cachedCover.coverUri : undefined) ?? await readEmbeddedCover(sourceUri);
           if (!coverUri || scanId !== coverScanId.current) return;
-          cache[track.id] = coverUri;
+          cache[track.id] = { uri: sourceUri, coverUri };
           return { id: track.id, coverUri };
         } catch {
           // Uma faixa sem capa não interrompe o pré-carregamento das demais.
@@ -1092,7 +1099,7 @@ export default function HomeScreen() {
           return coverUri ? { ...current, coverUri } : current;
         });
       }
-      await AsyncStorage.setItem("one.coverCache.v2", JSON.stringify(cache)).catch(() => undefined);
+      await AsyncStorage.setItem("one.coverCache.v3", JSON.stringify(cache)).catch(() => undefined);
       await new Promise<void>((resolve) => setTimeout(resolve, 24));
     }
   }
@@ -1129,14 +1136,15 @@ export default function HomeScreen() {
         audioAssets.push(...audioPage.assets);
       }
       if (!isCurrentRefresh()) return;
-      const storedCovers = await AsyncStorage.getItem("one.coverCache.v2").catch(() => null);
-      let coverCache: Record<string, string> = {};
-      coverCache = parseStoredRecord<Record<string, string>>(storedCovers);
+      const storedCovers = await AsyncStorage.getItem("one.coverCache.v3").catch(() => null);
+      let coverCache: Record<string, { uri: string; coverUri: string }> = {};
+      coverCache = parseStoredRecord<typeof coverCache>(storedCovers);
       const storedMetadata = await AsyncStorage.getItem("one.metadataCache.v2").catch(() => null);
       let metadataCache: Record<string, { uri: string; title: string; artist: string; album?: string; coverUri?: string; dominantColor?: string; coverColors?: string[]; bitrateMbps?: number }> = {};
       metadataCache = parseStoredRecord<typeof metadataCache>(storedMetadata);
       const baseTracks: Track[] = audioAssets.map((asset) => {
-        const cached = metadataCache[asset.id];
+        const cacheEntry = metadataCache[asset.id];
+        const cached = isAudioCacheForUri(cacheEntry, asset.uri) ? cacheEntry : undefined;
         const metadata = parseTrackMetadata(asset.filename, cached?.artist || (asset as unknown as { artist?: string }).artist, cached?.title);
         return {
           id: asset.id,
@@ -1146,7 +1154,7 @@ export default function HomeScreen() {
           uri: asset.uri,
           duration: asset.duration,
           assetId: asset.id,
-          coverUri: cached?.coverUri ?? coverCache[asset.id],
+          coverUri: cached?.coverUri,
           dominantColor: cached?.dominantColor,
           coverColors: cached?.coverColors,
           bitrateMbps: cached?.bitrateMbps,
@@ -1163,12 +1171,14 @@ export default function HomeScreen() {
           const info = await MediaLibrary.getAssetInfoAsync(asset.id).catch(() => undefined);
           const localUri = info?.localUri ?? asset.uri;
           const cached = metadataCache[asset.id];
-          if (cached?.uri === localUri && cached.bitrateMbps !== undefined) {
-            return { id: asset.id, title: cached.title, artist: cached.artist, album: cached.album, uri: localUri, duration: asset.duration, assetId: asset.id, coverUri: cached.coverUri ?? coverCache[asset.id], dominantColor: cached.dominantColor, coverColors: cached.coverColors, bitrateMbps: cached.bitrateMbps } satisfies Track;
+          const cachedCover = coverCache[asset.id];
+          const cachedCoverUri = isAudioCacheForUri(cachedCover, localUri) ? cachedCover.coverUri : undefined;
+          if (isAudioCacheForUri(cached, localUri)) {
+            return { id: asset.id, title: cached.title, artist: cached.artist, album: cached.album, uri: localUri, duration: asset.duration, assetId: asset.id, coverUri: cached.coverUri ?? cachedCoverUri, dominantColor: cached.dominantColor, coverColors: cached.coverColors, bitrateMbps: cached.bitrateMbps } satisfies Track;
           }
           const embedded = await readEmbeddedAudioMetadata(localUri);
           const metadata = parseTrackMetadata(asset.filename, embedded?.artist || (asset as unknown as { artist?: string }).artist, embedded?.title);
-          const enrichedTrack = { id: asset.id, title: metadata.title, artist: metadata.artist, album: embedded?.album, uri: localUri, duration: asset.duration, assetId: asset.id, coverUri: embedded?.coverUri ?? coverCache[asset.id], dominantColor: embedded?.dominantColor, coverColors: embedded?.coverColors, bitrateMbps: bitrateToMbps(embedded?.bitrate) } satisfies Track;
+          const enrichedTrack = { id: asset.id, title: metadata.title, artist: metadata.artist, album: embedded?.album, uri: localUri, duration: asset.duration, assetId: asset.id, coverUri: embedded?.coverUri ?? cachedCoverUri, dominantColor: embedded?.dominantColor, coverColors: embedded?.coverColors, bitrateMbps: bitrateToMbps(embedded?.bitrate) } satisfies Track;
           metadataCache[asset.id] = { uri: localUri, title: enrichedTrack.title, artist: enrichedTrack.artist, album: enrichedTrack.album, coverUri: enrichedTrack.coverUri, dominantColor: enrichedTrack.dominantColor, coverColors: enrichedTrack.coverColors, bitrateMbps: enrichedTrack.bitrateMbps };
           return enrichedTrack;
         }));
@@ -1992,7 +2002,7 @@ export default function HomeScreen() {
               <Text numberOfLines={1} style={styles.desktopTrackArtist}>{activeTrack.artist}</Text>
             </View>
           ) : (
-            <View style={[styles.playerMetaBlock, { top: playerLayout.metaTop, left: playerLayout.progressTrackLeft, right: playerLayout.contentRight + 104 }]}>
+            <View style={[styles.playerMetaBlock, { top: playerLayout.metaTop, left: playerLayout.progressTrackLeft, right: playerLayout.contentRight + 104 }, playerLayout.compactControlsScale < 1 && { transform: [{ scaleY: playerLayout.compactControlsScale }] }]}>
               <View style={[styles.playerMeta, { minWidth: 0, overflow: "hidden" }]}>
                 <Text numberOfLines={1} ellipsizeMode="tail" style={styles.playerTitle}>{activeTrack.title}</Text>
                 <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.playerArtist, { flexShrink: 1, minWidth: 0 }]}>{activeTrack.artist}</Text>
@@ -2000,7 +2010,7 @@ export default function HomeScreen() {
               {infoExpanded && <View style={styles.playerInfoCard}><Text style={styles.infoEyebrow}>INFORMAÇÕES</Text><Text style={styles.infoTitle}>{activeTrack.title}</Text><Text style={styles.infoArtist}>{activeTrack.artist}</Text></View>}
             </View>
           ))}
-          {!panelMode && <View style={[styles.playerUtilityActions, isLandscape && styles.playerUtilityActionsLandscape, { top: playerLayout.metaTop + 2, left: isLandscape ? desktopPanelLeft : playerLayout.contentLeft, right: isLandscape ? playerLayout.contentRight : playerLayout.contentRight + 4, transform: [{ scale: layoutScale }] }]} accessibilityLabel="Favoritos e opções da faixa">
+          {!panelMode && <View style={[styles.playerUtilityActions, isLandscape && styles.playerUtilityActionsLandscape, { top: playerLayout.metaTop + 2, left: isLandscape ? desktopPanelLeft : playerLayout.contentLeft, right: isLandscape ? playerLayout.contentRight : playerLayout.contentRight + 4, transform: [{ scale: layoutScale }, { scaleY: playerLayout.compactControlsScale }] }]} accessibilityLabel="Favoritos e opções da faixa">
             <View style={styles.playerTrailingActions}>
               <Pressable onPress={() => toggleFavorite(activeTrack)} style={({ pressed }) => [styles.playerUtilityButton, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} accessibilityState={{ selected: favoriteTrackIds.includes(activeTrack.id) }}>
                 <MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={25} color="#fff" />
@@ -2010,10 +2020,10 @@ export default function HomeScreen() {
               </Pressable>
             </View>
           </View>}
-          {!panelMode && <View style={[styles.progressArea, isLandscape && styles.desktopProgressArea, { position: "absolute", top: playerLayout.progressTop, left: isLandscape ? desktopPanelLeft : playerLayout.contentLeft, right: playerLayout.contentRight }]}>
+          {!panelMode && <View style={[styles.progressArea, isLandscape && styles.desktopProgressArea, { position: "absolute", top: playerLayout.progressTop, left: isLandscape ? desktopPanelLeft : playerLayout.contentLeft, right: playerLayout.contentRight, transform: [{ scaleY: playerLayout.compactControlsScale }] }]}>
             {progressControl}
           </View>}
-          {!panelMode && <View style={[styles.playerControlRow, { top: playerLayout.transportTop, left: isLandscape ? desktopPanelLeft : playerLayout.contentLeft, right: playerLayout.contentRight, transform: [{ scale: layoutScale }] }]} accessibilityLabel="Controles de reprodução">
+          {!panelMode && <View style={[styles.playerControlRow, { top: playerLayout.transportTop, left: isLandscape ? desktopPanelLeft : playerLayout.contentLeft, right: playerLayout.contentRight, transform: [{ scale: layoutScale }, { scaleY: playerLayout.compactControlsScale }] }]} accessibilityLabel="Controles de reprodução">
             <Pressable onPress={() => skipRef.current(-1, false)} style={({ pressed }) => [styles.playerTransportButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Faixa anterior"><TransportGlyph direction="previous" /></Pressable>
             <Pressable onPress={() => togglePlayRef.current()} style={({ pressed }) => [styles.playerCenterPlayButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel={visualPlaying ? "Pausar música" : "Reproduzir música"}>
               <PlayPauseGlyph playing={visualPlaying} size={48} />

@@ -75,7 +75,17 @@ export function parseLrc(value: string): LyricsLine[] {
     const sentences = splitLyricsIntoSentences(body);
     for (const time of timestamps) for (const sentence of sentences) parsed.push({ time, text: sentence });
   }
-  return parsed.sort((first, second) => first.time - second.time);
+  const sorted = parsed.sort((first, second) => first.time - second.time);
+  const grouped: LyricsLine[] = [];
+  for (const line of sorted) {
+    const previous = grouped[grouped.length - 1];
+    if (previous && previous.time === line.time && !previous.words && !line.words) {
+      if (previous.text !== line.text) previous.text = `${previous.text} ${line.text}`;
+      continue;
+    }
+    grouped.push(line);
+  }
+  return grouped;
 }
 
 export function parsePlainLyrics(value: string): LyricsLine[] {

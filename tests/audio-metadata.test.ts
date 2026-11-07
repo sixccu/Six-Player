@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseId3Bytes } from "../lib/audio-metadata";
+import { isAudioCacheForUri, parseId3Bytes } from "../lib/audio-metadata";
 
 const textFrame = (id: string, value: string, version: 3 | 4 = 3) => {
   const body = new TextEncoder().encode(`\u0003${value}\u0000`);
@@ -60,6 +60,13 @@ describe("audio metadata parser", () => {
     expect(result.title).toBe("Titulo ID3v1");
     expect(result.artist).toBe("Artista ID3v1");
     expect(result.album).toBe("Album ID3v1");
+  });
+
+  it("reuses cached metadata or artwork only when the local URI still matches", () => {
+    const cached = { uri: "file:///music/old.mp3", coverUri: "file:///cache/old.jpg" };
+    expect(isAudioCacheForUri(cached, "file:///music/old.mp3")).toBe(true);
+    expect(isAudioCacheForUri(cached, "file:///music/new.mp3")).toBe(false);
+    expect(isAudioCacheForUri(undefined, "file:///music/new.mp3")).toBe(false);
   });
 
   it("does not invent artist or artwork when absent", () => {

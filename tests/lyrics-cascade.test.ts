@@ -13,7 +13,7 @@ describe("staggered lyrics entrance", () => {
     expect(getLyricsCascadeDelay(9, 10)).toBe(0);
     expect(getLyricsCascadeDelay(18, 10)).toBe(0);
     expect(getLyricsCascadeDelay(-1, 10)).toBe(0);
-    expect(LYRICS_CASCADE_RISE_PX).toBe(14);
+    expect(LYRICS_CASCADE_RISE_PX).toBe(48);
   });
 
   it("starts an upcoming row once and does not restart it on every forward line", () => {
@@ -27,7 +27,7 @@ describe("staggered lyrics entrance", () => {
     const viewportHeight = 500;
     const lineCenter = 700;
     const scrollOffset = getLyricsCenteredScrollOffset(lineCenter, viewportHeight, 900);
-    expect(scrollOffset).toBe(596);
+    expect(scrollOffset).toBe(562);
     const visualLineCenter = lineCenter - LYRICS_CASCADE_RISE_PX - scrollOffset;
     expect(visualLineCenter).toBe(90);
     expect(visualLineCenter / viewportHeight).toBe(0.18);
@@ -44,7 +44,7 @@ describe("staggered lyrics entrance", () => {
   });
 
   it("adds enough edge room to place first and last compact lines at the raised target", () => {
-    expect(getLyricsEdgePadding(500)).toEqual({ paddingTop: 52, paddingBottom: 344 });
+    expect(getLyricsEdgePadding(500)).toEqual({ paddingTop: 86, paddingBottom: 310 });
     expect(getLyricsEdgePadding(0)).toEqual({ paddingTop: 8, paddingBottom: 40 });
   });
 });

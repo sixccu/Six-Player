@@ -35,6 +35,7 @@ export type LyricsCacheStore = {
 };
 
 const NEGATIVE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const POSITIVE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const LRCLIB_CLIENT = "one/1.0 (https://github.com/onexxee-cpu/one)";
 const memoryCache = new Map<string, StoredLyrics>();
 const inFlightLookups = new Map<string, Promise<LyricsResult | null>>();
@@ -102,14 +103,18 @@ function hasKnownArtist(value: string) {
   return Boolean(artist) && !["artista desconhecido", "unknown artist", "desconhecido", "unknown", "n a"].includes(artist);
 }
 function cacheKey(track: LyricsTrack) {
-  // Duration disambiguates LRCLIB search but must not fragment the durable
-  // cache when two local files report slightly different rounded durations.
+  // Normalize durations into five-second buckets: close reports for the same
+  // audio file share a cache entry, while distinct edits/remasters do not.
+  const durationBucket = Number.isFinite(track.duration) && (track.duration ?? 0) > 0
+    ? String(Math.floor((track.duration ?? 0) / 5) * 5)
+    : "";
   const identity = [track.artist, track.title, track.album ?? ""]
-    .map((part) => normalizeForMatch(String(part))).join("\u0000");
+    .map((part) => normalizeForMatch(String(part))).concat(durationBucket).join("\u0000");
   return createHash("sha256").update(identity).digest("hex");
 }
 function cacheEntryIsFresh(entry: StoredLyrics) {
-  return entry.found || Date.now() - entry.cachedAt < NEGATIVE_CACHE_TTL_MS;
+  const ttl = entry.found ? POSITIVE_CACHE_TTL_MS : NEGATIVE_CACHE_TTL_MS;
+  return Date.now() - entry.cachedAt < ttl;
 }
 function makeResult(entry: Pick<StoredLyrics, "plainLyrics" | "syncedLyrics">): LyricsResult | null {
   const plainText = entry.plainLyrics?.trim() ?? "";

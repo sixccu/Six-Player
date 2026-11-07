@@ -68,6 +68,7 @@ const config: ExpoConfig = {
     softwareKeyboardLayoutMode: "resize",
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
+    blockedPermissions: ["android.permission.RECORD_AUDIO"],
     permissions: [
       "POST_NOTIFICATIONS",
     ],

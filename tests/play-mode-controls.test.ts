@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getNextQueueIndex } from "../lib/playback-controls";
+import { getTrackEndAction } from "../lib/playback-modes";
 
 const playerSource = readFileSync(join(process.cwd(), "app", "(tabs)", "index.tsx"), "utf8");
 
@@ -12,10 +13,14 @@ describe("play mode controls", () => {
     expect(playerSource).toContain("getNextQueueIndex(safeIndex, availableTracks.length, direction, false)");
   });
 
-  it("repeats the current track when repeat is active or there is no real queue", () => {
-    expect(playerSource).toContain("status?.didJustFinish === true");
-    expect(playerSource).toContain("playbackQueue.length <= 1");
-    expect(playerSource).toContain("playTrackRef.current(activeTrack, { openPlayer: false, autoPlay: true })");
+  it("repeats only in repeat mode, advances only in auto mode, and stops in off mode", () => {
+    expect(getTrackEndAction("off", true)).toBe("stop");
+    expect(getTrackEndAction("off", false)).toBe("stop");
+    expect(getTrackEndAction("auto", true)).toBe("next");
+    expect(getTrackEndAction("auto", false)).toBe("stop");
+    expect(getTrackEndAction("repeat", true)).toBe("repeat");
+    expect(getTrackEndAction("repeat", false)).toBe("repeat");
+    expect(playerSource).toContain("getTrackEndAction(playMode, hasNextTrack)");
     expect(playerSource).toContain('name="repeat"');
     expect(playerSource).toContain('setPlayMode((mode) => mode === "repeat" ? "off" : "repeat")');
     expect(playerSource.indexOf('accessibilityLabel="Repetir faixa"')).toBeLessThan(playerSource.indexOf('accessibilityLabel="Favoritar faixa"'));
@@ -27,8 +32,9 @@ describe("play mode controls", () => {
     expect(playerSource).toContain("options.resumePosition && playbackResumeRef.current?.trackId === track.id");
   });
 
-  it("keeps repeat and automatic next on the clean track transition path", () => {
-    expect(playerSource).toContain("playMode === \"repeat\" || playbackQueue.length <= 1");
+  it("uses the same clean transition path for repeat and automatic next", () => {
+    expect(playerSource).toContain('if (endAction === "repeat")');
+    expect(playerSource).toContain('else if (endAction === "next")');
     expect(playerSource).toContain("void skipRef.current(1, false)");
     expect(playerSource).toContain("activeTrackRef.current = nextTrack;");
   });
