@@ -9,6 +9,8 @@ const rendererSource = readFileSync("native/android/DynamicBackgroundRenderer.kt
 const pluginSource = readFileSync("plugins/with-one-audio-metadata.cjs", "utf8");
 const playerSource = readFileSync("app/(tabs)/index.tsx", "utf8");
 const lyricsSource = readFileSync("components/player-lyrics.tsx", "utf8");
+const cascadeSource = readFileSync("lib/lyrics-cascade.ts", "utf8");
+const lyricsMotionSource = readFileSync("lib/lyrics-motion.ts", "utf8");
 const settingsSource = readFileSync("components/player-settings.tsx", "utf8");
 
 describe("player visual motion", () => {
@@ -63,7 +65,7 @@ describe("player visual motion", () => {
     expect(nativeViewSource).toContain("renderer.prepareImage(decoded, blurIntensity = 60)");
   });
 
-  it("shows a queue button beside favorite and more controls on the track line", () => {
+  it("uses panel gestures and keeps track metadata clear of the action buttons", () => {
     expect(playerSource).toContain("styles.playerControlRow, { top: playerLayout.transportTop");
     expect(playerSource).toContain("styles.playerUtilityActions");
     expect(playerSource).toContain("styles.playerMetaBlock, { top: playerLayout.metaTop");
@@ -75,17 +77,23 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('playerUtilityButton: { width: 40, height: 42');
     expect(playerSource).not.toContain('playerTextNavigationLabel}>Playlist</Text>');
     expect(playerSource).not.toContain('playerTextNavigationLabel}>Letras</Text>');
-    expect(playerSource).toContain('name="queue-music"');
-    expect(playerSource).toContain('accessibilityLabel="Abrir fila de reprodução"');
+    expect(playerSource).not.toContain('name="queue-music"');
+    expect(playerSource).not.toContain('accessibilityLabel="Abrir fila de reprodução"');
     expect(playerSource).not.toContain("styles.playerModeButtons");
     expect(playerSource).toContain("top: playerLayout.metaTop + 2");
-    expect(playerSource).toContain("left: playerLayout.progressTrackLeft, width: Math.max(0, playerLayout.contentWidth - 144)");
+    expect(playerSource).toContain("left: playerLayout.progressTrackLeft, right: playerLayout.contentRight + 104");
+    expect(playerSource).toContain('numberOfLines={1} ellipsizeMode="tail" style={styles.playerTitle}');
+    expect(playerSource).toContain('numberOfLines={1} ellipsizeMode="tail" style={[styles.playerArtist');
+    expect(playerSource).toContain('accessibilityHint="Arraste para a esquerda para abrir Letras ou para a direita para abrir Playlist."');
+    expect(playerSource).toContain('action === "show-playlist"');
+    expect(playerSource).toContain('action === "show-lyrics"');
     expect(playerSource).not.toContain('name="chat-bubble-outline"');
     expect(playerSource).not.toContain('name="reorder"');
     expect(playerSource).not.toContain('name="headphones"');
     expect(playerSource).not.toContain("Fone conectado");
     expect(playerSource).toContain("audioRouteConnectedRef.current = connected;");
     expect(playerSource).toContain("playerTrailingActions");
+    expect(playerSource).toContain("Favoritos e opções da faixa");
     expect(playerSource).toContain("right: isLandscape ? playerLayout.contentRight : playerLayout.contentRight + 4");
     expect(playerSource).not.toContain('name="shuffle"');
     expect(playerSource).toContain('name="repeat"');
@@ -116,19 +124,16 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain('backgroundColor: "#fff" },\n});');
     expect(playerSource).toContain('width="10.5" height="34" rx="2" fill={color}');
     expect(lyricsSource).toContain("const maxScroll = Math.max(0, contentHeight.current - viewportHeight.current)");
-    expect(lyricsSource).toContain("compactLines: { paddingTop: 0, paddingBottom: 24 }");
+    expect(lyricsSource).toContain("compactLines: { paddingTop: 8, paddingBottom: 40 }");
     expect(lyricsSource).not.toContain("modeSwitch");
     expect(lyricsSource).not.toContain(">Simples</Text>");
     expect(lyricsSource).toContain("Letras sem sincronização");
     expect(lyricsSource).not.toContain("Letras sincronizadas indisponíveis");
-    expect(lyricsSource).toContain("getLyricsBottomPadding(measuredViewportHeight, compact ? 24 : 72)");
-    expect(lyricsSource).toContain("getLyricsScrollTarget(lineCenter, viewportHeight.current, maxScroll)");
-    expect(lyricsSource).toContain("getLyricsTransitionDuration(activeIndex)");
+    expect(lyricsSource).toContain("getLyricsCenteredScrollOffset(lineCenter, viewportHeight.current, maxScroll)");
     expect(lyricsSource).toContain('color: "#fff"');
-    expect(lyricsSource).toContain("compactLineButton: { minHeight: 68");
+    expect(lyricsSource).toContain("compactLineButton: { minHeight: LYRICS_COMPACT_ROW_HEIGHT }");
     expect(lyricsSource).toContain("memo(function PlayerLyrics");
-    expect(lyricsSource).toContain("nearbyInactiveOpacity");
-    expect(lyricsSource).toContain("distantInactiveOpacity");
+    expect(lyricsSource).toContain("targetOpacity");
     expect(lyricsSource).toContain("useLayoutEffect(() => {");
     expect(lyricsSource).not.toContain("setInterval");
     expect(lyricsSource).toContain("ReanimatedAnimated.Text");
@@ -136,9 +141,24 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("LineSweepText");
     expect(lyricsSource).not.toContain("lineProgressTrack");
     expect(lyricsSource).not.toContain("lineProgressFill");
-    expect(lyricsSource).toContain("outputRange: [0.82, 1]");
-    expect(lyricsSource).toContain("outputRange: [1, 0.84]");
-    expect(lyricsSource).toContain("outputRange: [0.9, 0.24]");
+    expect(lyricsSource).toContain("getLyricsCascadeDelay(index, activeIndex)");
+    expect(cascadeSource).toContain("distance * LYRICS_CASCADE_STEP_MS");
+    expect(lyricsSource).toContain("shouldStartLyricsCascadeEntrance");
+    expect(lyricsSource).toContain("if (isUpcoming && !enteringUpcoming) return");
+    expect(lyricsSource).toContain("translateY.setValue(LYRICS_CASCADE_PREPARE_PX)");
+    expect(lyricsSource).toContain("toValue: -LYRICS_CASCADE_RISE_PX");
+    expect(lyricsSource).toContain("const isUpcoming = syncedMode && activeIndex >= 0");
+    expect(lyricsSource).toContain("getLyricsEdgePadding(measuredViewportHeight)");
+    expect(lyricsSource).toContain("getLyricsBottomPadding(measuredViewportHeight, 88)");
+    expect(lyricsSource).toContain("getLyricsScrollTarget");
+    expect(cascadeSource).toContain("viewportHeight * LYRICS_FOCUS_RATIO");
+    expect(lyricsMotionSource).toContain("LYRICS_FOCUS_RATIO = 0.18");
+    expect(lyricsSource).toContain("getLyricsTransitionDuration(index)");
+    expect(lyricsSource).toContain("getLyricsTransitionDuration(activeIndex)");
+    expect(cascadeSource).toContain("export function getLyricsEdgePadding(viewportHeight: number)");
+    expect(cascadeSource).toContain("export function getLyricsScrollTarget");
+    expect(cascadeSource).toContain("LYRICS_CASCADE_MAX_DISTANCE = 7");
+    expect(lyricsSource).not.toContain("activeLineMotion");
     expect(lyricsSource).toContain("Easing.inOut(Easing.cubic)");
     expect(lyricsSource).toContain("duration: transitionDuration");
     expect(lyricsSource).toContain("useAnimatedScrollHandler");
@@ -146,15 +166,23 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("scrollTo(scrollRef, 0, targetScrollOffset.value, false)");
     expect(lyricsSource).not.toContain("scaleY");
     expect(lyricsSource).not.toContain("activeLineTranslateY");
-    expect(lyricsSource).toContain('textShadowColor: "rgba(168,85,247,0.42)"');
-    expect(playerSource).toContain("const lyricsActiveIndex = useMemo");
-    expect(playerSource).toContain("activeIndex={lyricsActiveIndex}");
+    expect(lyricsSource).not.toContain("textShadowColor");
+    expect(lyricsSource).toContain("KaraokeWord");
+    expect(lyricsSource).toContain("LineSweepText");
+    expect(lyricsSource).toContain('line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32');
+    expect(lyricsSource).toContain("removeClippedSubviews={false}");
+    expect(lyricsSource).not.toContain("useKeepAwake");
+    expect(lyricsSource).toContain("planLyricsClockTransition(");
+    expect(playerSource).toContain('const lyricsViewActive = isExpanded && showLyrics && appState === "active";');
+    expect(playerSource).toContain("activateKeepAwakeAsync(tag)");
+    expect(playerSource).toContain("deactivateKeepAwake(tag)");
+    expect(playerSource).toContain("}, [lyricsViewActive]);");
+    expect(playerSource).toContain("{lyricsViewActive && <ActiveLyricsPanel");
     expect(playerSource).toContain("audioClock={lyricsAudioClock}");
-    expect(playerSource).toContain("lyricsAudioClock.value = withTiming(nextTime");
     expect(lyricsSource).toContain("compactContainer: { paddingHorizontal: 12");
-    expect(lyricsSource).not.toContain("allowFontScaling={false}");
+    expect(lyricsSource).toContain("includeFontPadding: false");
     expect(lyricsSource).toContain('textBreakStrategy="simple"');
-    expect(lyricsSource).not.toContain("lineHeight: 32");
+    expect(lyricsSource).toContain("lineHeight: 32");
     expect(lyricsSource).not.toContain("lineHeight: 38");
   });
   it("keeps touch playback and cover gestures while hiding obsolete power settings", () => {
@@ -197,9 +225,9 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
     expect(playerSource).toContain("playerUtilityActions");
     expect(playerSource).toContain("playerListMode");
-    expect(playerSource).toContain("{playerListMode && <Animated.View pointerEvents=\"auto\"");
+    expect(playerSource).toContain("{playerListMode && <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} pointerEvents=\"auto\"");
     expect(playerSource).toContain("playerMusicPanel: { paddingTop: 4, paddingHorizontal: 12");
-    expect(playerSource).not.toContain("lyricsSwipeResponder");
+    expect(playerSource).toContain("lyricsPlaylistSwipeResponder");
     expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');
     expect(playerSource).toContain('name="keyboard-arrow-down"');
     expect(playerSource).toContain("playerUtilityActions");
@@ -222,7 +250,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("const remainingTime = Math.max(0, progressDuration - displayedCurrentTime)");
     expect(playerSource).toContain("-{formatTime(remainingTime)}");
     expect(playerSource).not.toContain("const lyricsProgressTop");
-    expect(playerSource).toContain("getActiveLyricIndex(lyrics?.lines");
+    expect(lyricsSource).toContain("getActiveLyricIndex(lines, safeTime)");
     expect(lyricsSource).toContain("activeIndex: number");
     expect(lyricsSource).toContain("compactLineButton");
     expect(lyricsSource).toContain("LRCLIB");

@@ -19,6 +19,22 @@ describe("lyrics parser", () => {
     const playbackClockSamples = [0.99, 1, 2.24, 2.25, 2.25, 4.5, 1.4, 0.99];
     expect(playbackClockSamples.map((time) => getActiveLyricIndex(lines, time))).toEqual([-1, 0, 0, 1, 1, 2, 0, -1]);
   });
+  it("follows the native audio positions at slow, normal and fast playback rates", () => {
+    const lines = parseLrc("[00:01.00]One\n[00:03.00]Two\n[00:05.00]Three");
+    const clockSamples = [
+      { rate: 0.75, positions: [1, 1.75, 2.5, 3], expected: [0, 0, 0, 1] },
+      { rate: 1, positions: [1, 2, 3, 5], expected: [0, 0, 1, 2] },
+      { rate: 1.5, positions: [1, 2.5, 4, 5.5], expected: [0, 0, 1, 2] },
+      { rate: 2, positions: [1, 3, 5, 7], expected: [0, 1, 2, 2] },
+    ];
+    for (const sample of clockSamples) {
+      expect(sample.positions.map((time) => getActiveLyricIndex(lines, time)), `${sample.rate}x`).toEqual(sample.expected);
+    }
+    expect([5, 5, 5].map((time) => getActiveLyricIndex(lines, time))).toEqual([2, 2, 2]);
+    expect(getActiveLyricIndex(lines, 2)).toBe(0);
+    const nextTrack = parseLrc("[00:02.00]New track");
+    expect(getActiveLyricIndex(nextTrack, 0.5)).toBe(-1);
+  });
   it("parses Enhanced LRC word timestamps and selects the exact word from playback time", () => {
     const lines = parseLrc("[00:01.00]<00:01.00>Never <00:01.42>gonna <00:01.88>give\n[00:03.00]you up");
     expect(lines[0].text).toBe("Never gonna give");
@@ -31,6 +47,19 @@ describe("lyrics parser", () => {
     expect(getActiveLyricWordIndex(lines[0].words ?? [], 1.41)).toBe(0);
     expect(getActiveLyricWordIndex(lines[0].words ?? [], 1.42)).toBe(1);
     expect(getActiveLyricWordIndex(lines[0].words ?? [], 1.88)).toBe(2);
+  });
+  it("does not invent word timings for ordinary line-synced LRC", () => {
+    const [line] = parseLrc("[00:12.00]A frase sem marcação de palavra.");
+    expect(line.words).toBeUndefined();
+    expect(getActiveLyricWordIndex(line.words ?? [], 13)).toBe(-1);
+  });
+  it("keeps invalid inline markers as literal text while honoring only valid word cues", () => {
+    const [line] = parseLrc("[00:01.00]Intro <00:99.00>literal <00:02.00>voice");
+    expect(line.text).toBe("Intro <00:99.00>literal voice");
+    expect(line.words).toEqual([
+      { time: 1, text: "Intro <00:99.00>literal " },
+      { time: 2, text: "voice" },
+    ]);
   });
   it("returns only actual next lyric timestamps for line-level fallback progress", () => {
     const lines = parseLrc("[00:01.00]A\n[00:01.00]B\n[00:03.50]C");

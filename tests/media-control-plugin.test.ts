@@ -129,17 +129,27 @@ describe("media control lifecycle", () => {
     expect(isVerticalCoverSwipe(80, 24)).toBe(false);
   });
 
-  it("attaches gestures only to the cover and has no dedicated collapse/lyrics buttons", () => {
+  it("routes cover swipes left to lyrics and right to playlist instead of changing tracks", () => {
+    expect(isHorizontalCoverSwipe(-80, 0)).toBe(true);
+    expect(getCoverSwipeAction(-80, 0)).toBe("show-lyrics");
+    expect(getCoverSwipeAction(80, 0)).toBe("show-playlist");
+    expect(getCoverSwipeAction(-20, 0, -0.9)).toBe("show-lyrics");
+    expect(getCoverSwipeAction(20, 0, 0.9)).toBe("show-playlist");
+    expect(getCoverSwipeAction(24, 0)).toBeNull();
+    expect(playerSource).not.toContain('action === "next-track"');
+    expect(playerSource).not.toContain('action === "previous-track"');
+  });
+
+  it("attaches navigation gestures to the cover and Lyrics/Playlist panels without extra buttons", () => {
     expect(playerSource).toContain("{...playerVerticalResponder.panHandlers}");
     expect(playerSource).toContain('pointerEvents="box-none"');
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
-    expect(playerSource).toContain("playerBottomActions");
+    expect(playerSource).toContain("{...lyricsPlaylistSwipeResponder.panHandlers}");
+    expect(playerSource).toContain("panelModeRef.current && isHorizontalCoverSwipe(gesture.dx, gesture.dy)");
     expect(playerSource).toContain("playerListMode");
-    expect(playerSource).not.toContain("lyricsSwipeResponder");
     expect(playerSource).not.toContain("GestureDetector");
     expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');
     expect(playerSource).not.toContain('accessibilityLabel={showLyrics ? "Fechar letras" : "Abrir letras"}');
-    expect(playerSource).toContain("playerBottomActions");
     expect(playerSource).toContain("const miniPlayerResponder = useMemo");
     expect(playerSource).toContain("if (offset < height * 0.5 || gesture.vy < -0.6) animatePlayerOpenRef.current();");
   });
@@ -158,16 +168,15 @@ describe("media control lifecycle", () => {
     expect(playerSource).not.toContain('type="next"');
   });
 
-  it("keeps cover-only vertical gestures and horizontal scrubbing responsive", () => {
+  it("keeps cover navigation gestures and horizontal timeline scrubbing responsive", () => {
     expect(playerSource).not.toContain("playerModalRoot");
     // Tall invisible touch strip; the timeline claims the finger immediately.
     expect(playerSource).toContain('progressTrackWrap: { flex: 1, height: 33, justifyContent: "center" }');
     expect(playerSource).toContain("const nextTime = seekTimeAt(gesture.moveX);");
     expect(playerSource).toContain("onPanResponderTerminationRequest: () => false");
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
-    expect(playerSource).toContain("playerBottomActions");
     expect(playerSource).toContain("playerListMode");
-    expect(playerSource).not.toContain("lyricsSwipeResponder");
+    expect(playerSource).toContain("lyricsPlaylistSwipeResponder");
     expect(playerSource).not.toContain("playerDismissGesture");
     expect(playerSource).toContain("useSharedValue(0)");
     expect(playerSource).toContain("useAnimatedStyle");
