@@ -4,7 +4,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type Eleme
 import { Animated, Easing, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import ReanimatedAnimated, { cancelAnimation, Easing as ReanimatedEasing, Extrapolation, interpolate, interpolateColor, scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { getActiveLyricIndex, getNextLyricTimestamp, type LyricsLine, type LyricsResult, type LyricsWord } from "@/lib/lyrics";
-import { getLyricsCascadeDelay } from "@/lib/lyrics-cascade";
+import { getLyricsCascadeDelay, getLyricsCenteredScrollOffset, LYRICS_CASCADE_MAX_DISTANCE, LYRICS_CASCADE_RISE_PX } from "@/lib/lyrics-cascade";
 import { planLyricsClockTransition, type LyricsClockSample } from "@/lib/lyrics-clock";
 
 export type PlayerLyricsProps = {
@@ -60,9 +60,10 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, 
   const isActive = syncedMode && index === activeIndex;
   const distance = activeIndex < 0 ? Number.POSITIVE_INFINITY : Math.abs(index - activeIndex);
   const targetOpacity = !syncedMode ? 0.82 : activeIndex < 0 ? 0.38 : isActive ? 1 : distance === 1 ? 0.48 : distance === 2 ? 0.34 : 0.22;
-  // Each of the next five rows rises a little later than the row before it.
+  // Each of the next seven rows rises a little later than the row before it.
   const staggerDelay = syncedMode ? getLyricsCascadeDelay(index, activeIndex) : 0;
-  const shouldAnimate = isActive || (syncedMode && distance <= 6);
+  const upwardOffset = syncedMode && activeIndex >= 0 ? -LYRICS_CASCADE_RISE_PX : 0;
+  const shouldAnimate = isActive || (syncedMode && distance <= LYRICS_CASCADE_MAX_DISTANCE);
   const hasWordTiming = Boolean(line.words && line.words.length > 1);
 
   useEffect(() => {
@@ -83,7 +84,9 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, 
         useNativeDriver: true,
       }),
       Animated.timing(translateY, {
-        toValue: staggerDelay > 0 ? -14 : 0,
+        // Keep the same upward offset when a preview row becomes active; resetting
+        // it to zero made the newly centered lyric visibly drop back down.
+        toValue: upwardOffset,
         duration: 360,
         delay: staggerDelay,
         easing: Easing.out(Easing.cubic),
@@ -95,7 +98,7 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, 
       opacity.stopAnimation();
       translateY.stopAnimation();
     };
-  }, [isActive, opacity, shouldAnimate, staggerDelay, targetOpacity, translateY]);
+  }, [isActive, opacity, shouldAnimate, staggerDelay, targetOpacity, translateY, upwardOffset]);
 
   const text = (
     <Animated.View style={[styles.lineMotion, { opacity, transform: [{ translateY }] }]}>
@@ -191,12 +194,13 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
       && lastCenteredLayoutRevision.current === layoutRevision) return;
     const lineCenter = layout.y + layout.height / 2;
     const maxScroll = Math.max(0, contentHeight.current - viewportHeight.current);
-    const target = Math.min(maxScroll, Math.max(0, lineCenter - viewportHeight.current / 2));
+    // Center the translated row itself, not its untransformed layout box.
+    const target = getLyricsCenteredScrollOffset(lineCenter, viewportHeight.current, maxScroll);
     lastAutoScrolledIndex.current = activeIndex;
     lastCenteredViewportHeight.current = viewportHeight.current;
     lastCenteredLayoutRevision.current = layoutRevision;
     cancelAnimation(targetScrollOffset);
-    targetScrollOffset.value = withTiming(target, { duration: 480, easing: ReanimatedEasing.inOut(ReanimatedEasing.cubic) });
+    targetScrollOffset.value = withTiming(target, { duration: 660, easing: ReanimatedEasing.inOut(ReanimatedEasing.cubic) });
   }, [activeIndex, currentScrollOffset, layoutRevision, measuredViewportHeight, result?.syncedText, result?.plainText, result?.synced, syncedMode, targetScrollOffset]);
 
   return (

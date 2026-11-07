@@ -122,7 +122,7 @@ describe("player visual motion", () => {
     expect(lyricsSource).not.toContain(">Simples</Text>");
     expect(lyricsSource).toContain("Letras sem sincronização");
     expect(lyricsSource).not.toContain("Letras sincronizadas indisponíveis");
-    expect(lyricsSource).toContain("lineCenter - viewportHeight.current / 2");
+    expect(lyricsSource).toContain("getLyricsCenteredScrollOffset(lineCenter, viewportHeight.current, maxScroll)");
     expect(lyricsSource).toContain('color: "#fff"');
     expect(lyricsSource).toContain("compactLineButton: { minHeight: 104");
     expect(lyricsSource).toContain("memo(function PlayerLyrics");
@@ -136,7 +136,9 @@ describe("player visual motion", () => {
     expect(lyricsSource).not.toContain("lineProgressFill");
     expect(lyricsSource).toContain("getLyricsCascadeDelay(index, activeIndex)");
     expect(cascadeSource).toContain("distance * LYRICS_CASCADE_STEP_MS");
-    expect(lyricsSource).toContain("toValue: staggerDelay > 0 ? -14 : 0");
+    expect(lyricsSource).toContain("toValue: upwardOffset");
+    expect(lyricsSource).toContain("upwardOffset = syncedMode && activeIndex >= 0 ? -LYRICS_CASCADE_RISE_PX : 0");
+    expect(cascadeSource).toContain("LYRICS_CASCADE_MAX_DISTANCE = 7");
     expect(lyricsSource).not.toContain("activeLineMotion");
     expect(lyricsSource).toContain("Easing.inOut(Easing.cubic)");
     expect(lyricsSource).toContain("duration: 360");
