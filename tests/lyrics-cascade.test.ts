@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getLyricsCascadeDelay, getLyricsCenteredScrollOffset, getLyricsEdgePadding, LYRICS_CASCADE_RISE_PX } from "../lib/lyrics-cascade";
+import { getLyricsCascadeDelay, getLyricsCenteredScrollOffset, getLyricsEdgePadding, getLyricsScrollTarget, LYRICS_CASCADE_RISE_PX, shouldStartLyricsCascadeEntrance } from "../lib/lyrics-cascade";
 
 describe("staggered lyrics entrance", () => {
   it("delays each upcoming line more than the one before it", () => {
@@ -16,14 +16,26 @@ describe("staggered lyrics entrance", () => {
     expect(LYRICS_CASCADE_RISE_PX).toBe(14);
   });
 
-  it("compensates for the upward row motion while keeping the active lyric centered", () => {
+  it("starts an upcoming row once and does not restart it on every forward line", () => {
+    expect(shouldStartLyricsCascadeEntrance(null, 10, false, true)).toBe(true);
+    expect(shouldStartLyricsCascadeEntrance(10, 11, true, true)).toBe(false);
+    expect(shouldStartLyricsCascadeEntrance(11, 10, true, true)).toBe(true);
+    expect(shouldStartLyricsCascadeEntrance(10, 11, false, false)).toBe(false);
+  });
+
+  it("places the translated active lyric in the upper third rather than at mid-screen", () => {
     const viewportHeight = 500;
     const lineCenter = 700;
     const scrollOffset = getLyricsCenteredScrollOffset(lineCenter, viewportHeight, 900);
-    expect(scrollOffset).toBe(472);
+    expect(scrollOffset).toBe(546);
     const visualLineCenter = lineCenter - LYRICS_CASCADE_RISE_PX - scrollOffset;
-    expect(visualLineCenter).toBe(214);
-    expect(visualLineCenter).toBeLessThan(viewportHeight / 2);
+    expect(visualLineCenter).toBe(140);
+    expect(visualLineCenter / viewportHeight).toBe(0.28);
+  });
+
+  it("does not move the lyric down while playback advances, but permits a backward seek", () => {
+    expect(getLyricsScrollTarget(240, 300, 315, 900, false)).toBe(315);
+    expect(getLyricsScrollTarget(240, 300, 315, 900, true)).toBe(240);
   });
 
   it("clamps centering at the beginning and end of the lyric list", () => {
@@ -31,8 +43,8 @@ describe("staggered lyrics entrance", () => {
     expect(getLyricsCenteredScrollOffset(1200, 500, 700)).toBe(700);
   });
 
-  it("adds enough top and bottom room to center the first and last compact lines", () => {
-    expect(getLyricsEdgePadding(500)).toEqual({ paddingTop: 176, paddingBottom: 220 });
+  it("adds enough edge room to place first and last compact lines at the raised target", () => {
+    expect(getLyricsEdgePadding(500)).toEqual({ paddingTop: 102, paddingBottom: 294 });
     expect(getLyricsEdgePadding(0)).toEqual({ paddingTop: 8, paddingBottom: 40 });
   });
 });

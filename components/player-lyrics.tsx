@@ -3,7 +3,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type Eleme
 import { Animated, Easing, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import ReanimatedAnimated, { cancelAnimation, Easing as ReanimatedEasing, Extrapolation, interpolate, interpolateColor, scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { getActiveLyricIndex, getNextLyricTimestamp, type LyricsLine, type LyricsResult, type LyricsWord } from "@/lib/lyrics";
-import { getLyricsCascadeDelay, getLyricsCenteredScrollOffset, getLyricsEdgePadding, LYRICS_CASCADE_MAX_DISTANCE, LYRICS_CASCADE_PREPARE_PX, LYRICS_CASCADE_RISE_PX, LYRICS_COMPACT_ROW_HEIGHT } from "@/lib/lyrics-cascade";
+import { getLyricsCascadeDelay, getLyricsCenteredScrollOffset, getLyricsEdgePadding, getLyricsScrollTarget, shouldStartLyricsCascadeEntrance, LYRICS_CASCADE_MAX_DISTANCE, LYRICS_CASCADE_PREPARE_PX, LYRICS_CASCADE_RISE_PX, LYRICS_COMPACT_ROW_HEIGHT } from "@/lib/lyrics-cascade";
 import { planLyricsClockTransition, type LyricsClockSample } from "@/lib/lyrics-clock";
 
 export type PlayerLyricsProps = {
@@ -56,52 +56,71 @@ type LyricsLineItemProps = {
 const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, syncedMode, compact, audioClock, nextLineTime, onSeek, onLayout }: LyricsLineItemProps) {
   const opacity = useRef(new Animated.Value(0.22)).current;
   const translateY = useRef(new Animated.Value(0)).current;
+  const previousActiveIndex = useRef<number | null>(null);
+  const wasUpcoming = useRef(false);
   const isActive = syncedMode && index === activeIndex;
   const distance = activeIndex < 0 ? Number.POSITIVE_INFINITY : Math.abs(index - activeIndex);
   const targetOpacity = !syncedMode ? 0.82 : activeIndex < 0 ? 0.38 : isActive ? 1 : distance === 1 ? 0.48 : distance === 2 ? 0.34 : 0.22;
   // Replay the delayed entrance for every new active line, not only when the panel mounts.
   const staggerDelay = syncedMode ? getLyricsCascadeDelay(index, activeIndex) : 0;
-  const upwardOffset = syncedMode && activeIndex >= 0 ? -LYRICS_CASCADE_RISE_PX : 0;
   const isUpcoming = syncedMode && activeIndex >= 0 && index > activeIndex && index <= activeIndex + LYRICS_CASCADE_MAX_DISTANCE;
   const shouldAnimate = isActive || (syncedMode && distance <= LYRICS_CASCADE_MAX_DISTANCE);
   const hasWordTiming = Boolean(line.words && line.words.length > 1);
 
   useEffect(() => {
     opacity.stopAnimation();
-    translateY.stopAnimation();
     if (!shouldAnimate) {
       opacity.setValue(targetOpacity);
-      translateY.setValue(0);
       return undefined;
     }
-    // Place each upcoming row slightly lower before its own delayed upward entrance.
-    // The active row never gets this reset, so it cannot drop when it reaches center.
-    if (isUpcoming) translateY.setValue(LYRICS_CASCADE_PREPARE_PX);
+    Animated.timing(opacity, {
+      toValue: targetOpacity,
+      duration: isActive ? 340 : 380,
+      delay: staggerDelay,
+      easing: Easing.inOut(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+    return undefined;
+  }, [isActive, opacity, shouldAnimate, staggerDelay, targetOpacity]);
 
-    Animated.parallel([
-      Animated.timing(opacity, {
-        toValue: targetOpacity,
-        duration: isActive ? 340 : 380,
-        delay: staggerDelay,
-        easing: Easing.inOut(Easing.cubic),
-        useNativeDriver: true,
-      }),
+  useEffect(() => {
+    const enteringUpcoming = shouldStartLyricsCascadeEntrance(previousActiveIndex.current, activeIndex, wasUpcoming.current, isUpcoming);
+    previousActiveIndex.current = activeIndex;
+    wasUpcoming.current = isUpcoming;
+    if (!syncedMode || activeIndex < 0) {
+      translateY.stopAnimation();
+      translateY.setValue(0);
+      wasUpcoming.current = false;
+      return;
+    }
+    // Keep a row's in-flight entrance running as it moves through the cascade window.
+    // Re-preparing it on every active-index change was the source of the downward jump.
+    if (isUpcoming && !enteringUpcoming) return;
+
+    translateY.stopAnimation();
+    if (enteringUpcoming) {
+      translateY.setValue(LYRICS_CASCADE_PREPARE_PX);
       Animated.timing(translateY, {
-        // Keep the same upward offset when a preview row becomes active; resetting
-        // it to zero made the newly centered lyric visibly drop back down.
-        toValue: isUpcoming ? 0 : upwardOffset,
+        toValue: 0,
         duration: 360,
         delay: staggerDelay,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
-      }),
-    ], { stopTogether: false }).start();
+      }).start();
+    } else if (isActive) {
+      Animated.timing(translateY, {
+        toValue: -LYRICS_CASCADE_RISE_PX,
+        duration: 360,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [activeIndex, isActive, isUpcoming, staggerDelay, syncedMode, translateY]);
 
-    return () => {
-      opacity.stopAnimation();
-      translateY.stopAnimation();
-    };
-  }, [isActive, isUpcoming, opacity, shouldAnimate, staggerDelay, targetOpacity, translateY, upwardOffset]);
+  useEffect(() => () => {
+    opacity.stopAnimation();
+    translateY.stopAnimation();
+  }, [opacity, translateY]);
 
   const text = (
     <Animated.View style={[styles.lineMotion, { opacity, transform: [{ translateY }] }]}>
@@ -198,7 +217,11 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
     const lineCenter = layout.y + layout.height / 2;
     const maxScroll = Math.max(0, contentHeight.current - viewportHeight.current);
     // Center the translated row itself, not its untransformed layout box.
-    const target = getLyricsCenteredScrollOffset(lineCenter, viewportHeight.current, maxScroll);
+    const desiredTarget = getLyricsCenteredScrollOffset(lineCenter, viewportHeight.current, maxScroll);
+    const allowBackward = lastAutoScrolledIndex.current < 0
+      || activeIndex < lastAutoScrolledIndex.current
+      || lastCenteredViewportHeight.current !== viewportHeight.current;
+    const target = getLyricsScrollTarget(desiredTarget, currentScrollOffset.value, targetScrollOffset.value, maxScroll, allowBackward);
     lastAutoScrolledIndex.current = activeIndex;
     lastCenteredViewportHeight.current = viewportHeight.current;
     lastCenteredLayoutRevision.current = layoutRevision;
@@ -242,7 +265,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
                     setLayoutRevision((revision) => revision + 1);
                   }
                 };
-                return <LyricsLineItem key={`${line.time}-${index}`} line={line} index={index} activeIndex={activeIndex} syncedMode={syncedMode} compact={compact} audioClock={audioClock} nextLineTime={nextLineTime} onSeek={onSeek} onLayout={onLayout} />;
+                return <LyricsLineItem key={`${line.time}-${index}-${line.text}`} line={line} index={index} activeIndex={activeIndex} syncedMode={syncedMode} compact={compact} audioClock={audioClock} nextLineTime={nextLineTime} onSeek={onSeek} onLayout={onLayout} />;
               })}
             </ReanimatedAnimated.ScrollView>}
     </View>
