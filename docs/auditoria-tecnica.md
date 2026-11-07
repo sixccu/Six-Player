@@ -36,6 +36,13 @@ A build usa variáveis GitHub para `EXPO_PUBLIC_API_BASE_URL` quando fornecidas 
 - SHA-256: `ddc0c47401415b1835f3050dea239f4f2b3db4925d5b035b1bf1f3682b2368cb`.
 - [Execução do GitHub Actions](https://github.com/ivanilsonpe029-tech/one/actions/runs/42413830416).
 
+## Arquivos modificados
+
+- Aplicativo/configuração: `app/(tabs)/index.tsx`, `app.config.ts`, `lib/audio-metadata.ts`, `lib/lyrics-cascade.ts`, `lib/lyrics-parser.ts`, `lib/playback-modes.ts`, `lib/player-layout.ts` e `server/lyrics.ts`.
+- Android/CI: `.github/workflows/build-android.yml` e `scripts/verify-android-manifest.cjs`.
+- Testes: `tests/audio-metadata.test.ts`, `tests/lyrics-cascade.test.ts`, `tests/lyrics-server.test.ts`, `tests/lyrics.test.ts`, `tests/play-mode-controls.test.ts`, `tests/player-layout.test.ts` e `tests/responsive-layout.test.ts`.
+- Documentação: `docs/auditoria-tecnica.md`.
+
 ## Limitações e próximo teste
 
 O sandbox não tinha Android SDK nem emulador (`ANDROID_HOME`/`ANDROID_SDK_ROOT` e `adb` ausentes), então não foi possível instalar o APK nem simular DPI/janelas em dispositivo local. O release foi compilado no GitHub Actions. Ainda é necessário testar em aparelho Android real com escalas de DPI/fonte diferentes, reprodução, Bluetooth/Audio Focus, notificação de mídia, fundo animado e transição da capa. Também permanece por confirmar a conectividade MySQL no host de produção, pois o health endpoint não testa banco e as variáveis desse host não estavam acessíveis nesta sessão.
