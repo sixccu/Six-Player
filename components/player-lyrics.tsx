@@ -3,6 +3,7 @@ import { memo, useLayoutEffect, useRef, useState, type ElementRef } from "react"
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
 import ReanimatedAnimated, { cancelAnimation, Easing as ReanimatedEasing, Extrapolation, interpolate, interpolateColor, scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { getNextLyricTimestamp, type LyricsResult, type LyricsWord } from "@/lib/lyrics";
+import { getLyricsBottomPadding, getLyricsScrollTarget, getLyricsTransitionDuration } from "@/lib/lyrics-motion";
 
 export type PlayerLyricsProps = {
   result: LyricsResult | null;
@@ -68,6 +69,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
   const lastCenteredLayoutRevision = useRef(-1);
   const lines = result?.lines ?? [];
   const syncedMode = Boolean(result?.synced);
+  const transitionDuration = getLyricsTransitionDuration(activeIndex);
   const emphasizedIndex = useRef(-1);
   const [transitionFromIndex, setTransitionFromIndex] = useState(-1);
   const activeEmphasis = useRef(new Animated.Value(1)).current;
@@ -101,13 +103,13 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
       && lastCenteredLayoutRevision.current === layoutRevision) return;
     const lineCenter = layout.y + layout.height / 2;
     const maxScroll = Math.max(0, contentHeight.current - viewportHeight.current);
-    const target = Math.min(maxScroll, Math.max(0, lineCenter - viewportHeight.current / 2));
+    const target = getLyricsScrollTarget(lineCenter, viewportHeight.current, maxScroll);
     lastAutoScrolledIndex.current = activeIndex;
     lastCenteredViewportHeight.current = viewportHeight.current;
     lastCenteredLayoutRevision.current = layoutRevision;
     cancelAnimation(targetScrollOffset);
-    targetScrollOffset.value = withTiming(target, { duration: 420, easing: ReanimatedEasing.inOut(ReanimatedEasing.cubic) });
-  }, [activeIndex, currentScrollOffset, layoutRevision, measuredViewportHeight, result?.syncedText, result?.plainText, result?.synced, syncedMode, targetScrollOffset]);
+    targetScrollOffset.value = withTiming(target, { duration: transitionDuration, easing: ReanimatedEasing.inOut(ReanimatedEasing.cubic) });
+  }, [activeIndex, currentScrollOffset, layoutRevision, measuredViewportHeight, result?.syncedText, result?.plainText, result?.synced, syncedMode, targetScrollOffset, transitionDuration]);
 
   useLayoutEffect(() => {
     if (emphasizedIndex.current === activeIndex) return;
@@ -118,10 +120,10 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
     activeEmphasis.setValue(0.42);
     activeLineMotion.setValue(0);
     Animated.parallel([
-      Animated.timing(activeEmphasis, { toValue: 1, duration: 420, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }),
-      Animated.timing(activeLineMotion, { toValue: 1, duration: 420, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }),
+      Animated.timing(activeEmphasis, { toValue: 1, duration: transitionDuration, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }),
+      Animated.timing(activeLineMotion, { toValue: 1, duration: transitionDuration, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }),
     ]).start();
-  }, [activeEmphasis, activeIndex, activeLineMotion, result?.syncedText, result?.plainText, result?.synced]);
+  }, [activeEmphasis, activeIndex, activeLineMotion, result?.syncedText, result?.plainText, result?.synced, transitionDuration]);
 
   return (
     <View style={[styles.container, compact && styles.compactContainer]}>
@@ -145,7 +147,11 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
                 contentHeight.current = height;
                 setLayoutRevision((revision) => revision + 1);
               }}
-              contentContainerStyle={[styles.lines, compact && styles.compactLines]}
+              contentContainerStyle={[
+                styles.lines,
+                compact && styles.compactLines,
+                { paddingBottom: getLyricsBottomPadding(measuredViewportHeight, compact ? 24 : 72) },
+              ]}
             >
               {lines.map((line, index) => {
                 const isActive = syncedMode && index === activeIndex;
