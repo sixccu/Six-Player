@@ -5,6 +5,7 @@ import { getCoverSwipeAction, isHorizontalCoverSwipe, isVerticalCoverSwipe } fro
 
 const patchSource = readFileSync(join(process.cwd(), "patches", "expo-media-control@1.0.12.patch"), "utf8");
 const playerSource = readFileSync(join(process.cwd(), "app", "(tabs)", "index.tsx"), "utf8");
+const mediaPatchPluginSource = readFileSync(join(process.cwd(), "plugins", "with-media-control-notification-actions.cjs"), "utf8");
 const pluginSource = readFileSync(join(process.cwd(), "plugins", "with-one-audio-metadata.cjs"), "utf8");
 const configSource = readFileSync(join(process.cwd(), "app.config.ts"), "utf8");
 
@@ -15,6 +16,18 @@ describe("media control lifecycle", () => {
     expect(patchSource).toContain('createPendingIntent(ACTION_SHUFFLE)');
     expect(patchSource).toContain("METADATA_KEY_DISPLAY_TITLE");
     expect(patchSource).toContain("fitNotificationArtwork(bitmap)");
+    expect(patchSource).toContain('const val ACTION_FAVORITE = "expo.modules.mediacontrol.FAVORITE"');
+    expect(patchSource).toContain('ACTION_FAVORITE -> sendEventToModule("favorite", null)');
+    expect(patchSource).toContain('ACTION_DISMISS -> dismissNotificationKeepPlayback()');
+    expect(patchSource).toContain("setCancelButtonIntent(createPendingIntent(ACTION_DISMISS))");
+    expect(patchSource).toContain("notificationDismissed = true");
+    expect(patchSource).toContain("mediaSession.isActive = false");
+    expect(patchSource).toContain("mediaSession.isActive = true");
+    expect(mediaPatchPluginSource).toContain('withDangerousMod(config, ["android"');
+    expect(mediaPatchPluginSource).toContain('"patch", ["--batch", "--forward", "-p1", "-d", packageRoot]');
+    expect(configSource).toContain("./plugins/with-media-control-notification-actions.cjs");
+    expect(playerSource).toContain('command === "favorite"');
+    expect(playerSource).not.toContain("mediaControl.Command.STOP, mediaControl.Command.SEEK");
     expect(patchSource).not.toMatch(/^\+.*onTaskRemoved/m);
     expect(patchSource).not.toMatch(/^\+.*START_NOT_STICKY/m);
     expect(patchSource).not.toMatch(/^\+.*PlaybackStateCompat\.ACTION_REWIND\s+or/m);

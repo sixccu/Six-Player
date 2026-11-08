@@ -53,7 +53,7 @@ import { loadLyricsForTrack, type LyricsResult } from "@/lib/lyrics";
 import { ensureNativePlaybackStarted } from "@/lib/audio-autoplay";
 import { waitForReplacedSource } from "@/lib/player-transition";
 import { getNextQueueIndex } from "@/lib/playback-controls";
-import { getTrackEndAction } from "@/lib/playback-modes";
+import { cyclePlaybackMode, getTrackEndAction } from "@/lib/playback-modes";
 import { isAudioCacheForUri } from "@/lib/audio-metadata";
 import { computeDesktopPlayerLayout, computePlayerLayout, getResponsiveFolderCardWidth, getResponsiveLayoutScale, MINI_PLAYER_COVER_RADIUS, PLAYER_COVER_RADIUS } from "@/lib/player-layout";
 
@@ -1237,7 +1237,7 @@ export default function HomeScreen() {
           // Recreate the media notification from a clean state so Android
           // cannot retain stale actions, artwork, or track metadata.
           await mediaControl.MediaControl.enableMediaControls({
-              capabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.NEXT_TRACK, mediaControl.Command.STOP, mediaControl.Command.SEEK],
+              capabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.NEXT_TRACK, mediaControl.Command.SEEK],
               compactCapabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.NEXT_TRACK],
               notification: { color: "#28143f", showWhenClosed: true },
             });
@@ -1275,6 +1275,9 @@ export default function HomeScreen() {
                   backgroundPlaybackIntentRef.current = true;
                   void audioPlayer.play();
                 }
+              } else if (command === "favorite") {
+                const track = activeTrackRef.current;
+                if (track) toggleFavorite(track);
               } else if (event.command === mediaControl.Command.STOP || command === "stop") {
                 backgroundPlaybackIntentRef.current = false;
                 audioPlayer.pause();
@@ -1987,13 +1990,13 @@ export default function HomeScreen() {
               <Text numberOfLines={1} style={styles.playerPanelHeaderArtist}>{activeTrack.artist}</Text>
             </View>
             <View style={styles.playerPanelHeaderActions}>
-              <Pressable onPress={() => setPlayMode((mode) => mode === "repeat" ? "off" : "repeat")} hitSlop={8} accessibilityRole="button" accessibilityLabel="Repetir faixa" accessibilityState={{ selected: playMode === "repeat" }} style={styles.playerPanelHeaderButton}>
-                <MaterialIcons name="repeat" size={19} color={playMode === "repeat" ? wallpaperTheme.accentText : "#fff"} />
+              <Pressable onPress={() => setPlayMode(cyclePlaybackMode)} hitSlop={8} accessibilityRole="button" accessibilityLabel={playMode === "off" ? "Repetição desligada" : playMode === "auto" ? "Reproduzir próxima faixa da playlist" : "Repetir faixa atual"} accessibilityState={{ selected: playMode !== "off" }} style={styles.playerPanelHeaderButton}>
+                <MaterialIcons name={playMode === "repeat" ? "repeat-one" : "repeat"} size={19} color={playMode === "off" ? "#fff" : wallpaperTheme.accentText} />
               </Pressable>
               <Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Favoritar faixa" style={styles.playerPanelHeaderButton}>
                 <MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={19} color="#fff" />
               </Pressable>
-              <Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={styles.playerPanelHeaderButton}>
+              <Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={[styles.playerPanelHeaderButton, { transform: [{ translateX: -4 }] }]}>
                 <MaterialIcons name="more-vert" size={19} color="#fff" />
               </Pressable>
               <Pressable onPress={() => { setShowLyrics(false); setPlayerListMode(null); }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Voltar para o player" style={styles.playerPanelHeaderButton}>
@@ -2020,7 +2023,7 @@ export default function HomeScreen() {
               <Pressable onPress={() => toggleFavorite(activeTrack)} style={({ pressed }) => [styles.playerUtilityButton, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} accessibilityState={{ selected: favoriteTrackIds.includes(activeTrack.id) }}>
                 <MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={25} color="#fff" />
               </Pressable>
-              <Pressable onPress={() => setActionTrack(activeTrack)} style={({ pressed }) => [styles.playerUtilityButton, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Mais opções da faixa">
+              <Pressable onPress={() => setActionTrack(activeTrack)} style={({ pressed }) => [styles.playerUtilityButton, { transform: [{ translateX: -4 }] }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Mais opções da faixa">
                 <MaterialIcons name="more-vert" size={25} color="#fff" />
               </Pressable>
             </View>

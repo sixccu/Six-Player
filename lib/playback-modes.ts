@@ -1,6 +1,13 @@
 export type PlaybackMode = "off" | "auto" | "repeat";
 export type TrackEndAction = "repeat" | "next" | "stop";
 
+/** Cycle the repeat control: off → play the queue → repeat current track → off. */
+export function cyclePlaybackMode(mode: PlaybackMode): PlaybackMode {
+  if (mode === "off") return "auto";
+  if (mode === "auto") return "repeat";
+  return "off";
+}
+
 export function toggleRepeatMode(mode: PlaybackMode): PlaybackMode {
   return mode === "repeat" ? "off" : "repeat";
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getNextQueueIndex } from "../lib/playback-controls";
-import { getTrackEndAction } from "../lib/playback-modes";
+import { cyclePlaybackMode, getTrackEndAction } from "../lib/playback-modes";
 
 const playerSource = readFileSync(join(process.cwd(), "app", "(tabs)", "index.tsx"), "utf8");
 
@@ -21,9 +21,20 @@ describe("play mode controls", () => {
     expect(getTrackEndAction("repeat", true)).toBe("repeat");
     expect(getTrackEndAction("repeat", false)).toBe("repeat");
     expect(playerSource).toContain("getTrackEndAction(playMode, hasNextTrack)");
-    expect(playerSource).toContain('name="repeat"');
-    expect(playerSource).toContain('setPlayMode((mode) => mode === "repeat" ? "off" : "repeat")');
-    expect(playerSource.indexOf('accessibilityLabel="Repetir faixa"')).toBeLessThan(playerSource.indexOf('accessibilityLabel="Favoritar faixa"'));
+    expect(playerSource).toContain('playMode === "repeat" ? "repeat-one" : "repeat"');
+    expect(playerSource).toContain("setPlayMode(cyclePlaybackMode)");
+    expect(playerSource).toContain('accessibilityLabel={playMode === "off" ? "Repetição desligada" : playMode === "auto" ? "Reproduzir próxima faixa da playlist" : "Repetir faixa atual"}');
+    expect(playerSource).toContain("selectedFolderRef.current?.tracks.length ? selectedFolderRef.current.tracks : tracks");
+    expect(playerSource.indexOf("setPlayMode(cyclePlaybackMode)")).toBeLessThan(playerSource.indexOf('accessibilityLabel="Favoritar faixa"'));
+  });
+
+  it("cycles off → playlist next → repeat current track → off", () => {
+    expect(cyclePlaybackMode("off")).toBe("auto");
+    expect(cyclePlaybackMode("auto")).toBe("repeat");
+    expect(cyclePlaybackMode("repeat")).toBe("off");
+    expect(getTrackEndAction(cyclePlaybackMode("off"), true)).toBe("next");
+    expect(getTrackEndAction(cyclePlaybackMode("off"), false)).toBe("stop");
+    expect(getTrackEndAction(cyclePlaybackMode("auto"), true)).toBe("repeat");
   });
 
   it("restores a saved position only during explicit session resume", () => {

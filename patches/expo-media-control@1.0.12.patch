@@ -1,246 +1,322 @@
-[1mdiff --git a/android/src/main/java/expo/modules/mediacontrol/ExpoMediaControlModule.kt b/android/src/main/java/expo/modules/mediacontrol/ExpoMediaControlModule.kt[m
-[1mindex cbbbf5ad97d4a6a04d8ff4f68a2e72e500e2b712..28f286154805b07dade7e1180224e051b4543576 100644[m
-[1m--- a/android/src/main/java/expo/modules/mediacontrol/ExpoMediaControlModule.kt[m
-[1m+++ b/android/src/main/java/expo/modules/mediacontrol/ExpoMediaControlModule.kt[m
-[36m@@ -19,6 +19,7 @@[m [mimport kotlinx.coroutines.withContext[m
- import kotlinx.coroutines.cancel[m
- import kotlinx.coroutines.delay[m
- import java.util.concurrent.ConcurrentHashMap[m
-[32m+[m[32mimport java.util.concurrent.ConcurrentLinkedQueue[m
- [m
- /**[m
-  * Expo Media Control Module for Android[m
-[36m@@ -152,11 +153,14 @@[m [mclass ExpoMediaControlModule : Module() {[m
-     [m
-     // Static reference for service communication[m
-     private var moduleInstance: ExpoMediaControlModule? = null[m
-[32m+[m[32m    // one:queued-media-events[m
-[32m+[m[32m    private val pendingMediaEvents = ConcurrentLinkedQueue<Pair<String, Map<String, Any>?>>()[m
-     [m
-     @JvmStatic[m
-     fun handleMediaEvent(command: String, data: Map<String, Any>?) {[m
-       try {[m
-[31m-        moduleInstance?.handleMediaCommand(command, data)[m
-[32m+[m[32m        val instance = moduleInstance[m
-[32m+[m[32m        if (instance == null) pendingMediaEvents.offer(Pair(command, data)) else instance.handleMediaCommand(command, data)[m
-       } catch (e: Exception) {[m
-         println("❌ Error handling media event: ${e.message}")[m
-         // Don't crash if there's an issue with event handling[m
-[36m@@ -176,6 +180,10 @@[m [mclass ExpoMediaControlModule : Module() {[m
-     OnCreate {[m
-       try {[m
-         moduleInstance = this@ExpoMediaControlModule[m
-[32m+[m[32m        while (true) {[m
-[32m+[m[32m          val pending = pendingMediaEvents.poll() ?: break[m
-[32m+[m[32m          moduleInstance?.handleMediaCommand(pending.first, pending.second)[m
-[32m+[m[32m        }[m
-         println("🤖 ExpoMediaControl module created")[m
-       } catch (e: Exception) {[m
-         println("❌ Error during module creation: ${e.message}")[m
-[1mdiff --git a/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt b/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt[m
-[1mindex d234e793662bd0830bd90c8a8bd44f212b1e3ea1..e67400d6efad6d8d09b0384d6aaafad4479522bb 100644[m
-[1m--- a/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt[m
-[1m+++ b/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt[m
-[36m@@ -53,6 +53,7 @@[m [mclass MediaPlaybackService : MediaBrowserServiceCompat() {[m
-     const val ACTION_STOP = "expo.modules.mediacontrol.STOP"[m
-     const val ACTION_NEXT = "expo.modules.mediacontrol.NEXT"[m
-     const val ACTION_PREVIOUS = "expo.modules.mediacontrol.PREVIOUS"[m
-[32m+[m[32m    const val ACTION_SHUFFLE = "expo.modules.mediacontrol.SHUFFLE"[m
-     const val ACTION_SKIP_FORWARD = "expo.modules.mediacontrol.SKIP_FORWARD"[m
-     const val ACTION_SKIP_BACKWARD = "expo.modules.mediacontrol.SKIP_BACKWARD"[m
-   }[m
-[36m@@ -95,6 +96,7 @@[m [mclass MediaPlaybackService : MediaBrowserServiceCompat() {[m
-         ACTION_STOP -> mediaSessionCallback.onStop()[m
-         ACTION_NEXT -> mediaSessionCallback.onSkipToNext()[m
-         ACTION_PREVIOUS -> mediaSessionCallback.onSkipToPrevious()[m
-[32m+[m[32m        ACTION_SHUFFLE -> sendEventToModule("shuffle", null)[m
-         ACTION_SKIP_FORWARD -> mediaSessionCallback.onFastForward()[m
-         ACTION_SKIP_BACKWARD -> mediaSessionCallback.onRewind()[m
-       }[m
-[36m@@ -115,6 +117,17 @@[m [mclass MediaPlaybackService : MediaBrowserServiceCompat() {[m
-   }[m
- [m
-   override fun onDestroy() {[m
-[32m+[m[32m    try {[m
-[32m+[m[32m      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {[m
-[32m+[m[32m        stopForeground(STOP_FOREGROUND_REMOVE)[m
-[32m+[m[32m      } else {[m
-[32m+[m[32m        @Suppress("DEPRECATION")[m
-[32m+[m[32m        stopForeground(true)[m
-[32m+[m[32m      }[m
-[32m+[m[32m      notificationManager.cancel(NOTIFICATION_ID)[m
-[32m+[m[32m    } catch (e: Exception) {[m
-[32m+[m[32m      println("⚠️ Failed to remove media notification: ${e.message}")[m
-[32m+[m[32m    }[m
-     super.onDestroy()[m
-     serviceScope.cancel()[m
-     unregisterReceiver(mediaActionReceiver)[m
-[36m@@ -274,8 +287,14 @@[m [mclass MediaPlaybackService : MediaBrowserServiceCompat() {[m
-         updatePlaybackState()[m
-         sendEventToModule("stop", null)[m
-         [m
-[31m-        // Stop foreground service and reset flag[m
-[31m-        stopForeground(false)[m
-[32m+[m[32m        // Stop foreground service only after an explicit STOP command.[m
-[32m+[m[32m        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {[m
-[32m+[m[32m          stopForeground(STOP_FOREGROUND_REMOVE)[m
-[32m+[m[32m        } else {[m
-[32m+[m[32m          @Suppress("DEPRECATION")[m
-[32m+[m[32m          stopForeground(true)[m
-[32m+[m[32m        }[m
-[32m+[m[32m        notificationManager.cancel(NOTIFICATION_ID)[m
-         isForegroundService = false[m
-         println("🤖 Service stopped from foreground")[m
-         [m
-[36m@@ -378,6 +397,8 @@[m [mclass MediaPlaybackService : MediaBrowserServiceCompat() {[m
-     metadata["title"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_TITLE, it.toString()) }[m
-     metadata["artist"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_ARTIST, it.toString()) }[m
-     metadata["album"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_ALBUM, it.toString()) }[m
-[32m+[m[32m    metadata["title"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, it.toString()) }[m
-[32m+[m[32m    metadata["artist"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, it.toString()) }[m
-     metadata["genre"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_GENRE, it.toString()) }[m
-     metadata["date"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_DATE, it.toString()) }[m
-     [m
-[36m@@ -407,7 +428,7 @@[m [mclass MediaPlaybackService : MediaBrowserServiceCompat() {[m
-             try {[m
-               val bitmap = loadArtwork(artworkUri)[m
-               if (bitmap != null) {[m
-[31m-                builder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, bitmap)[m
-[32m+[m[32m                builder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, fitNotificationArtwork(bitmap))[m
-               } else {[m
-                 println("⚠️ Artwork not found at URI: $artworkUri, updating metadata without artwork")[m
-               }[m
-[36m@@ -476,8 +497,7 @@[m [mclass MediaPlaybackService : MediaBrowserServiceCompat() {[m
-         PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or[m
-         PlaybackStateCompat.ACTION_SEEK_TO or[m
-         PlaybackStateCompat.ACTION_FAST_FORWARD or[m
-[31m-        PlaybackStateCompat.ACTION_REWIND or[m
-[31m-        PlaybackStateCompat.ACTION_SET_RATING[m
-[32m+[m[32m        PlaybackStateCompat.ACTION_REWIND[m
-     )[m
- [m
-     var actions = 0L[m
-[36m@@ -491,7 +511,6 @@[m [mclass MediaPlaybackService : MediaBrowserServiceCompat() {[m
-         "seek" -> PlaybackStateCompat.ACTION_SEEK_TO[m
-         "skipForward" -> PlaybackStateCompat.ACTION_FAST_FORWARD[m
-         "skipBackward" -> PlaybackStateCompat.ACTION_REWIND[m
-[31m-        "setRating" -> PlaybackStateCompat.ACTION_SET_RATING[m
-         else -> 0L[m
-       }[m
-     }[m
-[36m@@ -533,8 +552,8 @@[m [mclass MediaPlaybackService : MediaBrowserServiceCompat() {[m
- [m
-     val builder = NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)[m
-       .setSmallIcon(getSmallIconResource())[m
-[31m-      .setContentTitle(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_TITLE) ?: "Unknown")[m
-[31m-      .setContentText(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_ARTIST) ?: "Unknown Artist")[m
-[32m+[m[32m      .setContentTitle(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE) ?: mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_TITLE) ?: "Unknown")[m
-[32m+[m[32m      .setContentText(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE) ?: mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_ARTIST) ?: "Unknown Artist")[m
-       .setLargeIcon(mediaMetadata?.getBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART))[m
-       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)[m
-       .setPriority(NotificationCompat.PRIORITY_LOW)[m
-[36m@@ -601,8 +620,7 @@[m [mclass MediaPlaybackService : MediaBrowserServiceCompat() {[m
-       for (cap in capabilities!!) {[m
-         val normalized = if (cap == "play" || cap == "pause") "playPause" else cap[m
-         if (normalized !in seen && normalized in setOf([m
-[31m-            "playPause", "previousTrack", "nextTrack",[m
-[31m-            "skipForward", "skipBackward", "stop"[m
-[32m+[m[32m            "playPause", "previousTrack", "nextTrack", "shuffle", "stop"[m
-           )) {[m
-           seen.add(normalized)[m
-           result.add(normalized)[m
-[36m@@ -610,7 +628,7 @@[m [mclass MediaPlaybackService : MediaBrowserServiceCompat() {[m
-       }[m
-       result[m
-     } else {[m
-[31m-      listOf("previousTrack", "playPause", "nextTrack")[m
-[32m+[m[32m      listOf("previousTrack", "playPause", "nextTrack", "shuffle")[m
-     }[m
- [m
-     for (cmd in commandsToShow) {[m
-[36m@@ -647,6 +665,15 @@[m [mclass MediaPlaybackService : MediaBrowserServiceCompat() {[m
-           )[m
-           addedCommands.add("nextTrack")[m
-         }[m
-[32m+[m[32m        "shuffle" -> {[m
-[32m+[m[32m          builder.addAction([m
-[32m+[m[32m            android.R.drawable.ic_menu_rotate,[m
-[32m+[m[32m            "Shuffle",[m
-[32m+[m[32m            createPendingIntent(ACTION_SHUFFLE)[m
-[32m+[m[32m          )[m
-[32m+[m[32m          addedCommands.add("shuffle")[m
-[32m+[m[32m        }[m
-[32m+[m
-         "skipForward" -> {[m
-           builder.addAction([m
-             android.R.drawable.ic_media_ff,[m
-[36m@@ -772,6 +799,7 @@[m [mclass MediaPlaybackService : MediaBrowserServiceCompat() {[m
-       addAction(ACTION_STOP)[m
-       addAction(ACTION_NEXT)[m
-       addAction(ACTION_PREVIOUS)[m
-[32m+[m[32m      addAction(ACTION_SHUFFLE)[m
-       addAction(ACTION_SKIP_FORWARD)[m
-       addAction(ACTION_SKIP_BACKWARD)[m
-     }[m
-[36m@@ -799,6 +827,16 @@[m [mclass MediaPlaybackService : MediaBrowserServiceCompat() {[m
-   // Utility Methods[m
-   // =============================================[m
- [m
-[32m+[m[32m  private fun fitNotificationArtwork(bitmap: Bitmap): Bitmap {[m
-[32m+[m[32m    return try {[m
-[32m+[m[32m      val side = minOf(bitmap.width, bitmap.height)[m
-[32m+[m[32m      val left = (bitmap.width - side) / 2[m
-[32m+[m[32m      val top = (bitmap.height - side) / 2[m
-[32m+[m[32m      val square = Bitmap.createBitmap(bitmap, left, top, side, side)[m
-[32m+[m[32m      if (square.width == 512) square else Bitmap.createScaledBitmap(square, 512, 512, true)[m
-[32m+[m[32m    } catch (_: Exception) { bitmap }[m
-[32m+[m[32m  }[m
-[32m+[m
-   private suspend fun loadArtwork(uri: String): Bitmap? {[m
-     return try {[m
-       withContext(Dispatchers.IO) {[m
-[36m@@ -809,6 +847,8 @@[m [mclass MediaPlaybackService : MediaBrowserServiceCompat() {[m
-           connection.connectTimeout = 5000 // 5 second timeout[m
-           connection.readTimeout = 5000    // 5 second read timeout[m
-           android.graphics.BitmapFactory.decodeStream(connection.getInputStream())[m
-[32m+[m[32m        } else if (uri.startsWith("file://")) {[m
-[32m+[m[32m          android.graphics.BitmapFactory.decodeFile(android.net.Uri.parse(uri).path)[m
-         } else {[m
-           // Load local artwork[m
-           contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { inputStream ->[m
-[1mdiff --git a/build/ExpoMediaControlModule.d.ts b/build/ExpoMediaControlModule.d.ts[m
-[1mindex 12505aab2a403c4bac6b376a1355be6814f75b0d..3d37ddaf53756caf03633ddd243c8ccacd731f42 100644[m
-[1m--- a/build/ExpoMediaControlModule.d.ts[m
-[1m+++ b/build/ExpoMediaControlModule.d.ts[m
-[36m@@ -49,6 +49,7 @@[m [mexport declare enum Command {[m
-     SKIP_BACKWARD = "skipBackward",[m
-     SEEK = "seek",[m
-     SET_RATING = "setRating",[m
-[32m+[m[32m    SHUFFLE = "shuffle",[m
-     VOLUME_UP = "volumeUp",[m
-     VOLUME_DOWN = "volumeDown"[m
- }[m
-[1mdiff --git a/build/ExpoMediaControlModule.js b/build/ExpoMediaControlModule.js[m
-[1mindex a100d5c41c2cda7d353c2b1eeaab5d835865c602..bed820fd6a1ae3485ea4fa8e6d16ebc5551407f8 100644[m
-[1m--- a/build/ExpoMediaControlModule.js[m
-[1m+++ b/build/ExpoMediaControlModule.js[m
-[36m@@ -225,6 +225,7 @@[m [mexport var Command;[m
-     Command["SKIP_BACKWARD"] = "skipBackward";[m
-     Command["SEEK"] = "seek";[m
-     Command["SET_RATING"] = "setRating";[m
-[32m+[m[32m    Command["SHUFFLE"] = "shuffle";[m
-     Command["VOLUME_UP"] = "volumeUp";[m
-     Command["VOLUME_DOWN"] = "volumeDown";[m
- })(Command || (Command = {}));[m
-[1mdiff --git a/src/ExpoMediaControlModule.ts b/src/ExpoMediaControlModule.ts[m
-[1mindex b67904422a040079619bbfb4a03f5548bcaca00f..4e9584a67d18a276118324bb027c1904813a2be1 100644[m
-[1m--- a/src/ExpoMediaControlModule.ts[m
-[1m+++ b/src/ExpoMediaControlModule.ts[m
-[36m@@ -296,6 +296,7 @@[m [mexport enum Command {[m
-   SKIP_BACKWARD = "skipBackward",[m
-   SEEK = "seek",[m
-   SET_RATING = "setRating",[m
-[32m+[m[32m  SHUFFLE = "shuffle",[m
-   VOLUME_UP = "volumeUp",[m
-   VOLUME_DOWN = "volumeDown",[m
- }[m
+diff --git a/android/src/main/java/expo/modules/mediacontrol/ExpoMediaControlModule.kt b/android/src/main/java/expo/modules/mediacontrol/ExpoMediaControlModule.kt
+index cbbbf5ad97d4a6a04d8ff4f68a2e72e500e2b712..28f286154805b07dade7e1180224e051b4543576 100644
+--- a/android/src/main/java/expo/modules/mediacontrol/ExpoMediaControlModule.kt
++++ b/android/src/main/java/expo/modules/mediacontrol/ExpoMediaControlModule.kt
+@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
+ import kotlinx.coroutines.cancel
+ import kotlinx.coroutines.delay
+ import java.util.concurrent.ConcurrentHashMap
++import java.util.concurrent.ConcurrentLinkedQueue
+ 
+ /**
+  * Expo Media Control Module for Android
+@@ -152,11 +153,14 @@ class ExpoMediaControlModule : Module() {
+     
+     // Static reference for service communication
+     private var moduleInstance: ExpoMediaControlModule? = null
++    // one:queued-media-events
++    private val pendingMediaEvents = ConcurrentLinkedQueue<Pair<String, Map<String, Any>?>>()
+     
+     @JvmStatic
+     fun handleMediaEvent(command: String, data: Map<String, Any>?) {
+       try {
+-        moduleInstance?.handleMediaCommand(command, data)
++        val instance = moduleInstance
++        if (instance == null) pendingMediaEvents.offer(Pair(command, data)) else instance.handleMediaCommand(command, data)
+       } catch (e: Exception) {
+         println("❌ Error handling media event: ${e.message}")
+         // Don't crash if there's an issue with event handling
+@@ -176,6 +180,10 @@ class ExpoMediaControlModule : Module() {
+     OnCreate {
+       try {
+         moduleInstance = this@ExpoMediaControlModule
++        while (true) {
++          val pending = pendingMediaEvents.poll() ?: break
++          moduleInstance?.handleMediaCommand(pending.first, pending.second)
++        }
+         println("🤖 ExpoMediaControl module created")
+       } catch (e: Exception) {
+         println("❌ Error during module creation: ${e.message}")
+diff --git a/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt b/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt
+index d234e793662bd0830bd90c8a8bd44f212b1e3ea1..6580eaf5877f3bc84669ea54caef1d17497d1df0 100644
+--- a/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt
++++ b/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt
+@@ -53,8 +53,11 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+     const val ACTION_STOP = "expo.modules.mediacontrol.STOP"
+     const val ACTION_NEXT = "expo.modules.mediacontrol.NEXT"
+     const val ACTION_PREVIOUS = "expo.modules.mediacontrol.PREVIOUS"
++    const val ACTION_SHUFFLE = "expo.modules.mediacontrol.SHUFFLE"
+     const val ACTION_SKIP_FORWARD = "expo.modules.mediacontrol.SKIP_FORWARD"
+     const val ACTION_SKIP_BACKWARD = "expo.modules.mediacontrol.SKIP_BACKWARD"
++    const val ACTION_FAVORITE = "expo.modules.mediacontrol.FAVORITE"
++    const val ACTION_DISMISS = "expo.modules.mediacontrol.DISMISS"
+   }
+ 
+   // Service binder for local binding
+@@ -71,6 +74,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+   private var currentPlaybackState = PlaybackStateCompat.STATE_NONE
+   private var currentPosition = 0L
+   private var currentPlaybackRate = 1.0f // Default 1.0x speed
++  private var notificationDismissed = false
+ 
+   // Configuration options
+   private var skipInterval = 15.0 // Default 15 seconds
+@@ -95,8 +99,11 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+         ACTION_STOP -> mediaSessionCallback.onStop()
+         ACTION_NEXT -> mediaSessionCallback.onSkipToNext()
+         ACTION_PREVIOUS -> mediaSessionCallback.onSkipToPrevious()
++        ACTION_SHUFFLE -> sendEventToModule("shuffle", null)
+         ACTION_SKIP_FORWARD -> mediaSessionCallback.onFastForward()
+         ACTION_SKIP_BACKWARD -> mediaSessionCallback.onRewind()
++        ACTION_FAVORITE -> sendEventToModule("favorite", null)
++        ACTION_DISMISS -> dismissNotificationKeepPlayback()
+       }
+     }
+   }
+@@ -115,6 +122,17 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+   }
+ 
+   override fun onDestroy() {
++    try {
++      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
++        stopForeground(STOP_FOREGROUND_REMOVE)
++      } else {
++        @Suppress("DEPRECATION")
++        stopForeground(true)
++      }
++      notificationManager.cancel(NOTIFICATION_ID)
++    } catch (e: Exception) {
++      println("⚠️ Failed to remove media notification: ${e.message}")
++    }
+     super.onDestroy()
+     serviceScope.cancel()
+     unregisterReceiver(mediaActionReceiver)
+@@ -274,8 +292,14 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+         updatePlaybackState()
+         sendEventToModule("stop", null)
+         
+-        // Stop foreground service and reset flag
+-        stopForeground(false)
++        // Stop foreground service only after an explicit STOP command.
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
++          stopForeground(STOP_FOREGROUND_REMOVE)
++        } else {
++          @Suppress("DEPRECATION")
++          stopForeground(true)
++        }
++        notificationManager.cancel(NOTIFICATION_ID)
+         isForegroundService = false
+         println("🤖 Service stopped from foreground")
+         
+@@ -373,11 +397,15 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+   }
+ 
+   fun updateMetadata(metadata: Map<String, Any>) {
++    notificationDismissed = false
++    mediaSession.isActive = true
+     val builder = MediaMetadataCompat.Builder()
+     
+     metadata["title"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_TITLE, it.toString()) }
+     metadata["artist"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_ARTIST, it.toString()) }
+     metadata["album"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_ALBUM, it.toString()) }
++    metadata["title"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, it.toString()) }
++    metadata["artist"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, it.toString()) }
+     metadata["genre"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_GENRE, it.toString()) }
+     metadata["date"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_DATE, it.toString()) }
+     
+@@ -407,7 +435,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+             try {
+               val bitmap = loadArtwork(artworkUri)
+               if (bitmap != null) {
+-                builder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, bitmap)
++                builder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, fitNotificationArtwork(bitmap))
+               } else {
+                 println("⚠️ Artwork not found at URI: $artworkUri, updating metadata without artwork")
+               }
+@@ -476,8 +504,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+         PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
+         PlaybackStateCompat.ACTION_SEEK_TO or
+         PlaybackStateCompat.ACTION_FAST_FORWARD or
+-        PlaybackStateCompat.ACTION_REWIND or
+-        PlaybackStateCompat.ACTION_SET_RATING
++        PlaybackStateCompat.ACTION_REWIND
+     )
+ 
+     var actions = 0L
+@@ -491,7 +518,6 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+         "seek" -> PlaybackStateCompat.ACTION_SEEK_TO
+         "skipForward" -> PlaybackStateCompat.ACTION_FAST_FORWARD
+         "skipBackward" -> PlaybackStateCompat.ACTION_REWIND
+-        "setRating" -> PlaybackStateCompat.ACTION_SET_RATING
+         else -> 0L
+       }
+     }
+@@ -533,8 +559,8 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+ 
+     val builder = NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
+       .setSmallIcon(getSmallIconResource())
+-      .setContentTitle(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_TITLE) ?: "Unknown")
+-      .setContentText(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_ARTIST) ?: "Unknown Artist")
++      .setContentTitle(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE) ?: mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_TITLE) ?: "Unknown")
++      .setContentText(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE) ?: mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_ARTIST) ?: "Unknown Artist")
+       .setLargeIcon(mediaMetadata?.getBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART))
+       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+       .setPriority(NotificationCompat.PRIORITY_LOW)
+@@ -544,12 +570,13 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+ 
+     // Add actions and compute compact view indices
+     val addedCommands = addNotificationActions(builder)
++    builder.addAction(android.R.drawable.btn_star_big_off, "Favoritar", createPendingIntent(ACTION_FAVORITE))
+     val compactIndices = computeCompactViewIndices(addedCommands)
+ 
+     // Add media style
+     val mediaStyle = MediaNotificationCompat.MediaStyle()
+         .setMediaSession(mediaSession.sessionToken)
+-        .setCancelButtonIntent(createPendingIntent(ACTION_STOP))
++        .setCancelButtonIntent(createPendingIntent(ACTION_DISMISS))
+         .setShowCancelButton(true)
+     if (compactIndices.isNotEmpty()) {
+       mediaStyle.setShowActionsInCompactView(*compactIndices)
+@@ -560,6 +587,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+   }
+ 
+   private fun updateNotification() {
++    if (notificationDismissed) return
+     try {
+       if (currentPlaybackState != PlaybackStateCompat.STATE_NONE) {
+         serviceScope.launch {
+@@ -601,8 +629,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+       for (cap in capabilities!!) {
+         val normalized = if (cap == "play" || cap == "pause") "playPause" else cap
+         if (normalized !in seen && normalized in setOf(
+-            "playPause", "previousTrack", "nextTrack",
+-            "skipForward", "skipBackward", "stop"
++            "playPause", "previousTrack", "nextTrack", "shuffle", "stop"
+           )) {
+           seen.add(normalized)
+           result.add(normalized)
+@@ -610,7 +637,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+       }
+       result
+     } else {
+-      listOf("previousTrack", "playPause", "nextTrack")
++      listOf("previousTrack", "playPause", "nextTrack", "shuffle")
+     }
+ 
+     for (cmd in commandsToShow) {
+@@ -647,6 +674,15 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+           )
+           addedCommands.add("nextTrack")
+         }
++        "shuffle" -> {
++          builder.addAction(
++            android.R.drawable.ic_menu_rotate,
++            "Shuffle",
++            createPendingIntent(ACTION_SHUFFLE)
++          )
++          addedCommands.add("shuffle")
++        }
++
+         "skipForward" -> {
+           builder.addAction(
+             android.R.drawable.ic_media_ff,
+@@ -677,6 +713,29 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+     return addedCommands
+   }
+ 
++  private fun dismissNotificationKeepPlayback() {
++    notificationDismissed = true
++    mediaSession.isActive = false
++    try {
++      if (isForegroundService) {
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
++          stopForeground(STOP_FOREGROUND_REMOVE)
++        } else {
++          @Suppress("DEPRECATION")
++          stopForeground(true)
++        }
++        isForegroundService = false
++      } else {
++        notificationManager.cancel(NOTIFICATION_ID)
++      }
++      println("one: media notification dismissed; playback session remains active")
++    } catch (e: Exception) {
++      notificationManager.cancel(NOTIFICATION_ID)
++      isForegroundService = false
++      println("one: notification dismissal failed: ${e.message}")
++    }
++  }
++
+   private fun computeCompactViewIndices(addedCommands: List<String>): IntArray {
+     val compactCaps = compactCapabilities
+     if (compactCaps != null) {
+@@ -772,6 +831,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+       addAction(ACTION_STOP)
+       addAction(ACTION_NEXT)
+       addAction(ACTION_PREVIOUS)
++      addAction(ACTION_SHUFFLE)
+       addAction(ACTION_SKIP_FORWARD)
+       addAction(ACTION_SKIP_BACKWARD)
+     }
+@@ -799,6 +859,16 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+   // Utility Methods
+   // =============================================
+ 
++  private fun fitNotificationArtwork(bitmap: Bitmap): Bitmap {
++    return try {
++      val side = minOf(bitmap.width, bitmap.height)
++      val left = (bitmap.width - side) / 2
++      val top = (bitmap.height - side) / 2
++      val square = Bitmap.createBitmap(bitmap, left, top, side, side)
++      if (square.width == 512) square else Bitmap.createScaledBitmap(square, 512, 512, true)
++    } catch (_: Exception) { bitmap }
++  }
++
+   private suspend fun loadArtwork(uri: String): Bitmap? {
+     return try {
+       withContext(Dispatchers.IO) {
+@@ -809,6 +879,8 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+           connection.connectTimeout = 5000 // 5 second timeout
+           connection.readTimeout = 5000    // 5 second read timeout
+           android.graphics.BitmapFactory.decodeStream(connection.getInputStream())
++        } else if (uri.startsWith("file://")) {
++          android.graphics.BitmapFactory.decodeFile(android.net.Uri.parse(uri).path)
+         } else {
+           // Load local artwork
+           contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { inputStream ->
+diff --git a/build/ExpoMediaControlModule.d.ts b/build/ExpoMediaControlModule.d.ts
+index 12505aab2a403c4bac6b376a1355be6814f75b0d..3d37ddaf53756caf03633ddd243c8ccacd731f42 100644
+--- a/build/ExpoMediaControlModule.d.ts
++++ b/build/ExpoMediaControlModule.d.ts
+@@ -49,6 +49,7 @@ export declare enum Command {
+     SKIP_BACKWARD = "skipBackward",
+     SEEK = "seek",
+     SET_RATING = "setRating",
++    SHUFFLE = "shuffle",
+     VOLUME_UP = "volumeUp",
+     VOLUME_DOWN = "volumeDown"
+ }
+diff --git a/build/ExpoMediaControlModule.js b/build/ExpoMediaControlModule.js
+index a100d5c41c2cda7d353c2b1eeaab5d835865c602..bed820fd6a1ae3485ea4fa8e6d16ebc5551407f8 100644
+--- a/build/ExpoMediaControlModule.js
++++ b/build/ExpoMediaControlModule.js
+@@ -225,6 +225,7 @@ export var Command;
+     Command["SKIP_BACKWARD"] = "skipBackward";
+     Command["SEEK"] = "seek";
+     Command["SET_RATING"] = "setRating";
++    Command["SHUFFLE"] = "shuffle";
+     Command["VOLUME_UP"] = "volumeUp";
+     Command["VOLUME_DOWN"] = "volumeDown";
+ })(Command || (Command = {}));
+diff --git a/src/ExpoMediaControlModule.ts b/src/ExpoMediaControlModule.ts
+index b67904422a040079619bbfb4a03f5548bcaca00f..4e9584a67d18a276118324bb027c1904813a2be1 100644
+--- a/src/ExpoMediaControlModule.ts
++++ b/src/ExpoMediaControlModule.ts
+@@ -296,6 +296,7 @@ export enum Command {
+   SKIP_BACKWARD = "skipBackward",
+   SEEK = "seek",
+   SET_RATING = "setRating",
++  SHUFFLE = "shuffle",
+   VOLUME_UP = "volumeUp",
+   VOLUME_DOWN = "volumeDown",
+ }
