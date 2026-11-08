@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { isAllowedWallpaperVideoDuration, parseStoredAppWallpaper } from "../lib/app-wallpaper";
+import { getWallpaperMediaType, isAllowedWallpaperVideoDuration, parseStoredAppWallpaper } from "../lib/app-wallpaper";
+
+const playerSource = readFileSync("app/(tabs)/index.tsx", "utf8");
 
 describe("app wallpaper", () => {
   it("accepts a 15-second video but rejects longer or unknown durations", () => {
@@ -8,6 +11,15 @@ describe("app wallpaper", () => {
     expect(isAllowedWallpaperVideoDuration(0)).toBe(false);
     expect(isAllowedWallpaperVideoDuration(null)).toBe(false);
     expect(isAllowedWallpaperVideoDuration(Number.NaN)).toBe(false);
+  });
+
+  it("classifies media even when Android omits asset type or MIME", () => {
+    expect(getWallpaperMediaType({ type: "video", uri: "content://provider/asset" })).toBe("video");
+    expect(getWallpaperMediaType({ type: null, mimeType: "video/quicktime" })).toBe("video");
+    expect(getWallpaperMediaType({ type: null, fileName: "wallpaper.MOV" })).toBe("video");
+    expect(getWallpaperMediaType({ type: null, mimeType: "image/avif" })).toBe("photo");
+    expect(getWallpaperMediaType({ type: null, fileName: "cover.webp" })).toBe("photo");
+    expect(getWallpaperMediaType({ type: null, uri: "content://provider/unknown" })).toBeNull();
   });
 
   it("loads only valid photo and video wallpaper records", () => {
@@ -23,5 +35,12 @@ describe("app wallpaper", () => {
     expect(parseStoredAppWallpaper(JSON.stringify({ type: "video", uri: "file:///long.mp4", durationMs: 15_001 }))).toBeNull();
     expect(parseStoredAppWallpaper("not-json")).toBeNull();
     expect(parseStoredAppWallpaper(null)).toBeNull();
+  });
+
+  it("recovers Android picker results after MainActivity is recreated", () => {
+    expect(playerSource).toContain("ImagePicker.getPendingResultAsync()");
+    expect(playerSource).toContain("saveAppWallpaperAsset(pendingResult.assets[0], false)");
+    expect(playerSource).toContain('if ("code" in pendingResult)');
+    expect(playerSource).toContain("wallpaperPickerActiveRef.current");
   });
 });

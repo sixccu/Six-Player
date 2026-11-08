@@ -64,17 +64,23 @@ describe("Android responsive layout profiles", () => {
   });
 
   it("keeps landscape geometry valid at larger font scales", () => {
-    for (const fontScale of [1, 1.3, 1.5, 2]) {
-      const layout = computeDesktopPlayerLayout({
-        width: 820,
-        height: 360,
-        insets: { top: 24, bottom: 20, left: 0, right: 0 },
-        fontScale,
-      });
-      expect(layout.headerHeight).toBeGreaterThanOrEqual(42);
-      expect(layout.panelTop).toBeGreaterThan(layout.headerTop + layout.headerHeight);
-      expect(layout.miniPlayerHeight).toBeGreaterThanOrEqual(64);
-      expect(layout.cover.x + layout.cover.size).toBeLessThan(layout.width - layout.contentRight);
+    for (const width of [600, 720, 820, 1024]) {
+      for (const fontScale of [1, 1.3, 1.5, 2]) {
+        const layout = computeDesktopPlayerLayout({
+          width,
+          height: 360,
+          insets: { top: 24, bottom: 20, left: 0, right: 0 },
+          fontScale,
+        });
+        const controlsRight = layout.panelLeft - 16;
+        expect(layout.headerHeight).toBeGreaterThanOrEqual(42);
+        expect(layout.panelTop).toBeGreaterThan(layout.headerTop + layout.headerHeight);
+        expect(layout.miniPlayerHeight).toBeGreaterThanOrEqual(64);
+        expect(layout.panelLeft).toBeLessThan(layout.width - layout.contentRight);
+        expect(layout.cover.x + layout.cover.size).toBeLessThanOrEqual(controlsRight);
+        expect(layout.progressTrackLeft).toBeGreaterThanOrEqual(layout.contentLeft);
+        expect(layout.progressTrackLeft).toBeLessThan(controlsRight);
+      }
     }
   });
 

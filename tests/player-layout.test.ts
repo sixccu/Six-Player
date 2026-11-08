@@ -94,20 +94,23 @@ describe("player layout", () => {
     expect(layout.headerCover.y + layout.headerCover.size).toBeLessThanOrEqual(layout.headerTop + 42);
   });
 
-  it("keeps cover and metadata left with progress, transport and panels on the right in landscape layout", () => {
+  it("keeps cover, timeline and transport left while reserving the right column for panels", () => {
     const layout = computeDesktopPlayerLayout({
       width: 820,
       height: 360,
       insets: { top: 24, bottom: 20, left: 0, right: 0 },
     });
-    const rightColumnLeft = layout.cover.x + layout.cover.size + 28;
-    expect(layout.cover.x).toBeLessThan(rightColumnLeft);
-    expect(layout.metaTop).toBeGreaterThan(layout.cover.y + layout.cover.size);
-    expect(layout.utilityActionsTop).toBeGreaterThan(layout.headerTop);
-    expect(layout.progressTrackLeft).toBeGreaterThan(layout.cover.x + layout.cover.size);
-    expect(rightColumnLeft).toBeLessThan(layout.width - layout.contentRight);
-    expect(layout.progressTop + PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE).toBeLessThanOrEqual(layout.transportTop + 0.001);
-    expect(layout.transportTop + PLAYER_TRANSPORT_HEIGHT).toBeLessThanOrEqual(layout.height);
+    const controlsRight = layout.panelLeft - 16;
+    expect(layout.cover.x).toBeGreaterThanOrEqual(layout.contentLeft);
+    expect(layout.cover.x + layout.cover.size).toBeLessThanOrEqual(controlsRight);
+    expect(layout.utilityActionsTop).toBeGreaterThan(layout.cover.y + layout.cover.size);
+    expect(layout.utilityActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT * layout.compactControlsScale).toBeLessThanOrEqual(layout.progressTop + 0.01);
+    expect(layout.progressTrackLeft).toBeGreaterThanOrEqual(layout.contentLeft);
+    expect(layout.progressTrackLeft).toBeLessThan(controlsRight);
+    expect(layout.panelLeft).toBeGreaterThan(controlsRight);
+    expect(layout.panelLeft).toBeLessThan(layout.width - layout.contentRight);
+    expect(layout.progressTop + (PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE) * layout.compactControlsScale).toBeLessThanOrEqual(layout.transportTop + 0.001);
+    expect(layout.transportTop + PLAYER_TRANSPORT_HEIGHT * layout.compactControlsScale).toBeLessThanOrEqual(layout.height - 20 + 0.001);
     expect(layout.panelTop).toBeGreaterThan(layout.headerTop + 42);
   });
 });

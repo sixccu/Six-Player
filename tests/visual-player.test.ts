@@ -69,9 +69,9 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("styles.playerControlRow, { top: playerLayout.transportTop");
     expect(playerSource).toContain("styles.playerUtilityActions");
     expect(playerSource).toContain("styles.playerMetaBlock, { top: playerLayout.metaTop");
-    expect(playerSource).toContain("left: playerLayout.cover.x, width: playerLayout.cover.size");
+    expect(playerSource).toContain("const desktopPanelLeft = isLandscape ? playerLayout.panelLeft");
     // Lyrics and Playlist share one header that receives the shrinking cover.
-    expect(playerSource).toContain("const panelMode = showLyrics || Boolean(playerListMode)");
+    expect(playerSource).toContain("const panelMode = !isLandscape && (showLyrics || Boolean(playerListMode))");
     expect(playerSource).toContain("styles.playerPanelHeaderBar, { top: playerLayout.headerTop");
     expect(playerSource).not.toContain("setPlayerListHeaderLayout");
     expect(playerSource).toContain('playerUtilityButton: { width: 40, height: 42');
@@ -80,7 +80,7 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain('name="queue-music"');
     expect(playerSource).not.toContain('accessibilityLabel="Abrir fila de reprodução"');
     expect(playerSource).not.toContain("styles.playerModeButtons");
-    expect(playerSource).toContain("top: playerLayout.metaTop + 2");
+    expect(playerSource).toContain("playerLayout.utilityActionsTop : playerLayout.metaTop + 2");
     expect(playerSource).toContain("left: playerLayout.progressTrackLeft, right: playerLayout.contentRight + 104");
     expect(playerSource).toContain('numberOfLines={1} ellipsizeMode="tail" style={styles.playerTitle}');
     expect(playerSource).toContain('numberOfLines={1} ellipsizeMode="tail" style={[styles.playerArtist');
@@ -93,8 +93,8 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain("Fone conectado");
     expect(playerSource).toContain("audioRouteConnectedRef.current = connected;");
     expect(playerSource).toContain("playerTrailingActions");
-    expect(playerSource).toContain("Favoritos e opções da faixa");
-    expect(playerSource).toContain("right: isLandscape ? playerLayout.contentRight : playerLayout.contentRight + 4");
+    expect(playerSource).toContain("Repetição, favoritos e opções da faixa");
+    expect(playerSource).toContain("right: isLandscape ? landscapeControlRight : playerLayout.contentRight + 4");
     expect(playerSource).not.toContain('name="shuffle"');
     expect(playerSource).toContain('<MaterialIcons name="repeat" size={19}');
     expect(playerSource).toContain('{playMode === "repeat" && <Text style={[styles.repeatOneBadge');
@@ -113,10 +113,14 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("miniPlayerCoverOverlayAnimatedStyle");
     expect(playerSource).not.toContain("miniPlayerBarAnimatedStyle");
     expect(playerSource).toContain("AppWallpaperLayer wallpaper={appWallpaper}");
+    expect(playerSource).toContain("onError={handleWallpaperRenderError}");
+    expect(playerSource).toContain("ImagePicker.getPendingResultAsync()");
     expect(playerSource).toContain('videoMaxDuration: 15');
     expect(settingsSource).toContain("Escolher wallpaper de foto ou vídeo de até 15 segundos");
     expect(playerSource).toContain("<SpicyDynamicBackground");
     expect(playerSource).toContain("animationEnabled={isExpanded && appState === \"active\"}");
+    expect(playerSource).toContain('backgroundColor: "#000" }, playerSheetAnimatedStyle');
+    expect(playerSource).toContain('backgroundColor: "transparent", height: playerLayout.miniPlayerHeight');
     expect(playerSource).toContain("miniPlayerBar: { position: \"absolute\", left: 0, right: 0, bottom: 0, zIndex: 50, elevation: 8");
     expect(playerSource).toContain("playerLayer: { zIndex: 60, elevation: 9 }");
     expect(playerSource).toContain("miniPlayerCoverOverlay: { position: \"absolute\", zIndex: 70, elevation: 12");
@@ -174,7 +178,7 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("removeClippedSubviews={false}");
     expect(lyricsSource).not.toContain("useKeepAwake");
     expect(lyricsSource).not.toContain("shouldStartLyricsCascadeEntrance");
-    expect(playerSource).toContain('const lyricsViewActive = isExpanded && showLyrics && appState === "active";');
+    expect(playerSource).toContain("const lyricsViewActive = isExpanded && lyricsPanelSelected && appState === \"active\";");
     expect(playerSource).toContain("activateKeepAwakeAsync(tag)");
     expect(playerSource).toContain("deactivateKeepAwake(tag)");
     expect(playerSource).toContain("}, [lyricsViewActive]);");
@@ -207,8 +211,12 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain("one.desktopMode.v1");
     expect(playerSource).not.toContain("ScreenOrientation");
     expect(playerSource).toContain("computeDesktopPlayerLayout");
-    expect(playerSource).toContain("styles.desktopTrackInfo");
+    expect(playerSource).toContain("const desktopPanelLeft = isLandscape ? playerLayout.panelLeft");
     expect(playerSource).toContain("styles.desktopProgressArea");
+    expect(playerSource).toContain('accessibilityLabel="Mostrar letras"');
+    expect(playerSource).toContain('accessibilityLabel="Mostrar playlist"');
+    expect(playerSource).toContain('setLandscapePanel("lyrics")');
+    expect(playerSource).toContain('setLandscapePanel("playlist")');
     expect(settingsSource).not.toContain("Modo desktop");
     expect(settingsSource).toContain("https://www.instagram.com/onexxe?xtok=MWxjYjB2Z3lmYTE2MA==");
     expect(settingsSource).toContain("⚠️ O app está recebendo atualizações importantes.");
@@ -219,9 +227,9 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("styles.miniPlayerBar");
     expect(playerSource).toContain("miniPlayerContentAnimatedStyle");
     expect(playerSource).not.toContain("miniPlayerBarAnimatedStyle");
-    expect(playerSource).toContain('styles.playerPanelHeaderButton, { transform: [{ translateX: -4 }] }');
+    expect(playerSource).not.toContain('styles.playerPanelHeaderButton, { transform: [{ translateX: -4 }] }');
     expect(playerSource).toContain('styles.playerUtilityButton, { transform: [{ translateX: -6 }] }');
-    expect(playerSource).toContain('backgroundColor: "#111111"');
+    expect(playerSource).toContain('backgroundColor: "transparent", height: playerLayout.miniPlayerHeight');
     expect(playerSource).toContain("const miniPlayerResponder = useMemo");
     expect(playerSource).toContain("if (offset < height * 0.5 || gesture.vy < -0.6) animatePlayerOpenRef.current();");
     expect(playerSource).toContain("playerControlRow");
@@ -229,7 +237,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
     expect(playerSource).toContain("playerUtilityActions");
     expect(playerSource).toContain("playerListMode");
-    expect(playerSource).toContain("{playerListMode && <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} pointerEvents=\"auto\"");
+    expect(playerSource).toContain("{activeListMode && <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} pointerEvents=\"auto\"");
     expect(playerSource).toContain("playerMusicPanel: { paddingTop: 4, paddingHorizontal: 12");
     expect(playerSource).toContain("lyricsPlaylistSwipeResponder");
     expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');

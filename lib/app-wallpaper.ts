@@ -1,6 +1,13 @@
 export const APP_WALLPAPER_STORAGE_KEY = "one.wallpaper.v1";
 export const MAX_APP_WALLPAPER_VIDEO_DURATION_MS = 15_000;
 
+export type WallpaperAssetDescriptor = {
+  type?: string | null;
+  mimeType?: string | null;
+  uri?: string | null;
+  fileName?: string | null;
+};
+
 export type AppWallpaper = {
   type: "photo" | "video";
   uri: string;
@@ -14,6 +21,19 @@ export function isAllowedWallpaperVideoDuration(durationMs: number | null | unde
     durationMs > 0 &&
     durationMs <= MAX_APP_WALLPAPER_VIDEO_DURATION_MS
   );
+}
+
+export function getWallpaperMediaType(asset: WallpaperAssetDescriptor): "photo" | "video" | null {
+  if (asset.type === "video") return "video";
+  if (asset.type === "image") return "photo";
+  const mimeType = asset.mimeType?.toLowerCase() ?? "";
+  if (mimeType.startsWith("video/")) return "video";
+  if (mimeType.startsWith("image/")) return "photo";
+
+  const extension = `${asset.fileName ?? ""} ${asset.uri ?? ""}`.match(/\.([a-z0-9]+)(?:[?#\s]|$)/i)?.[1]?.toLowerCase();
+  if (["mp4", "mov", "m4v", "3gp", "webm", "mkv"].includes(extension ?? "")) return "video";
+  if (["jpg", "jpeg", "png", "webp", "heic", "heif", "avif", "gif", "bmp"].includes(extension ?? "")) return "photo";
+  return null;
 }
 
 export function parseStoredAppWallpaper(value: string | null): AppWallpaper | null {

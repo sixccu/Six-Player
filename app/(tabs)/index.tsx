@@ -48,7 +48,7 @@ import { PlayerSettingsPopover } from "@/components/player-settings";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient as SvgLinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { getWallpaperTheme } from "@/lib/wallpaper-theme";
-import { APP_WALLPAPER_STORAGE_KEY, isAllowedWallpaperVideoDuration, parseStoredAppWallpaper, type AppWallpaper } from "@/lib/app-wallpaper";
+import { APP_WALLPAPER_STORAGE_KEY, getWallpaperMediaType, isAllowedWallpaperVideoDuration, parseStoredAppWallpaper, type AppWallpaper } from "@/lib/app-wallpaper";
 import { getCoverSwipeAction, isHorizontalCoverSwipe, isVerticalCoverSwipe } from "@/lib/cover-swipe-action";
 import { formatPlaybackSpeed, normalizePlaybackSpeed, playbackSpeedFromOffset, playbackSpeedProgress } from "@/lib/playback-speed";
 import { applyPlaybackRateWithPitchShift } from "@/lib/playback-rate";
@@ -518,6 +518,10 @@ export default function HomeScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [appWallpaper, setAppWallpaper] = useState<AppWallpaper | null>(null);
+  const appWallpaperRef = useRef<AppWallpaper | null>(null);
+  appWallpaperRef.current = appWallpaper;
+  const wallpaperPickerActiveRef = useRef(false);
+  const failedWallpaperUrisRef = useRef(new Set<string>());
   const searchInputRef = useRef<TextInput>(null);
   const [activeTrack, setActiveTrack] = useState<Track | null>(null);
   const [actionTrack, setActionTrack] = useState<Track | null>(null);
@@ -555,8 +559,9 @@ export default function HomeScreen() {
   const playerLayoutRef = useRef(playerLayout);
   playerLayoutRef.current = playerLayout;
   const playerCoverSize = Math.floor(playerLayout.cover.size);
-  const desktopPanelLeft = isLandscape ? playerLayout.cover.x + playerLayout.cover.size + 32 : playerLayout.contentLeft;
+  const desktopPanelLeft = isLandscape ? playerLayout.panelLeft : playerLayout.contentLeft;
   const desktopPanelRight = playerLayout.contentRight;
+  const landscapeControlRight = isLandscape ? layoutWidth - playerLayout.panelLeft + 16 : playerLayout.contentRight;
   const [playMode, setPlayMode] = useState<PlaybackMode>("off");
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
@@ -575,9 +580,14 @@ export default function HomeScreen() {
   const lyricsReveal = useRef(new Animated.Value(0)).current;
   const [showLyrics, setShowLyrics] = useState(false);
   const [playerListMode, setPlayerListMode] = useState<"playlist" | "tracks" | null>(null);
-  const panelMode = showLyrics || Boolean(playerListMode);
+  const [landscapePanel, setLandscapePanel] = useState<"lyrics" | "playlist">("lyrics");
+  const panelMode = !isLandscape && (showLyrics || Boolean(playerListMode));
+  const landscapePanelVisible = isLandscape && isExpanded;
+  const panelUiVisible = panelMode || landscapePanelVisible;
+  const activeListMode = isLandscape ? (landscapePanel === "playlist" ? "playlist" : null) : playerListMode;
+  const lyricsPanelSelected = isLandscape ? landscapePanel === "lyrics" : showLyrics;
   const panelModeRef = useRef(false);
-  panelModeRef.current = panelMode;
+  panelModeRef.current = panelUiVisible;
   const touchStartYRef = useRef(0);
   const closePlayerRef = useRef<() => void>(() => undefined);
   const animatePlayerOpenRef = useRef<() => void>(() => undefined);
@@ -617,6 +627,9 @@ export default function HomeScreen() {
     cancelAnimation(playerDismissOffset);
     isExpandedRef.current = true;
     setIsExpanded(true);
+    setShowLyrics(false);
+    setPlayerListMode(null);
+    setLandscapePanel("lyrics");
     playerDismissOffset.value = withTiming(0, { duration: 320, easing: ReanimatedEasing.out(ReanimatedEasing.cubic) });
   }, [playerDismissOffset]);
   animatePlayerOpenRef.current = animatePlayerOpen;
@@ -636,6 +649,15 @@ export default function HomeScreen() {
     }
     animatePlayerOpen();
   }, [animatePlayerOpen, playerDismissOffset]);
+
+  const selectPlayerPanel = useCallback((panel: "lyrics" | "playlist") => {
+    if (isLandscape) {
+      setLandscapePanel(panel);
+      return;
+    }
+    setShowLyrics(panel === "lyrics");
+    setPlayerListMode(panel === "playlist" ? "playlist" : null);
+  }, [isLandscape]);
 
   useEffect(() => {
     // Keep the collapsed sheet exactly one window below when the window is
@@ -733,22 +755,22 @@ export default function HomeScreen() {
     onPanResponderTerminationRequest: (_, gesture) => gesture.dy > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
     onPanResponderRelease: (_, gesture) => {
       const action = getCoverSwipeAction(gesture.dx, gesture.dy, gesture.vx, gesture.vy);
-      if (action === "show-lyrics") { setPlayerListMode(null); setShowLyrics(true); }
-      else if (action === "show-playlist") { setShowLyrics(false); setPlayerListMode("playlist"); }
+      if (action === "show-lyrics") selectPlayerPanel("lyrics");
+      else if (action === "show-playlist") selectPlayerPanel("playlist");
       else if (action === "collapse-player") closePlayerRef.current();
       else if (Math.abs(gesture.dx) < 12 && Math.abs(gesture.dy) < 12 && Date.now() >= ignoreCoverTapUntilRef.current) togglePlayRef.current();
     },
-  }), []);
+  }), [selectPlayerPanel]);
   const lyricsPlaylistSwipeResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
     onMoveShouldSetPanResponderCapture: (_, gesture) => panelModeRef.current && isHorizontalCoverSwipe(gesture.dx, gesture.dy),
     onMoveShouldSetPanResponder: (_, gesture) => panelModeRef.current && isHorizontalCoverSwipe(gesture.dx, gesture.dy),
     onPanResponderRelease: (_, gesture) => {
       const action = getCoverSwipeAction(gesture.dx, gesture.dy, gesture.vx, gesture.vy);
-      if (action === "show-lyrics") { setPlayerListMode(null); setShowLyrics(true); }
-      else if (action === "show-playlist") { setShowLyrics(false); setPlayerListMode("playlist"); }
+      if (action === "show-lyrics") selectPlayerPanel("lyrics");
+      else if (action === "show-playlist") selectPlayerPanel("playlist");
     },
-  }), []);
+  }), [selectPlayerPanel]);
   // Touches inside the Lyrics/Playlist scroll area keep scrolling the list.
   const isPlayerPanelTouch = (pageY: number) => panelModeRef.current && pageY >= playerLayoutRef.current.panelTop;
   const playerVerticalResponder = useMemo(() => PanResponder.create({
@@ -885,19 +907,33 @@ export default function HomeScreen() {
 
   useEffect(() => {
     let cancelled = false;
-    void AsyncStorage.getItem(APP_WALLPAPER_STORAGE_KEY)
-      .then(async (stored) => {
-        const wallpaper = parseStoredAppWallpaper(stored);
-        if (!wallpaper) return null;
-        const info = await FileSystem.getInfoAsync(wallpaper.uri).catch(() => null);
-        return info?.exists ? wallpaper : null;
-      })
-      .then((wallpaper) => {
+    void (async () => {
+      try {
+        const stored = await AsyncStorage.getItem(APP_WALLPAPER_STORAGE_KEY);
+        let wallpaper = parseStoredAppWallpaper(stored);
+        if (wallpaper) {
+          const info = await FileSystem.getInfoAsync(wallpaper.uri).catch(() => null);
+          if (!info?.exists) wallpaper = null;
+        }
         if (cancelled) return;
+        appWallpaperRef.current = wallpaper;
         setAppWallpaper(wallpaper);
         if (!wallpaper) void AsyncStorage.removeItem(APP_WALLPAPER_STORAGE_KEY).catch(() => undefined);
-      })
-      .catch(() => undefined);
+
+        if (Platform.OS !== "android") return;
+        const pendingResult = await ImagePicker.getPendingResultAsync();
+        if (cancelled || !pendingResult) return;
+        if ("code" in pendingResult) {
+          console.warn("Android returned an ImagePicker recovery error:", pendingResult.message);
+          return;
+        }
+        if (!pendingResult.canceled && pendingResult.assets[0]) {
+          await saveAppWallpaperAsset(pendingResult.assets[0], false);
+        }
+      } catch (error) {
+        if (!cancelled) console.warn("Could not restore the selected wallpaper:", error);
+      }
+    })();
     return () => { cancelled = true; };
   }, []);
 
@@ -1397,50 +1433,45 @@ export default function HomeScreen() {
     setFavoriteTrackIds((items) => items.includes(track.id) ? items.filter((id) => id !== track.id) : [...items, track.id]);
   }
 
-  async function pickAppWallpaper() {
-    if (Platform.OS === "web") {
-      Alert.alert("Wallpaper", "A seleção de wallpaper está disponível no app para celular.");
-      return;
-    }
+  async function saveAppWallpaperAsset(asset: ImagePicker.ImagePickerAsset, showErrors = true) {
     let copiedUri: string | null = null;
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images", "videos"],
-        allowsEditing: false,
-        quality: 1,
-        videoMaxDuration: 15,
-      });
-      if (result.canceled || !result.assets[0]) return;
-
-      const asset = result.assets[0];
-      const type = asset.type === "video" || asset.mimeType?.startsWith("video/") ? "video" : "photo";
+      const type = getWallpaperMediaType(asset);
+      if (!type) {
+        if (showErrors) Alert.alert("Formato não reconhecido", "Escolha uma foto ou um vídeo compatível para usar como wallpaper.");
+        return false;
+      }
       const videoDuration = type === "video" ? asset.duration : undefined;
       if (type === "video" && !isAllowedWallpaperVideoDuration(videoDuration)) {
-        Alert.alert("Vídeo muito longo", "Escolha um vídeo com duração de até 15 segundos para usar como wallpaper.");
-        return;
+        if (showErrors) Alert.alert("Vídeo muito longo", "Escolha um vídeo com duração de até 15 segundos para usar como wallpaper.");
+        return false;
       }
 
       const documentsDirectory = FileSystem.documentDirectory;
       if (!documentsDirectory) {
-        Alert.alert("Não foi possível salvar", "O armazenamento interno do app não está disponível.");
-        return;
+        if (showErrors) Alert.alert("Não foi possível salvar", "O armazenamento interno do app não está disponível.");
+        return false;
       }
       const wallpaperDirectory = `${documentsDirectory}wallpapers/`;
       const directoryInfo = await FileSystem.getInfoAsync(wallpaperDirectory).catch(() => null);
       if (!directoryInfo?.exists) await FileSystem.makeDirectoryAsync(wallpaperDirectory, { intermediates: true });
 
-      const extensionFromUri = asset.uri.match(/\.(avif|heic|png|jpe?g|webp|mp4|mov|m4v|3gp)(?:[?#]|$)/i)?.[1]?.toLowerCase();
+      const extensionFromAsset = `${asset.fileName ?? ""} ${asset.uri}`.match(/\.(avif|heic|heif|png|jpe?g|webp|gif|bmp|mp4|mov|m4v|3gp|webm|mkv)(?:[?#\s]|$)/i)?.[1]?.toLowerCase();
       const extensionByMime: Record<string, string> = {
         "image/jpeg": "jpg",
         "image/png": "png",
         "image/webp": "webp",
         "image/heic": "heic",
+        "image/heif": "heif",
+        "image/avif": "avif",
         "video/mp4": "mp4",
         "video/quicktime": "mov",
         "video/x-m4v": "m4v",
         "video/3gpp": "3gp",
+        "video/webm": "webm",
+        "video/x-matroska": "mkv",
       };
-      const extension = extensionFromUri ?? (asset.mimeType ? extensionByMime[asset.mimeType.toLowerCase()] : undefined) ?? (type === "video" ? "mp4" : "jpg");
+      const extension = extensionFromAsset ?? (asset.mimeType ? extensionByMime[asset.mimeType.toLowerCase()] : undefined) ?? (type === "video" ? "mp4" : "jpg");
       copiedUri = `${wallpaperDirectory}user-wallpaper-${Date.now()}.${extension}`;
       await FileSystem.copyAsync({ from: asset.uri, to: copiedUri });
 
@@ -1448,16 +1479,54 @@ export default function HomeScreen() {
         ? { type, uri: copiedUri, durationMs: videoDuration as number }
         : { type, uri: copiedUri };
       await AsyncStorage.setItem(APP_WALLPAPER_STORAGE_KEY, JSON.stringify(nextWallpaper));
-      const previousUri = appWallpaper?.uri;
+      const previousUri = appWallpaperRef.current?.uri;
+      appWallpaperRef.current = nextWallpaper;
+      failedWallpaperUrisRef.current.delete(copiedUri);
       setAppWallpaper(nextWallpaper);
       setSettingsOpen(false);
       if (previousUri?.startsWith(wallpaperDirectory)) {
         void FileSystem.deleteAsync(previousUri, { idempotent: true }).catch(() => undefined);
       }
-    } catch {
+      return true;
+    } catch (error) {
       if (copiedUri) void FileSystem.deleteAsync(copiedUri, { idempotent: true }).catch(() => undefined);
-      Alert.alert("Não foi possível definir o wallpaper", "Tente escolher outra foto ou um vídeo de até 15 segundos.");
+      console.warn("Could not copy the selected wallpaper into app storage:", error);
+      if (showErrors) Alert.alert("Não foi possível definir o wallpaper", "Tente escolher outra foto ou um vídeo de até 15 segundos.");
+      return false;
     }
+  }
+
+  async function pickAppWallpaper() {
+    if (Platform.OS === "web") {
+      Alert.alert("Wallpaper", "A seleção de wallpaper está disponível no app para celular.");
+      return;
+    }
+    if (wallpaperPickerActiveRef.current) return;
+    wallpaperPickerActiveRef.current = true;
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images", "videos"],
+        allowsEditing: false,
+        quality: 0.85,
+        videoMaxDuration: 15,
+      });
+      if (!result.canceled && result.assets[0]) await saveAppWallpaperAsset(result.assets[0]);
+    } catch (error) {
+      console.warn("Could not open the wallpaper picker:", error);
+      Alert.alert("Não foi possível definir o wallpaper", "Tente escolher outra foto ou um vídeo de até 15 segundos.");
+    } finally {
+      wallpaperPickerActiveRef.current = false;
+    }
+  }
+
+  function handleWallpaperRenderError(uri: string) {
+    if (appWallpaperRef.current?.uri !== uri || failedWallpaperUrisRef.current.has(uri)) return;
+    failedWallpaperUrisRef.current.add(uri);
+    appWallpaperRef.current = null;
+    setAppWallpaper(null);
+    void AsyncStorage.removeItem(APP_WALLPAPER_STORAGE_KEY).catch(() => undefined);
+    void FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
+    Alert.alert("Wallpaper incompatível", "O arquivo não pôde ser exibido neste aparelho e foi removido. Tente escolher outra mídia.");
   }
 
   async function removeAppWallpaper() {
@@ -1829,7 +1898,7 @@ export default function HomeScreen() {
   // Lyrics and Playlist now run all the way down to the bottom safe area.
   const lyricsPanelBottom = playerLayout.panelBottom;
   const lyricsPanelOpacity = lyricsReveal.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
-  const lyricsViewActive = isExpanded && showLyrics && appState === "active";
+  const lyricsViewActive = isExpanded && lyricsPanelSelected && appState === "active";
   const visualPlaying = playIntent ?? Boolean(status?.playing);
 
   useEffect(() => {
@@ -1855,8 +1924,8 @@ export default function HomeScreen() {
   }, [coverPlayScale, visualPlaying]);
 
   useEffect(() => {
-    Animated.spring(playerListReveal, { toValue: playerListMode ? 1 : 0, useNativeDriver: true, speed: 18, bounciness: 4 }).start();
-  }, [playerListMode, playerListReveal]);
+    Animated.spring(playerListReveal, { toValue: activeListMode ? 1 : 0, useNativeDriver: true, speed: 18, bounciness: 4 }).start();
+  }, [activeListMode, playerListReveal]);
   useEffect(() => {
     Animated.timing(primaryControlsOpacity, {
       toValue: 1,
@@ -1882,6 +1951,7 @@ export default function HomeScreen() {
   useEffect(() => {
     setShowLyrics(false);
     setPlayerListMode(null);
+    setLandscapePanel("lyrics");
     setLyrics(null);
     setLyricsError(null);
     setLyricsLoading(false);
@@ -1918,23 +1988,23 @@ export default function HomeScreen() {
   }, [lyricsTrack, lyricsReloadAttempt]);
 
   useEffect(() => {
-    // Lyrics and Playlist share the same header: the cover shrinks into it.
+    // Only portrait panels morph the cover; landscape keeps the artwork on the left.
     panelProgress.value = withTiming(panelMode ? 1 : 0, { duration: 320, easing: ReanimatedEasing.out(ReanimatedEasing.cubic) });
     Animated.parallel([
       Animated.timing(lyricsReveal, {
-        toValue: showLyrics ? 1 : 0,
+        toValue: lyricsPanelSelected ? 1 : 0,
         duration: 280,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
       Animated.timing(panelReveal, {
-        toValue: panelMode ? 1 : 0,
+        toValue: panelUiVisible ? 1 : 0,
         duration: 260,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
     ]).start();
-  }, [lyricsReveal, panelMode, panelProgress, panelReveal, showLyrics]);
+  }, [lyricsPanelSelected, lyricsReveal, panelMode, panelProgress, panelReveal, panelUiVisible]);
 
   const progressControl = (
     <>
@@ -1961,7 +2031,7 @@ export default function HomeScreen() {
         setPlayerFrame((current) => current && Math.abs(current.width - width) < 0.5 && Math.abs(current.height - height) < 0.5 ? current : { width, height });
       }}
     >
-      {appWallpaper && <AppWallpaperLayer wallpaper={appWallpaper} isActive={appState === "active"} />}
+      {appWallpaper && !isExpanded && <AppWallpaperLayer wallpaper={appWallpaper} isActive={appState === "active"} onError={handleWallpaperRenderError} />}
       <ScreenContainer edges={["bottom"]} containerClassName={appWallpaper ? "bg-transparent" : "bg-black"}>
         <View style={[styles.screen, appWallpaper && { backgroundColor: "transparent" }, isLandscape && styles.screenLandscape]}>
           <View style={[styles.header, { justifyContent: "flex-end" }]}>
@@ -2039,7 +2109,7 @@ export default function HomeScreen() {
         )}
       </View>
     </ScreenContainer>
-      {activeTrack && <ReanimatedAnimated.View {...miniPlayerResponder.panHandlers} style={[styles.miniPlayerBar, { height: playerLayout.miniPlayerHeight, bottom: insets.bottom, left: 0, right: 0, paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }]}>
+      {activeTrack && <ReanimatedAnimated.View {...miniPlayerResponder.panHandlers} style={[styles.miniPlayerBar, { backgroundColor: "transparent", height: playerLayout.miniPlayerHeight, bottom: insets.bottom, left: 0, right: 0, paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }]}>
         <Pressable onPress={openPlayer} style={styles.miniPlayerTouch} accessibilityRole="button" accessibilityLabel={`Abrir player: ${activeTrack.title}`}>
           <View pointerEvents="none" style={styles.miniPlayerCoverSlot} />
           <ReanimatedAnimated.View style={[styles.miniPlayerInfo, miniPlayerContentAnimatedStyle]}>
@@ -2059,8 +2129,8 @@ export default function HomeScreen() {
         onTouchStart={(event) => { touchStartYRef.current = event.nativeEvent.pageY; }}
         {...playerVerticalResponder.panHandlers}
       >
-        <ReanimatedAnimated.View pointerEvents={isExpanded ? "auto" : "none"} accessibilityViewIsModal={isExpanded} style={[styles.playerScreen, { height: playerLayout.height, backgroundColor: appWallpaper ? "transparent" : "#000" }, playerSheetAnimatedStyle]}>
-          {!appWallpaper && (Platform.OS === "android" ? (
+        <ReanimatedAnimated.View pointerEvents={isExpanded ? "auto" : "none"} accessibilityViewIsModal={isExpanded} style={[styles.playerScreen, { height: playerLayout.height, backgroundColor: "#000" }, playerSheetAnimatedStyle]}>
+          {Platform.OS === "android" ? (
             <SpicyDynamicBackground
               style={StyleSheet.absoluteFillObject}
               coverUri={activeTrack.coverUri ?? APP_LOGO_URI}
@@ -2078,37 +2148,45 @@ export default function HomeScreen() {
               </Defs>
               <Rect x="0" y="0" width="100%" height="100%" fill="url(#one-player-gradient)" />
             </Svg>
-          ))}
-          <Animated.View pointerEvents={panelMode ? "auto" : "none"} style={[styles.playerPanelHeaderBar, { top: playerLayout.headerTop, height: playerLayout.headerHeight, left: desktopPanelLeft, right: desktopPanelRight, opacity: panelReveal }]}>
-            <View style={[styles.playerPanelHeaderCoverSlot, { height: playerLayout.headerHeight }]} />
+          )}
+          <Animated.View pointerEvents={panelUiVisible ? "auto" : "none"} style={[styles.playerPanelHeaderBar, { top: playerLayout.headerTop, height: playerLayout.headerHeight, left: desktopPanelLeft, right: desktopPanelRight, opacity: panelReveal }]}>
+            {!isLandscape && <View style={[styles.playerPanelHeaderCoverSlot, { height: playerLayout.headerHeight }]} />}
             <View style={styles.playerPanelHeaderText}>
               <Text numberOfLines={1} style={styles.playerPanelHeaderTitle}>{activeTrack.title}</Text>
               <Text numberOfLines={1} style={styles.playerPanelHeaderArtist}>{activeTrack.artist}</Text>
             </View>
             <View style={styles.playerPanelHeaderActions}>
-              <Pressable onPress={() => setPlayMode(cyclePlaybackMode)} hitSlop={8} accessibilityRole="button" accessibilityLabel={playMode === "off" ? "Repetição desligada" : playMode === "auto" ? "Reproduzir próxima faixa da playlist" : "Repetir faixa atual"} accessibilityState={{ selected: playMode !== "off" }} style={styles.playerPanelHeaderButton}>
-                <View style={styles.repeatIcon}>
-                  <MaterialIcons name="repeat" size={19} color={playMode === "off" ? "#fff" : wallpaperTheme.accentText} />
-                  {playMode === "repeat" && <Text style={[styles.repeatOneBadge, { color: wallpaperTheme.accentText }]}>1</Text>}
+              {isLandscape ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                  <Pressable onPress={() => setLandscapePanel("lyrics")} accessibilityRole="button" accessibilityLabel="Mostrar letras" accessibilityState={{ selected: landscapePanel === "lyrics" }} style={[{ minHeight: 30, paddingHorizontal: 8, borderRadius: 9, alignItems: "center", justifyContent: "center" }, landscapePanel === "lyrics" && { backgroundColor: wallpaperTheme.accentSurface }]}>
+                    <Text style={[{ color: "rgba(255,255,255,0.68)", fontSize: 11, fontWeight: "700" }, landscapePanel === "lyrics" && { color: wallpaperTheme.accentText }]}>Letras</Text>
+                  </Pressable>
+                  <Pressable onPress={() => setLandscapePanel("playlist")} accessibilityRole="button" accessibilityLabel="Mostrar playlist" accessibilityState={{ selected: landscapePanel === "playlist" }} style={[{ minHeight: 30, paddingHorizontal: 8, borderRadius: 9, alignItems: "center", justifyContent: "center" }, landscapePanel === "playlist" && { backgroundColor: wallpaperTheme.accentSurface }]}>
+                    <Text style={[{ color: "rgba(255,255,255,0.68)", fontSize: 11, fontWeight: "700" }, landscapePanel === "playlist" && { color: wallpaperTheme.accentText }]}>Playlist</Text>
+                  </Pressable>
                 </View>
-              </Pressable>
-              <Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Favoritar faixa" style={styles.playerPanelHeaderButton}>
-                <MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={19} color="#fff" />
-              </Pressable>
-              <Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={[styles.playerPanelHeaderButton, { transform: [{ translateX: -4 }] }]}>
-                <MaterialIcons name="more-vert" size={19} color="#fff" />
-              </Pressable>
-              <Pressable onPress={() => { setShowLyrics(false); setPlayerListMode(null); }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Voltar para o player" style={styles.playerPanelHeaderButton}>
-                <MaterialIcons name="keyboard-arrow-down" size={21} color="#fff" />
-              </Pressable>
+              ) : (
+                <>
+                  <Pressable onPress={() => setPlayMode(cyclePlaybackMode)} hitSlop={8} accessibilityRole="button" accessibilityLabel={playMode === "off" ? "Repetição desligada" : playMode === "auto" ? "Reproduzir próxima faixa da playlist" : "Repetir faixa atual"} accessibilityState={{ selected: playMode !== "off" }} style={styles.playerPanelHeaderButton}>
+                    <View style={styles.repeatIcon}>
+                      <MaterialIcons name="repeat" size={19} color={playMode === "off" ? "#fff" : wallpaperTheme.accentText} />
+                      {playMode === "repeat" && <Text style={[styles.repeatOneBadge, { color: wallpaperTheme.accentText }]}>1</Text>}
+                    </View>
+                  </Pressable>
+                  <Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Favoritar faixa" style={styles.playerPanelHeaderButton}>
+                    <MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={19} color="#fff" />
+                  </Pressable>
+                  <Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={styles.playerPanelHeaderButton}>
+                    <MaterialIcons name="more-vert" size={19} color="#fff" />
+                  </Pressable>
+                  <Pressable onPress={() => { setShowLyrics(false); setPlayerListMode(null); }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Voltar para o player" style={styles.playerPanelHeaderButton}>
+                    <MaterialIcons name="keyboard-arrow-down" size={21} color="#fff" />
+                  </Pressable>
+                </>
+              )}
             </View>
           </Animated.View>
-          {!panelMode && (isLandscape ? (
-            <View style={[styles.desktopTrackInfo, { top: playerLayout.metaTop, left: playerLayout.cover.x, width: playerLayout.cover.size }]}>
-              <Text numberOfLines={2} style={styles.desktopTrackTitle}>{activeTrack.title}</Text>
-              <Text numberOfLines={1} style={styles.desktopTrackArtist}>{activeTrack.artist}</Text>
-            </View>
-          ) : (
+          {!panelMode && !isLandscape && (
             <View style={[styles.playerMetaBlock, { top: playerLayout.metaTop, left: playerLayout.progressTrackLeft, right: playerLayout.contentRight + 104 }, playerLayout.compactControlsScale < 1 && { transform: [{ scaleY: playerLayout.compactControlsScale }] }]}>
               <View style={[styles.playerMeta, { minWidth: 0, overflow: "hidden" }]}>
                 <Text numberOfLines={1} ellipsizeMode="tail" style={styles.playerTitle}>{activeTrack.title}</Text>
@@ -2116,9 +2194,15 @@ export default function HomeScreen() {
               </View>
               {infoExpanded && <View style={styles.playerInfoCard}><Text style={styles.infoEyebrow}>INFORMAÇÕES</Text><Text style={styles.infoTitle}>{activeTrack.title}</Text><Text style={styles.infoArtist}>{activeTrack.artist}</Text></View>}
             </View>
-          ))}
-          {!panelMode && <View style={[styles.playerUtilityActions, isLandscape && styles.playerUtilityActionsLandscape, { top: playerLayout.metaTop + 2, left: isLandscape ? desktopPanelLeft : playerLayout.contentLeft, right: isLandscape ? playerLayout.contentRight : playerLayout.contentRight + 4, transform: [{ scale: layoutScale }, { scaleY: playerLayout.compactControlsScale }] }]} accessibilityLabel="Favoritos e opções da faixa">
+          )}
+          {!panelMode && <View style={[styles.playerUtilityActions, { top: isLandscape ? playerLayout.utilityActionsTop : playerLayout.metaTop + 2, left: playerLayout.contentLeft, right: isLandscape ? landscapeControlRight : playerLayout.contentRight + 4, justifyContent: isLandscape ? "center" : "flex-end", transform: [{ scale: layoutScale }, { scaleY: playerLayout.compactControlsScale }] }]} accessibilityLabel="Repetição, favoritos e opções da faixa">
             <View style={styles.playerTrailingActions}>
+              <Pressable onPress={() => setPlayMode(cyclePlaybackMode)} style={({ pressed }) => [styles.playerUtilityButton, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={playMode === "off" ? "Repetição desligada" : playMode === "auto" ? "Reproduzir próxima faixa da playlist" : "Repetir faixa atual"} accessibilityState={{ selected: playMode !== "off" }}>
+                <View style={styles.repeatIcon}>
+                  <MaterialIcons name="repeat" size={25} color={playMode === "off" ? "#fff" : wallpaperTheme.accentText} />
+                  {playMode === "repeat" && <Text style={[styles.repeatOneBadge, { color: wallpaperTheme.accentText }]}>1</Text>}
+                </View>
+              </Pressable>
               <Pressable onPress={() => toggleFavorite(activeTrack)} style={({ pressed }) => [styles.playerUtilityButton, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} accessibilityState={{ selected: favoriteTrackIds.includes(activeTrack.id) }}>
                 <MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={25} color="#fff" />
               </Pressable>
@@ -2127,21 +2211,21 @@ export default function HomeScreen() {
               </Pressable>
             </View>
           </View>}
-          {!panelMode && <View style={[styles.progressArea, isLandscape && styles.desktopProgressArea, { position: "absolute", top: playerLayout.progressTop, left: isLandscape ? desktopPanelLeft : playerLayout.contentLeft, right: playerLayout.contentRight, transform: [{ scaleY: playerLayout.compactControlsScale }] }]}>
+          {!panelMode && <View style={[styles.progressArea, isLandscape && styles.desktopProgressArea, { position: "absolute", top: playerLayout.progressTop, left: playerLayout.contentLeft, right: isLandscape ? landscapeControlRight : playerLayout.contentRight, transform: [{ scaleY: playerLayout.compactControlsScale }] }]}>
             {progressControl}
           </View>}
-          {!panelMode && <View style={[styles.playerControlRow, { top: playerLayout.transportTop, left: isLandscape ? desktopPanelLeft : playerLayout.contentLeft, right: playerLayout.contentRight, transform: [{ scale: layoutScale }, { scaleY: playerLayout.compactControlsScale }] }]} accessibilityLabel="Controles de reprodução">
+          {!panelMode && <View style={[styles.playerControlRow, { top: playerLayout.transportTop, left: playerLayout.contentLeft, right: isLandscape ? landscapeControlRight : playerLayout.contentRight, transform: [{ scale: layoutScale }, { scaleY: playerLayout.compactControlsScale }] }]} accessibilityLabel="Controles de reprodução">
             <Pressable onPress={() => skipRef.current(-1, false)} style={({ pressed }) => [styles.playerTransportButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Faixa anterior"><TransportGlyph direction="previous" /></Pressable>
             <Pressable onPress={() => togglePlayRef.current()} style={({ pressed }) => [styles.playerCenterPlayButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel={visualPlaying ? "Pausar música" : "Reproduzir música"}>
               <PlayPauseGlyph playing={visualPlaying} size={48} />
             </Pressable>
             <Pressable onPress={() => skipRef.current(1, false)} style={({ pressed }) => [styles.playerTransportButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Próxima faixa"><TransportGlyph direction="next" /></Pressable>
           </View>}
-          {playerListMode && <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} pointerEvents="auto" style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 3, opacity: playerListReveal, transform: [{ translateY: playerListReveal.interpolate({ inputRange: [0, 1], outputRange: [playerLayout.height * 0.12, 0] }) }] }]}>
+          {activeListMode && <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} pointerEvents="auto" style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 3, opacity: playerListReveal, transform: [{ translateY: playerListReveal.interpolate({ inputRange: [0, 1], outputRange: [playerLayout.height * 0.12, 0] }) }] }]}>
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.playerMusicPanel}>
-              <Text style={styles.playerPanelEyebrow}>{playerListMode === "playlist" ? "PLAYLIST" : "MÚSICAS"}</Text>
-              <Text numberOfLines={1} style={styles.playerPanelTitle}>{playerListMode === "playlist" ? (selectedFolder?.title ?? "Pasta atual") : "Todas as músicas"}</Text>
-              {(playerListMode === "playlist" ? (selectedFolder?.tracks ?? tracks) : visibleTracks).map((track) => <Pressable key={track.id} onPress={() => { void playTrack(track, { openPlayer: false, autoPlay: true }); }} style={({ pressed }) => [styles.playerMusicRow, pressed && styles.playerMusicRowPressed]} accessibilityRole="button" accessibilityLabel={`Tocar ${track.title}`}>
+              <Text style={styles.playerPanelEyebrow}>{activeListMode === "playlist" ? "PLAYLIST" : "MÚSICAS"}</Text>
+              <Text numberOfLines={1} style={styles.playerPanelTitle}>{activeListMode === "playlist" ? (selectedFolder?.title ?? "Pasta atual") : "Todas as músicas"}</Text>
+              {(activeListMode === "playlist" ? (selectedFolder?.tracks ?? tracks) : visibleTracks).map((track) => <Pressable key={track.id} onPress={() => { void playTrack(track, { openPlayer: false, autoPlay: true }); }} style={({ pressed }) => [styles.playerMusicRow, pressed && styles.playerMusicRowPressed]} accessibilityRole="button" accessibilityLabel={`Tocar ${track.title}`}>
                 {track.coverUri ? <Image source={{ uri: track.coverUri }} style={styles.playerMusicThumb} resizeMode="cover" /> : <View style={styles.playerMusicThumbFallback}><MaterialIcons name="music-note" size={18} color="#fff" /></View>}
                 <View style={styles.playerMusicInfo}><Text numberOfLines={1} style={styles.playerMusicTitle}>{track.title}</Text><Text numberOfLines={1} style={styles.playerMusicArtist}>{track.artist}</Text></View>
                 {track.id === activeTrack.id && <MaterialIcons name="equalizer" size={18} color={wallpaperTheme.accentText} />}

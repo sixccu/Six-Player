@@ -236,10 +236,12 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain("for (let start = 0; start < audioAssets.length; start += 8)");
   });
 
-  it("locks the app to portrait while preserving keyboard resizing", () => {
-    expect(configSource).toContain('orientation: "portrait"');
+  it("allows portrait and landscape while preserving keyboard resizing", () => {
+    expect(configSource).toContain('orientation: "default"');
     expect(configSource).toContain("requireFullScreen: true");
     expect(configSource).toContain("UIInterfaceOrientationPortrait");
+    expect(configSource).toContain("UIInterfaceOrientationLandscapeLeft");
+    expect(configSource).toContain("UIInterfaceOrientationLandscapeRight");
     expect(configSource).toContain('softwareKeyboardLayoutMode: "resize"');
     expect(playerSource).toContain("const playerCoverSize = Math.floor(");
     expect(playerSource).toContain("const searchWidth = Math.min(190");

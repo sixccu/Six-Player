@@ -16,6 +16,7 @@ export type PlayerLayout = {
   contentLeft: number;
   contentRight: number;
   contentWidth: number;
+  panelLeft: number;
   cover: PlayerSquare;
   coverRadius: number;
   metaTop: number;
@@ -159,6 +160,7 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
     progressGap: 0,
     progressTop,
     progressTrackLeft: contentLeft + 24,
+    panelLeft: contentLeft,
     transportTop,
     bottomActionsTop,
     headerTop,
@@ -174,7 +176,7 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
   };
 }
 
-/** Landscape player geometry: artwork/metadata on the left, playback controls on the right. */
+/** Landscape geometry keeps artwork and playback controls on the left and the active panel on the right. */
 export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight, insets: rawInsets, fontScale: rawFontScale }: PlayerLayoutInput): PlayerLayout {
   const width = Math.max(1, finite(rawWidth, 1));
   const height = Math.max(1, finite(rawHeight, 1));
@@ -184,15 +186,20 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
   const contentLeft = insets.left + 24;
   const contentRight = insets.right + 24;
   const contentWidth = Math.max(120, width - contentLeft - contentRight);
-  const utilityActionsTop = insets.top + 58;
-  const transportTop = height - insets.bottom - PLAYER_TRANSPORT_HEIGHT - PLAYER_MODE_BUTTONS_HEIGHT - 24;
-  const coverAreaHeight = Math.max(88, transportTop - insets.top - 24);
-  const coverSize = Math.floor(Math.max(72, Math.min(height * 0.39, contentWidth * 0.29, coverAreaHeight * 0.66, 240)));
-  const coverY = insets.top + 12 + Math.max(0, (coverAreaHeight - coverSize - 58) / 2);
-  const coverX = contentLeft;
-  const metaTop = coverY + coverSize + 10;
-  const panelLeft = coverX + coverSize + 32;
-  const progressTop = insets.top + Math.max(56, Math.round((height - insets.top - insets.bottom) * 0.28));
+  const panelWidth = Math.min(420, Math.max(180, contentWidth * 0.45));
+  const panelLeft = Math.max(contentLeft + 190, width - contentRight - panelWidth);
+  const playerPaneWidth = Math.max(160, panelLeft - contentLeft - 16);
+  const usableHeight = Math.max(1, height - insets.top - insets.bottom);
+  const compactControlsScale = Math.max(0.78, Math.min(1, usableHeight / 340));
+  const transportTop = height - insets.bottom - PLAYER_TRANSPORT_HEIGHT * compactControlsScale - 16 * compactControlsScale;
+  const progressTop = transportTop - (PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE) * compactControlsScale;
+  const coverY = insets.top + 12;
+  const desiredCover = Math.min(height * 0.38, playerPaneWidth * 0.36, 220);
+  const maxCoverForStack = Math.max(MIN_COVER_SIZE, progressTop - coverY - (PLAYER_BOTTOM_ACTIONS_HEIGHT + 16) * compactControlsScale);
+  const coverSize = Math.floor(Math.max(MIN_COVER_SIZE, Math.min(desiredCover, maxCoverForStack)));
+  const coverX = contentLeft + (playerPaneWidth - coverSize) / 2;
+  const utilityActionsTop = coverY + coverSize + 8;
+  const metaTop = coverY;
   const headerTop = insets.top + 4;
   const headerHeight = getPlayerHeaderHeight(fontScale);
   const panelTop = headerTop + headerHeight + 10;
@@ -210,7 +217,8 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
     utilityActionsTop,
     progressGap: 0,
     progressTop,
-    progressTrackLeft: panelLeft + 24,
+    progressTrackLeft: contentLeft + 24,
+    panelLeft,
     transportTop,
     bottomActionsTop: height - insets.bottom - PLAYER_MODE_BUTTONS_HEIGHT - 12,
     headerTop,
@@ -222,8 +230,8 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
     panelTop,
     panelBottom,
     headerHeight,
-    compressed: coverSize < 120 || height < 300,
-    compactControlsScale: 1,
+    compressed: coverSize + 1 < desiredCover || usableHeight < 300,
+    compactControlsScale,
   };
 }
 
