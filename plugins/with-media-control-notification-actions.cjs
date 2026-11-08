@@ -14,7 +14,13 @@ const SERVICE_RELATIVE_PATH = path.join(
   "mediacontrol",
   "MediaPlaybackService.kt",
 );
-const PATCH_MARKER = 'const val ACTION_FAVORITE = "expo.modules.mediacontrol.FAVORITE"';
+const PATCH_MARKERS = [
+  'const val ACTION_FAVORITE = "expo.modules.mediacontrol.FAVORITE"',
+  'addAction(ACTION_FAVORITE)',
+  'addAction(ACTION_DISMISS)',
+  'addCustomAction(ACTION_FAVORITE',
+  'addCustomAction(ACTION_DISMISS',
+];
 
 module.exports = function withMediaControlNotificationActions(config) {
   return withDangerousMod(config, ["android", async (config) => {
@@ -27,7 +33,7 @@ module.exports = function withMediaControlNotificationActions(config) {
       throw new Error(`expo-media-control Android service not found: ${servicePath}`);
     }
     const source = fs.readFileSync(servicePath, "utf8");
-    if (source.includes(PATCH_MARKER)) return config;
+    if (PATCH_MARKERS.every((marker) => source.includes(marker))) return config;
     if (!fs.existsSync(patchPath)) {
       throw new Error(`Required media-control patch not found: ${patchPath}`);
     }
@@ -45,8 +51,9 @@ module.exports = function withMediaControlNotificationActions(config) {
     }
 
     const patchedSource = fs.readFileSync(servicePath, "utf8");
-    if (!patchedSource.includes(PATCH_MARKER)) {
-      throw new Error("expo-media-control patch completed without the expected favorite action marker");
+    const missingMarkers = PATCH_MARKERS.filter((marker) => !patchedSource.includes(marker));
+    if (missingMarkers.length > 0) {
+      throw new Error(`expo-media-control patch completed without required action markers: ${missingMarkers.join(", ")}`);
     }
     return config;
   }]);

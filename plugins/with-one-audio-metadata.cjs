@@ -417,7 +417,7 @@ function patchMediaControlService(projectRoot) {
     .replace(/\n\s+ACTION_SHUFFLE -> sendEventToModule\("shuffle", null\)/g, "")
     .replace(/\n\s+addAction\(ACTION_SHUFFLE\)/g, "")
     .replace(/, "shuffle"/g, "")
-    .replace(/\n\s+"shuffle" -> \{[\s\S]*?\n\s+\},\n/g, "\n");
+    .replace(/\n\s+"shuffle" -> \{[\s\S]*?\n\s+\}\n/g, "\n");
   if (cleanShuffle !== source) {
     source = cleanShuffle;
     changed = true;

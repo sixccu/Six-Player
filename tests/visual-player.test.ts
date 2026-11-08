@@ -96,8 +96,9 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("Favoritos e opções da faixa");
     expect(playerSource).toContain("right: isLandscape ? playerLayout.contentRight : playerLayout.contentRight + 4");
     expect(playerSource).not.toContain('name="shuffle"');
-    expect(playerSource).toContain('playMode === "repeat" ? "repeat-one" : "repeat"');
-    expect(playerSource).toContain("translateX: -4");
+    expect(playerSource).toContain('<MaterialIcons name="repeat" size={19}');
+    expect(playerSource).toContain('{playMode === "repeat" && <Text style={[styles.repeatOneBadge');
+    expect(playerSource).toContain("translateX: -6");
     expect(playerSource.indexOf("setPlayMode(cyclePlaybackMode)")).toBeLessThan(playerSource.indexOf('accessibilityLabel="Favoritar faixa"'));
     expect(playerSource).not.toContain('name="replay-10"');
     expect(playerSource).not.toContain('name="forward-10"');

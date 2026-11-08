@@ -1411,11 +1411,12 @@ export default function HomeScreen() {
           title: track.title,
           artist: track.artist,
           album: "one",
+          oneTrackId: track.id,
           artwork: { uri: track.coverUri ?? APP_LOGO_URI },
           duration: duration || track.duration || 0,
           color: "#28143f",
           colorized: true,
-        });
+        } as Parameters<typeof mediaControl.MediaControl.updateMetadata>[0]);
       })
       .catch(() => undefined);
   }, []);
@@ -1991,12 +1992,15 @@ export default function HomeScreen() {
             </View>
             <View style={styles.playerPanelHeaderActions}>
               <Pressable onPress={() => setPlayMode(cyclePlaybackMode)} hitSlop={8} accessibilityRole="button" accessibilityLabel={playMode === "off" ? "Repetição desligada" : playMode === "auto" ? "Reproduzir próxima faixa da playlist" : "Repetir faixa atual"} accessibilityState={{ selected: playMode !== "off" }} style={styles.playerPanelHeaderButton}>
-                <MaterialIcons name={playMode === "repeat" ? "repeat-one" : "repeat"} size={19} color={playMode === "off" ? "#fff" : wallpaperTheme.accentText} />
+                <View style={styles.repeatIcon}>
+                  <MaterialIcons name="repeat" size={19} color={playMode === "off" ? "#fff" : wallpaperTheme.accentText} />
+                  {playMode === "repeat" && <Text style={[styles.repeatOneBadge, { color: wallpaperTheme.accentText }]}>1</Text>}
+                </View>
               </Pressable>
               <Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Favoritar faixa" style={styles.playerPanelHeaderButton}>
                 <MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={19} color="#fff" />
               </Pressable>
-              <Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={[styles.playerPanelHeaderButton, { transform: [{ translateX: -4 }] }]}>
+              <Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={[styles.playerPanelHeaderButton, { transform: [{ translateX: -6 }] }]}>
                 <MaterialIcons name="more-vert" size={19} color="#fff" />
               </Pressable>
               <Pressable onPress={() => { setShowLyrics(false); setPlayerListMode(null); }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Voltar para o player" style={styles.playerPanelHeaderButton}>
@@ -2023,7 +2027,7 @@ export default function HomeScreen() {
               <Pressable onPress={() => toggleFavorite(activeTrack)} style={({ pressed }) => [styles.playerUtilityButton, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} accessibilityState={{ selected: favoriteTrackIds.includes(activeTrack.id) }}>
                 <MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={25} color="#fff" />
               </Pressable>
-              <Pressable onPress={() => setActionTrack(activeTrack)} style={({ pressed }) => [styles.playerUtilityButton, { transform: [{ translateX: -4 }] }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Mais opções da faixa">
+              <Pressable onPress={() => setActionTrack(activeTrack)} style={({ pressed }) => [styles.playerUtilityButton, { transform: [{ translateX: -6 }] }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Mais opções da faixa">
                 <MaterialIcons name="more-vert" size={25} color="#fff" />
               </Pressable>
             </View>

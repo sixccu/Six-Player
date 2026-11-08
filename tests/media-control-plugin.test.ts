@@ -19,6 +19,13 @@ describe("media control lifecycle", () => {
     expect(patchSource).toContain('const val ACTION_FAVORITE = "expo.modules.mediacontrol.FAVORITE"');
     expect(patchSource).toContain('ACTION_FAVORITE -> sendEventToModule("favorite", null)');
     expect(patchSource).toContain('ACTION_DISMISS -> dismissNotificationKeepPlayback()');
+    expect(patchSource).toContain("+      addAction(ACTION_FAVORITE)");
+    expect(patchSource).toContain("+      addAction(ACTION_DISMISS)");
+    expect(patchSource).toContain('addCustomAction(ACTION_FAVORITE, "Favoritar"');
+    expect(patchSource).toContain('addCustomAction(ACTION_DISMISS, "Dispensar"');
+    expect(patchSource).toContain("override fun onCustomAction(action: String, extras: Bundle?)");
+    expect(patchSource).toContain("incomingTrackId != dismissedTrackId");
+    expect(patchSource).toContain('metadata["oneTrackId"]');
     expect(patchSource).toContain("setCancelButtonIntent(createPendingIntent(ACTION_DISMISS))");
     expect(patchSource).toContain("notificationDismissed = true");
     expect(patchSource).toContain("mediaSession.isActive = false");
@@ -27,6 +34,7 @@ describe("media control lifecycle", () => {
     expect(mediaPatchPluginSource).toContain('"patch", ["--batch", "--forward", "-p1", "-d", packageRoot]');
     expect(configSource).toContain("./plugins/with-media-control-notification-actions.cjs");
     expect(playerSource).toContain('command === "favorite"');
+    expect(playerSource).toContain("oneTrackId: track.id");
     expect(playerSource).not.toContain("mediaControl.Command.STOP, mediaControl.Command.SEEK");
     expect(patchSource).not.toMatch(/^\+.*onTaskRemoved/m);
     expect(patchSource).not.toMatch(/^\+.*START_NOT_STICKY/m);
