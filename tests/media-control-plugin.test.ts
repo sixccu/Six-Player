@@ -30,6 +30,8 @@ describe("media control lifecycle", () => {
     expect(patchSource).toContain("favoriteStateChanged");
     expect(patchSource).toContain("R.drawable.one_favorite_on");
     expect(patchSource).toContain("R.drawable.one_favorite_off");
+    expect(patchSource).not.toContain("private fun fitNotificationArtwork(bitmap: Bitmap)");
+    expect(patchSource).not.toContain('} else if (uri.startsWith("file://"))');
     expect(patchSource).not.toContain("android.R.drawable.btn_star_big_off");
     expect(patchSource).toContain("setCancelButtonIntent(createPendingIntent(ACTION_DISMISS))");
     expect(patchSource).toContain("notificationDismissed = true");

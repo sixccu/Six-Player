@@ -133,19 +133,6 @@ index 7fd66a1..b6041b1 100644
 +      addAction(ACTION_SHUFFLE)
 +      addAction(ACTION_FAVORITE)
 +      addAction(ACTION_DISMISS)
-@@ -855,0 +943,12 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
-+  private fun fitNotificationArtwork(bitmap: Bitmap): Bitmap {
-+    return try {
-+      val side = minOf(bitmap.width, bitmap.height)
-+      val left = (bitmap.width - side) / 2
-+      val top = (bitmap.height - side) / 2
-+      val square = Bitmap.createBitmap(bitmap, left, top, side, side)
-+      if (square.width == 512) square else Bitmap.createScaledBitmap(square, 512, 512, true)
-+    } catch (_: Exception) { bitmap }
-+  }
-+
-+        } else if (uri.startsWith("file://")) {
-+          android.graphics.BitmapFactory.decodeFile(android.net.Uri.parse(uri).path)
 diff --git a/android/src/main/res/drawable/one_favorite_off.xml b/android/src/main/res/drawable/one_favorite_off.xml
 new file mode 100644
 index 0000000..7590522
