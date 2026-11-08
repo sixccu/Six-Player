@@ -26,6 +26,11 @@ const requiredMarkers = [
   "addAction(ACTION_FAVORITE)",
   "addAction(ACTION_DISMISS)",
   'metadata["oneTrackId"]',
+  'metadata["oneTrackFavorite"]',
+  "currentTrackIsFavorite",
+  "favoriteStateChanged",
+  "R.drawable.one_favorite_on",
+  "R.drawable.one_favorite_off",
   "incomingTrackId != dismissedTrackId",
   "dismissedTrackId = mediaMetadata?.getString",
   "if (notificationDismissed) return",
@@ -35,6 +40,13 @@ const requiredMarkers = [
   "return@withContext",
 ];
 const missing = requiredMarkers.filter((marker) => !source.includes(marker));
+const requiredResources = [
+  path.join(projectRoot, "node_modules/expo-media-control/android/src/main/res/drawable/one_favorite_on.xml"),
+  path.join(projectRoot, "node_modules/expo-media-control/android/src/main/res/drawable/one_favorite_off.xml"),
+];
+for (const resourcePath of requiredResources) {
+  if (!fs.existsSync(resourcePath)) missing.push(path.relative(projectRoot, resourcePath));
+}
 const hasValidActionFallback =
   !/PlaybackStateCompat\.ACTION_REWIND\s+or\s*\)/.test(source);
 const hasCompleteActionWhitelist =

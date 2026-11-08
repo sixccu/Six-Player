@@ -20,6 +20,13 @@ const PATCH_MARKERS = [
   'addAction(ACTION_DISMISS)',
   'addCustomAction(ACTION_FAVORITE',
   'addCustomAction(ACTION_DISMISS',
+  'metadata["oneTrackFavorite"]',
+  'R.drawable.one_favorite_on',
+  'R.drawable.one_favorite_off',
+];
+const PATCH_RESOURCE_RELATIVE_PATHS = [
+  path.join("android", "src", "main", "res", "drawable", "one_favorite_on.xml"),
+  path.join("android", "src", "main", "res", "drawable", "one_favorite_off.xml"),
 ];
 
 module.exports = function withMediaControlNotificationActions(config) {
@@ -33,7 +40,8 @@ module.exports = function withMediaControlNotificationActions(config) {
       throw new Error(`expo-media-control Android service not found: ${servicePath}`);
     }
     const source = fs.readFileSync(servicePath, "utf8");
-    if (PATCH_MARKERS.every((marker) => source.includes(marker))) return config;
+    const resourcesExist = PATCH_RESOURCE_RELATIVE_PATHS.every((relativePath) => fs.existsSync(path.join(packageRoot, relativePath)));
+    if (PATCH_MARKERS.every((marker) => source.includes(marker)) && resourcesExist) return config;
     if (!fs.existsSync(patchPath)) {
       throw new Error(`Required media-control patch not found: ${patchPath}`);
     }
@@ -52,8 +60,9 @@ module.exports = function withMediaControlNotificationActions(config) {
 
     const patchedSource = fs.readFileSync(servicePath, "utf8");
     const missingMarkers = PATCH_MARKERS.filter((marker) => !patchedSource.includes(marker));
-    if (missingMarkers.length > 0) {
-      throw new Error(`expo-media-control patch completed without required action markers: ${missingMarkers.join(", ")}`);
+    const missingResources = PATCH_RESOURCE_RELATIVE_PATHS.filter((relativePath) => !fs.existsSync(path.join(packageRoot, relativePath)));
+    if (missingMarkers.length > 0 || missingResources.length > 0) {
+      throw new Error(`expo-media-control patch completed without required action markers/resources: ${[...missingMarkers, ...missingResources].join(", ")}`);
     }
     return config;
   }]);

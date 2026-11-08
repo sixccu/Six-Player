@@ -36,7 +36,9 @@ describe("audio route and refinement safeguards", () => {
     expect(playerSource).toContain("playerLayer: { zIndex: 60, elevation: 9 }");
     expect(playerSource).toContain("miniPlayerCoverOverlay: { position: \"absolute\", zIndex: 70, elevation: 12");
     expect(playerSource).toContain("miniPlayerCoverImage: { width: \"100%\", height: \"100%\" }");
-    expect(playerSource).toContain("miniPlayerBarAnimatedStyle");
+    expect(playerSource).toContain("return { opacity: collapse >= 0.88 ? 1 : 0 }");
+    expect(playerSource).not.toContain("miniPlayerBarAnimatedStyle");
+    expect(playerSource).not.toContain("miniBarOffset");
     expect(playerSource).not.toContain('id: "player", title: "Player"');
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
     expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');

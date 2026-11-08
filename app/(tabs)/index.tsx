@@ -3,6 +3,7 @@ import * as MediaLibrary from "expo-media-library";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import * as FileSystem from "expo-file-system/legacy";
+import * as ImagePicker from "expo-image-picker";
 import { Asset } from "expo-asset";
 import Constants from "expo-constants";
 import { setAudioModeAsync, setIsAudioActiveAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
@@ -40,12 +41,14 @@ import ReanimatedAnimated, {
   withTiming,
 } from "react-native-reanimated";
 import { ScreenContainer } from "@/components/screen-container";
+import { AppWallpaperLayer } from "@/components/app-wallpaper-layer";
 import { SpicyDynamicBackground } from "@/components/spicy-dynamic-background";
 import { ActiveLyricsPanel } from "@/components/player-lyrics";
 import { PlayerSettingsPopover } from "@/components/player-settings";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient as SvgLinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { getWallpaperTheme } from "@/lib/wallpaper-theme";
+import { APP_WALLPAPER_STORAGE_KEY, isAllowedWallpaperVideoDuration, parseStoredAppWallpaper, type AppWallpaper } from "@/lib/app-wallpaper";
 import { getCoverSwipeAction, isHorizontalCoverSwipe, isVerticalCoverSwipe } from "@/lib/cover-swipe-action";
 import { formatPlaybackSpeed, normalizePlaybackSpeed, playbackSpeedFromOffset, playbackSpeedProgress } from "@/lib/playback-speed";
 import { applyPlaybackRateWithPitchShift } from "@/lib/playback-rate";
@@ -514,6 +517,7 @@ export default function HomeScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [appWallpaper, setAppWallpaper] = useState<AppWallpaper | null>(null);
   const searchInputRef = useRef<TextInput>(null);
   const [activeTrack, setActiveTrack] = useState<Track | null>(null);
   const [actionTrack, setActionTrack] = useState<Track | null>(null);
@@ -545,7 +549,6 @@ export default function HomeScreen() {
     insets: { top: insets.top, bottom: insets.bottom, left: insets.left, right: insets.right },
     fontScale,
   }), [fontScale, insets.bottom, insets.left, insets.right, insets.top, isLandscape, layoutHeight, layoutWidth]);
-  const miniPlayerHeight = playerLayout.miniPlayerHeight;
   const layoutScale = getResponsiveLayoutScale(layoutWidth);
   const searchBoxHeight = 42 * layoutScale;
   const folderCardWidth = getResponsiveFolderCardWidth(layoutWidth, insets.left, insets.right);
@@ -678,9 +681,8 @@ export default function HomeScreen() {
     const expandedSize = morphNormalSize + (morphHeaderSize - morphNormalSize) * panel;
     const expandedRadius = PLAYER_COVER_RADIUS + (MINI_PLAYER_COVER_RADIUS - PLAYER_COVER_RADIUS) * panel;
     const miniProgress = Math.min(1, Math.max(0, collapse / 0.88));
-    const miniBarOffset = (1 - collapse) * (miniPlayerHeight + insets.bottom + 8);
     const x = expandedX + (morphMiniX - expandedX) * miniProgress;
-    const y = expandedY + (morphMiniY + miniBarOffset - expandedY) * miniProgress;
+    const y = expandedY + (morphMiniY - expandedY) * miniProgress;
     const size = expandedSize + (morphMiniSize - expandedSize) * miniProgress;
     const radius = expandedRadius + (MINI_PLAYER_COVER_RADIUS - expandedRadius) * miniProgress;
     const stateScale = 1 + (coverPlayScale.value - 1) * (1 - collapse) * (1 - panel);
@@ -697,20 +699,15 @@ export default function HomeScreen() {
         { scale },
       ],
     };
-  }, [coverPlayScale, insets.bottom, miniPlayerHeight, morphHeaderSize, morphHeaderX, morphHeaderY, morphHeight, morphMiniSize, morphMiniX, morphMiniY, morphNormalSize, morphNormalX, morphNormalY]);
+  }, [coverPlayScale, morphHeaderSize, morphHeaderX, morphHeaderY, morphHeight, morphMiniSize, morphMiniX, morphMiniY, morphNormalSize, morphNormalX, morphNormalY]);
   const miniPlayerContentAnimatedStyle = useAnimatedStyle(() => {
     const collapse = playerDismissOffset.value / Math.max(1, morphHeight);
     return { opacity: Math.min(1, Math.max(0, collapse)) };
   }, [morphHeight]);
   const miniPlayerCoverOverlayAnimatedStyle = useAnimatedStyle(() => {
     const collapse = Math.min(1, Math.max(0, playerDismissOffset.value / Math.max(1, morphHeight)));
-    const translateY = (1 - collapse) * (miniPlayerHeight + insets.bottom + 8);
-    return { opacity: collapse >= 0.88 ? 1 : 0, transform: [{ translateY }] };
-  }, [insets.bottom, miniPlayerHeight, morphHeight]);
-  const miniPlayerBarAnimatedStyle = useAnimatedStyle(() => {
-    const collapse = Math.min(1, Math.max(0, playerDismissOffset.value / Math.max(1, morphHeight)));
-    return { transform: [{ translateY: (1 - collapse) * (miniPlayerHeight + insets.bottom + 8) }] };
-  }, [insets.bottom, miniPlayerHeight, morphHeight]);
+    return { opacity: collapse >= 0.88 ? 1 : 0 };
+  }, [morphHeight]);
 
   useEffect(() => {
     setSpeedOptionsOpen(false);
@@ -885,6 +882,24 @@ export default function HomeScreen() {
   useEffect(() => {
     void AsyncStorage.setItem("one.favoriteTrackIds.v1", JSON.stringify(favoriteTrackIds)).catch(() => undefined);
   }, [favoriteTrackIds]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void AsyncStorage.getItem(APP_WALLPAPER_STORAGE_KEY)
+      .then(async (stored) => {
+        const wallpaper = parseStoredAppWallpaper(stored);
+        if (!wallpaper) return null;
+        const info = await FileSystem.getInfoAsync(wallpaper.uri).catch(() => null);
+        return info?.exists ? wallpaper : null;
+      })
+      .then((wallpaper) => {
+        if (cancelled) return;
+        setAppWallpaper(wallpaper);
+        if (!wallpaper) void AsyncStorage.removeItem(APP_WALLPAPER_STORAGE_KEY).catch(() => undefined);
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     if (Platform.OS === "web") return;
@@ -1382,6 +1397,81 @@ export default function HomeScreen() {
     setFavoriteTrackIds((items) => items.includes(track.id) ? items.filter((id) => id !== track.id) : [...items, track.id]);
   }
 
+  async function pickAppWallpaper() {
+    if (Platform.OS === "web") {
+      Alert.alert("Wallpaper", "A seleção de wallpaper está disponível no app para celular.");
+      return;
+    }
+    let copiedUri: string | null = null;
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images", "videos"],
+        allowsEditing: false,
+        quality: 1,
+        videoMaxDuration: 15,
+      });
+      if (result.canceled || !result.assets[0]) return;
+
+      const asset = result.assets[0];
+      const type = asset.type === "video" || asset.mimeType?.startsWith("video/") ? "video" : "photo";
+      const videoDuration = type === "video" ? asset.duration : undefined;
+      if (type === "video" && !isAllowedWallpaperVideoDuration(videoDuration)) {
+        Alert.alert("Vídeo muito longo", "Escolha um vídeo com duração de até 15 segundos para usar como wallpaper.");
+        return;
+      }
+
+      const documentsDirectory = FileSystem.documentDirectory;
+      if (!documentsDirectory) {
+        Alert.alert("Não foi possível salvar", "O armazenamento interno do app não está disponível.");
+        return;
+      }
+      const wallpaperDirectory = `${documentsDirectory}wallpapers/`;
+      const directoryInfo = await FileSystem.getInfoAsync(wallpaperDirectory).catch(() => null);
+      if (!directoryInfo?.exists) await FileSystem.makeDirectoryAsync(wallpaperDirectory, { intermediates: true });
+
+      const extensionFromUri = asset.uri.match(/\.(avif|heic|png|jpe?g|webp|mp4|mov|m4v|3gp)(?:[?#]|$)/i)?.[1]?.toLowerCase();
+      const extensionByMime: Record<string, string> = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+        "image/heic": "heic",
+        "video/mp4": "mp4",
+        "video/quicktime": "mov",
+        "video/x-m4v": "m4v",
+        "video/3gpp": "3gp",
+      };
+      const extension = extensionFromUri ?? (asset.mimeType ? extensionByMime[asset.mimeType.toLowerCase()] : undefined) ?? (type === "video" ? "mp4" : "jpg");
+      copiedUri = `${wallpaperDirectory}user-wallpaper-${Date.now()}.${extension}`;
+      await FileSystem.copyAsync({ from: asset.uri, to: copiedUri });
+
+      const nextWallpaper: AppWallpaper = type === "video"
+        ? { type, uri: copiedUri, durationMs: videoDuration as number }
+        : { type, uri: copiedUri };
+      await AsyncStorage.setItem(APP_WALLPAPER_STORAGE_KEY, JSON.stringify(nextWallpaper));
+      const previousUri = appWallpaper?.uri;
+      setAppWallpaper(nextWallpaper);
+      setSettingsOpen(false);
+      if (previousUri?.startsWith(wallpaperDirectory)) {
+        void FileSystem.deleteAsync(previousUri, { idempotent: true }).catch(() => undefined);
+      }
+    } catch {
+      if (copiedUri) void FileSystem.deleteAsync(copiedUri, { idempotent: true }).catch(() => undefined);
+      Alert.alert("Não foi possível definir o wallpaper", "Tente escolher outra foto ou um vídeo de até 15 segundos.");
+    }
+  }
+
+  async function removeAppWallpaper() {
+    try {
+      await AsyncStorage.removeItem(APP_WALLPAPER_STORAGE_KEY);
+      const previousUri = appWallpaper?.uri;
+      setAppWallpaper(null);
+      setSettingsOpen(false);
+      if (previousUri) void FileSystem.deleteAsync(previousUri, { idempotent: true }).catch(() => undefined);
+    } catch {
+      Alert.alert("Não foi possível remover", "Tente novamente para remover o wallpaper.");
+    }
+  }
+
   function setPlaybackRateWithPitch(rate: number) {
     applyPlaybackRateWithPitchShift(audioPlayer, rate);
   }
@@ -1412,6 +1502,7 @@ export default function HomeScreen() {
           artist: track.artist,
           album: "one",
           oneTrackId: track.id,
+          oneTrackFavorite: favoriteTrackIds.includes(track.id),
           artwork: { uri: track.coverUri ?? APP_LOGO_URI },
           duration: duration || track.duration || 0,
           color: "#28143f",
@@ -1419,7 +1510,7 @@ export default function HomeScreen() {
         } as Parameters<typeof mediaControl.MediaControl.updateMetadata>[0]);
       })
       .catch(() => undefined);
-  }, []);
+  }, [favoriteTrackIds]);
 
   syncMediaSessionRef.current = () => {
     const track = activeTrackRef.current;
@@ -1870,8 +1961,9 @@ export default function HomeScreen() {
         setPlayerFrame((current) => current && Math.abs(current.width - width) < 0.5 && Math.abs(current.height - height) < 0.5 ? current : { width, height });
       }}
     >
-    <ScreenContainer edges={["bottom"]} containerClassName="bg-black">
-        <View style={[styles.screen, isLandscape && styles.screenLandscape]}>
+      {appWallpaper && <AppWallpaperLayer wallpaper={appWallpaper} isActive={appState === "active"} />}
+      <ScreenContainer edges={["bottom"]} containerClassName={appWallpaper ? "bg-transparent" : "bg-black"}>
+        <View style={[styles.screen, appWallpaper && { backgroundColor: "transparent" }, isLandscape && styles.screenLandscape]}>
           <View style={[styles.header, { justifyContent: "flex-end" }]}>
           <View style={styles.headerActions}>
             {!searchOpen && <Animated.View
@@ -1912,6 +2004,9 @@ export default function HomeScreen() {
           version={Constants.expoConfig?.version ?? "1.0.0"}
           accentColor={wallpaperTheme.accentText}
           accentBorder={wallpaperTheme.accentBorder}
+          wallpaperType={appWallpaper?.type ?? null}
+          onPickWallpaper={pickAppWallpaper}
+          onRemoveWallpaper={removeAppWallpaper}
         />
         {loading ? <ActivityIndicator color="#fff" style={styles.loader} /> : visibleTracks.length === 0 ? (
           <ScrollView
@@ -1944,7 +2039,7 @@ export default function HomeScreen() {
         )}
       </View>
     </ScreenContainer>
-      {activeTrack && <ReanimatedAnimated.View {...miniPlayerResponder.panHandlers} style={[styles.miniPlayerBar, { height: playerLayout.miniPlayerHeight, bottom: insets.bottom, left: 0, right: 0, paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }, miniPlayerBarAnimatedStyle]}>
+      {activeTrack && <ReanimatedAnimated.View {...miniPlayerResponder.panHandlers} style={[styles.miniPlayerBar, { height: playerLayout.miniPlayerHeight, bottom: insets.bottom, left: 0, right: 0, paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }]}>
         <Pressable onPress={openPlayer} style={styles.miniPlayerTouch} accessibilityRole="button" accessibilityLabel={`Abrir player: ${activeTrack.title}`}>
           <View pointerEvents="none" style={styles.miniPlayerCoverSlot} />
           <ReanimatedAnimated.View style={[styles.miniPlayerInfo, miniPlayerContentAnimatedStyle]}>
@@ -1964,8 +2059,8 @@ export default function HomeScreen() {
         onTouchStart={(event) => { touchStartYRef.current = event.nativeEvent.pageY; }}
         {...playerVerticalResponder.panHandlers}
       >
-        <ReanimatedAnimated.View pointerEvents={isExpanded ? "auto" : "none"} accessibilityViewIsModal={isExpanded} style={[styles.playerScreen, { height: playerLayout.height }, playerSheetAnimatedStyle]}>
-          {Platform.OS === "android" ? (
+        <ReanimatedAnimated.View pointerEvents={isExpanded ? "auto" : "none"} accessibilityViewIsModal={isExpanded} style={[styles.playerScreen, { height: playerLayout.height, backgroundColor: appWallpaper ? "transparent" : "#000" }, playerSheetAnimatedStyle]}>
+          {!appWallpaper && (Platform.OS === "android" ? (
             <SpicyDynamicBackground
               style={StyleSheet.absoluteFillObject}
               coverUri={activeTrack.coverUri ?? APP_LOGO_URI}
@@ -1983,7 +2078,7 @@ export default function HomeScreen() {
               </Defs>
               <Rect x="0" y="0" width="100%" height="100%" fill="url(#one-player-gradient)" />
             </Svg>
-          )}
+          ))}
           <Animated.View pointerEvents={panelMode ? "auto" : "none"} style={[styles.playerPanelHeaderBar, { top: playerLayout.headerTop, height: playerLayout.headerHeight, left: desktopPanelLeft, right: desktopPanelRight, opacity: panelReveal }]}>
             <View style={[styles.playerPanelHeaderCoverSlot, { height: playerLayout.headerHeight }]} />
             <View style={styles.playerPanelHeaderText}>
@@ -2000,7 +2095,7 @@ export default function HomeScreen() {
               <Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Favoritar faixa" style={styles.playerPanelHeaderButton}>
                 <MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={19} color="#fff" />
               </Pressable>
-              <Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={[styles.playerPanelHeaderButton, { transform: [{ translateX: -6 }] }]}>
+              <Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={[styles.playerPanelHeaderButton, { transform: [{ translateX: -4 }] }]}>
                 <MaterialIcons name="more-vert" size={19} color="#fff" />
               </Pressable>
               <Pressable onPress={() => { setShowLyrics(false); setPlayerListMode(null); }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Voltar para o player" style={styles.playerPanelHeaderButton}>

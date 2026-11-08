@@ -9,6 +9,9 @@ export type PlayerSettingsPopoverProps = {
   version: string;
   accentColor: string;
   accentBorder: string;
+  wallpaperType: "photo" | "video" | null;
+  onPickWallpaper: () => void;
+  onRemoveWallpaper: () => void;
 };
 
 export function PlayerSettingsPopover({
@@ -17,13 +20,45 @@ export function PlayerSettingsPopover({
   version,
   accentColor,
   accentBorder,
+  wallpaperType,
+  onPickWallpaper,
+  onRemoveWallpaper,
 }: PlayerSettingsPopoverProps) {
   const { height } = useWindowDimensions();
   if (!visible) return null;
 
   return (
-    <View style={[styles.panel, { width, maxHeight: Math.max(96, height - 110), borderColor: accentBorder }]} accessibilityViewIsModal={false}>
+      <View style={[styles.panel, { width, maxHeight: Math.max(96, height - 110), borderColor: accentBorder }]} accessibilityViewIsModal={false}>
       <ScrollView contentContainerStyle={styles.panelContent} showsVerticalScrollIndicator={false}>
+      <Text style={styles.sectionTitle}>APARÊNCIA</Text>
+      <Pressable
+        onPress={onPickWallpaper}
+        accessibilityRole="button"
+        accessibilityLabel="Escolher wallpaper de foto ou vídeo de até 15 segundos"
+        style={({ pressed }) => [styles.wallpaperRow, pressed && styles.pressed]}
+      >
+        <MaterialIcons name="wallpaper" size={20} color={accentColor} />
+        <View style={styles.wallpaperText}>
+          <Text style={styles.label}>Wallpaper</Text>
+          <Text style={styles.hint}>
+            {wallpaperType ? `Ativo: ${wallpaperType === "video" ? "vídeo" : "foto"}` : "Foto ou vídeo • até 15 s"}
+          </Text>
+        </View>
+        <MaterialIcons name="add-photo-alternate" size={19} color="rgba(255,255,255,0.54)" />
+      </Pressable>
+      {wallpaperType && (
+        <Pressable
+          onPress={onRemoveWallpaper}
+          accessibilityRole="button"
+          accessibilityLabel="Remover wallpaper"
+          style={({ pressed }) => [styles.removeWallpaperRow, pressed && styles.pressed]}
+        >
+          <MaterialIcons name="delete-outline" size={18} color="rgba(255,255,255,0.58)" />
+          <Text style={styles.hint}>Remover wallpaper</Text>
+        </Pressable>
+      )}
+
+      <View style={styles.separator} />
       <Text style={styles.sectionTitle}>CONTATO OU REDES</Text>
       <Pressable
         onPress={() => { void Linking.openURL(INSTAGRAM_URL).catch(() => undefined); }}
@@ -71,6 +106,21 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 10,
   },
+  wallpaperRow: {
+    minHeight: 54,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  wallpaperText: { flex: 1, minWidth: 0, gap: 2 },
+  removeWallpaperRow: {
+    minHeight: 40,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingLeft: 30,
+  },
+  hint: { color: "rgba(255,255,255,0.5)", fontSize: 11 },
   label: {
     color: "rgba(255,255,255,0.9)",
     fontSize: 13,

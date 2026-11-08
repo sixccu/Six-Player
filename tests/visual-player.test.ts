@@ -109,8 +109,12 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('progressToolbar: { height: 33, flexDirection: "row", alignItems: "center", gap: 8 }');
     expect(playerSource).toContain("const miniProgress = Math.min(1, Math.max(0, collapse / 0.88));");
     expect(playerSource).toContain("const miniArtworkVisible = collapse >= 0.88 ? 0 : 1;");
-    expect(playerSource).toContain("opacity: collapse >= 0.88 ? 1 : 0, transform: [{ translateY }]");
+    expect(playerSource).toContain("return { opacity: collapse >= 0.88 ? 1 : 0 }");
     expect(playerSource).toContain("miniPlayerCoverOverlayAnimatedStyle");
+    expect(playerSource).not.toContain("miniPlayerBarAnimatedStyle");
+    expect(playerSource).toContain("AppWallpaperLayer wallpaper={appWallpaper}");
+    expect(playerSource).toContain('videoMaxDuration: 15');
+    expect(settingsSource).toContain("Escolher wallpaper de foto ou vídeo de até 15 segundos");
     expect(playerSource).toContain("<SpicyDynamicBackground");
     expect(playerSource).toContain("animationEnabled={isExpanded && appState === \"active\"}");
     expect(playerSource).toContain("miniPlayerBar: { position: \"absolute\", left: 0, right: 0, bottom: 0, zIndex: 50, elevation: 8");
@@ -187,8 +191,8 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("sourceTransitionQueueRef");
     expect(playerSource).toContain("const coverMorphAnimatedStyle = useAnimatedStyle");
     expect(playerSource).toContain("const miniProgress = Math.min(1, Math.max(0, collapse / 0.88));");
-    expect(playerSource).toContain("const miniBarOffset = (1 - collapse) * (miniPlayerHeight + insets.bottom + 8);");
-    expect(playerSource).toContain("morphMiniY + miniBarOffset - expandedY");
+    expect(playerSource).toContain("const y = expandedY + (morphMiniY - expandedY) * miniProgress;");
+    expect(playerSource).not.toContain("miniBarOffset");
     expect(playerSource).toContain("const x = expandedX + (morphMiniX - expandedX) * miniProgress;");
     expect(playerSource).toContain("borderRadius: radius / scale");
     expect(playerSource).not.toContain("setCoverLayout");
@@ -214,7 +218,9 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain('id: "player", title: "Player"');
     expect(playerSource).toContain("styles.miniPlayerBar");
     expect(playerSource).toContain("miniPlayerContentAnimatedStyle");
-    expect(playerSource).toContain("miniPlayerBarAnimatedStyle");
+    expect(playerSource).not.toContain("miniPlayerBarAnimatedStyle");
+    expect(playerSource).toContain('styles.playerPanelHeaderButton, { transform: [{ translateX: -4 }] }');
+    expect(playerSource).toContain('styles.playerUtilityButton, { transform: [{ translateX: -6 }] }');
     expect(playerSource).toContain('backgroundColor: "#111111"');
     expect(playerSource).toContain("const miniPlayerResponder = useMemo");
     expect(playerSource).toContain("if (offset < height * 0.5 || gesture.vy < -0.6) animatePlayerOpenRef.current();");

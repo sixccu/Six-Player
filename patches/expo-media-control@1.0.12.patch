@@ -1,23 +1,5 @@
-diff --git a/android/src/main/java/expo/modules/mediacontrol/ExpoMediaControlModule.kt b/android/src/main/java/expo/modules/mediacontrol/ExpoMediaControlModule.kt
-index cbbbf5a..28f2861 100644
---- a/android/src/main/java/expo/modules/mediacontrol/ExpoMediaControlModule.kt
-+++ b/android/src/main/java/expo/modules/mediacontrol/ExpoMediaControlModule.kt
-@@ -21,0 +22 @@ import java.util.concurrent.ConcurrentHashMap
-+import java.util.concurrent.ConcurrentLinkedQueue
-@@ -154,0 +156,2 @@ class ExpoMediaControlModule : Module() {
-+    // one:queued-media-events
-+    private val pendingMediaEvents = ConcurrentLinkedQueue<Pair<String, Map<String, Any>?>>()
-@@ -159 +162,2 @@ class ExpoMediaControlModule : Module() {
--        moduleInstance?.handleMediaCommand(command, data)
-+        val instance = moduleInstance
-+        if (instance == null) pendingMediaEvents.offer(Pair(command, data)) else instance.handleMediaCommand(command, data)
-@@ -178,0 +183,4 @@ class ExpoMediaControlModule : Module() {
-+        while (true) {
-+          val pending = pendingMediaEvents.poll() ?: break
-+          moduleInstance?.handleMediaCommand(pending.first, pending.second)
-+        }
 diff --git a/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt b/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt
-index d234e79..512266b 100644
+index 7fd66a1..b6041b1 100644
 --- a/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt
 +++ b/android/src/main/java/expo/modules/mediacontrol/MediaPlaybackService.kt
 @@ -55,0 +56 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
@@ -25,15 +7,16 @@ index d234e79..512266b 100644
 @@ -57,0 +59,2 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 +    const val ACTION_FAVORITE = "expo.modules.mediacontrol.FAVORITE"
 +    const val ACTION_DISMISS = "expo.modules.mediacontrol.DISMISS"
-@@ -73,0 +77,2 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+@@ -73,0 +77,3 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 +  private var notificationDismissed = false
 +  private var dismissedTrackId: String? = null
-@@ -97,0 +103 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
++  private var currentTrackIsFavorite = false
+@@ -97,0 +104 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 +        ACTION_SHUFFLE -> sendEventToModule("shuffle", null)
-@@ -99,0 +106,2 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+@@ -99,0 +107,2 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 +        ACTION_FAVORITE -> sendEventToModule("favorite", null)
 +        ACTION_DISMISS -> dismissNotificationKeepPlayback()
-@@ -117,0 +126,11 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+@@ -117,0 +127,11 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 +    try {
 +      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
 +        stopForeground(STOP_FOREGROUND_REMOVE)
@@ -45,7 +28,7 @@ index d234e79..512266b 100644
 +    } catch (e: Exception) {
 +      println("⚠️ Failed to remove media notification: ${e.message}")
 +    }
-@@ -277,2 +296,8 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+@@ -284,2 +304,8 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 -        // Stop foreground service and reset flag
 -        stopForeground(false)
 +        // Stop foreground service only after an explicit STOP command.
@@ -56,7 +39,7 @@ index d234e79..512266b 100644
 +          stopForeground(true)
 +        }
 +        notificationManager.cancel(NOTIFICATION_ID)
-@@ -303,0 +329,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+@@ -310,0 +337,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 +    override fun onCustomAction(action: String, extras: Bundle?) {
 +      when (action) {
 +        ACTION_FAVORITE -> sendEventToModule("favorite", null)
@@ -64,55 +47,54 @@ index d234e79..512266b 100644
 +      }
 +    }
 +
-@@ -375,0 +408,6 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+@@ -382,0 +416,9 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 +    val incomingTrackId = metadata["oneTrackId"]?.toString()
++    val incomingFavoriteState = metadata["oneTrackFavorite"] as? Boolean ?: false
++    val favoriteStateChanged = currentTrackIsFavorite != incomingFavoriteState
++    currentTrackIsFavorite = incomingFavoriteState
 +    if (notificationDismissed && incomingTrackId != dismissedTrackId) {
 +      notificationDismissed = false
 +      dismissedTrackId = null
 +    }
 +    if (!notificationDismissed) mediaSession.isActive = true
-@@ -380,0 +419,3 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+@@ -387,0 +430,3 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 +    metadata["oneTrackId"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID, it.toString()) }
 +    metadata["title"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, it.toString()) }
 +    metadata["artist"]?.let { builder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, it.toString()) }
-@@ -410 +451 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
--                builder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, bitmap)
-+                builder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, fitNotificationArtwork(bitmap))
-@@ -461,3 +502,2 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+@@ -436,0 +482 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
++    if (favoriteStateChanged) updatePlaybackState()
+@@ -502,3 +548,4 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 -    // Use the stored playback rate which reflects actual playback speed
 -    // This allows Android to calculate progress correctly between updates
 -    stateBuilder
 +    // Use a fresh builder so custom notification actions cannot accumulate.
++    val favoriteActionIcon = if (currentTrackIsFavorite) R.drawable.one_favorite_on else R.drawable.one_favorite_off
++    val favoriteActionLabel = if (currentTrackIsFavorite) "Remover dos favoritos" else "Adicionar aos favoritos"
 +    stateBuilder = PlaybackStateCompat.Builder()
-@@ -465,0 +506,2 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
-+      .addCustomAction(ACTION_FAVORITE, "Favoritar", android.R.drawable.btn_star_big_off)
+@@ -506,0 +554,2 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
++      .addCustomAction(ACTION_FAVORITE, favoriteActionLabel, favoriteActionIcon)
 +      .addCustomAction(ACTION_DISMISS, "Dispensar", android.R.drawable.ic_menu_close_clear_cancel)
-@@ -479,2 +521 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+@@ -521,2 +570 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 -        PlaybackStateCompat.ACTION_REWIND or
 -        PlaybackStateCompat.ACTION_SET_RATING
 +        PlaybackStateCompat.ACTION_REWIND
-@@ -494 +534,0 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
--        "setRating" -> PlaybackStateCompat.ACTION_SET_RATING
-@@ -536,2 +576,2 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
--      .setContentTitle(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_TITLE) ?: "Unknown")
--      .setContentText(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_ARTIST) ?: "Unknown Artist")
-+      .setContentTitle(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE) ?: mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_TITLE) ?: "Unknown")
-+      .setContentText(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE) ?: mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_ARTIST) ?: "Unknown Artist")
-@@ -546,0 +587 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
-+    builder.addAction(android.R.drawable.btn_star_big_off, "Favoritar", createPendingIntent(ACTION_FAVORITE))
-@@ -552 +593 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+@@ -588,0 +637,3 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
++    val favoriteActionIcon = if (currentTrackIsFavorite) R.drawable.one_favorite_on else R.drawable.one_favorite_off
++    val favoriteActionLabel = if (currentTrackIsFavorite) "Remover dos favoritos" else "Adicionar aos favoritos"
++    builder.addAction(favoriteActionIcon, favoriteActionLabel, createPendingIntent(ACTION_FAVORITE))
+@@ -593 +644 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 -        .setCancelButtonIntent(createPendingIntent(ACTION_STOP))
 +        .setCancelButtonIntent(createPendingIntent(ACTION_DISMISS))
-@@ -562,0 +604 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+@@ -603,0 +655 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 +    if (notificationDismissed) return
-@@ -604,2 +646 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+@@ -648,2 +700 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 -            "playPause", "previousTrack", "nextTrack",
 -            "skipForward", "skipBackward", "stop"
 +            "playPause", "previousTrack", "nextTrack", "shuffle", "stop"
-@@ -613 +654 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+@@ -657 +708 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 -      listOf("previousTrack", "playPause", "nextTrack")
 +      listOf("previousTrack", "playPause", "nextTrack", "shuffle")
-@@ -649,0 +691,9 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+@@ -693,0 +745,9 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 +        "shuffle" -> {
 +          builder.addAction(
 +            android.R.drawable.ic_menu_rotate,
@@ -122,7 +104,7 @@ index d234e79..512266b 100644
 +          addedCommands.add("shuffle")
 +        }
 +
-@@ -679,0 +730,24 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+@@ -723,0 +784,24 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 +  private fun dismissNotificationKeepPlayback() {
 +    notificationDismissed = true
 +    dismissedTrackId = mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID)
@@ -147,11 +129,11 @@ index d234e79..512266b 100644
 +    }
 +  }
 +
-@@ -774,0 +849,3 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+@@ -818,0 +903,3 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 +      addAction(ACTION_SHUFFLE)
 +      addAction(ACTION_FAVORITE)
 +      addAction(ACTION_DISMISS)
-@@ -801,0 +879,10 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
+@@ -855,0 +943,12 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 +  private fun fitNotificationArtwork(bitmap: Bitmap): Bitmap {
 +    return try {
 +      val side = minOf(bitmap.width, bitmap.height)
@@ -162,9 +144,40 @@ index d234e79..512266b 100644
 +    } catch (_: Exception) { bitmap }
 +  }
 +
-@@ -811,0 +899,2 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 +        } else if (uri.startsWith("file://")) {
 +          android.graphics.BitmapFactory.decodeFile(android.net.Uri.parse(uri).path)
+diff --git a/android/src/main/res/drawable/one_favorite_off.xml b/android/src/main/res/drawable/one_favorite_off.xml
+new file mode 100644
+index 0000000..7590522
+--- /dev/null
++++ b/android/src/main/res/drawable/one_favorite_off.xml
+@@ -0,0 +1,11 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="#00000000"
++        android:strokeColor="#8A8A8A"
++        android:strokeWidth="1.7"
++        android:pathData="M22,9.24l-7.19,-0.62L12,2 9.19,8.63 2,9.24l5.46,4.73L5.82,21 12,17.27 18.18,21l-1.63,-7.03L22,9.24z" />
++</vector>
+diff --git a/android/src/main/res/drawable/one_favorite_on.xml b/android/src/main/res/drawable/one_favorite_on.xml
+new file mode 100644
+index 0000000..a1414d1
+--- /dev/null
++++ b/android/src/main/res/drawable/one_favorite_on.xml
+@@ -0,0 +1,9 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="#FFFFFFFF"
++        android:pathData="M22,9.24l-7.19,-0.62L12,2 9.19,8.63 2,9.24l5.46,4.73L5.82,21 12,17.27 18.18,21l-1.63,-7.03L22,9.24z" />
++</vector>
 diff --git a/build/ExpoMediaControlModule.d.ts b/build/ExpoMediaControlModule.d.ts
 index 12505aa..3d37dda 100644
 --- a/build/ExpoMediaControlModule.d.ts

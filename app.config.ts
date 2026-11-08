@@ -97,6 +97,21 @@ const config: ExpoConfig = {
     "./plugins/with-android-resizable-activity.cjs",
     "expo-router",
     "expo-screen-orientation",
+    [
+      "expo-image-picker",
+      {
+        photosPermission: "Permitir que One use a foto ou o vídeo que você escolher como wallpaper.",
+        cameraPermission: false,
+        microphonePermission: false,
+      },
+    ],
+    [
+      "expo-video",
+      {
+        supportsBackgroundPlayback: false,
+        supportsPictureInPicture: false,
+      },
+    ],
     "expo-asset",
     "expo-font",
     "expo-web-browser",
