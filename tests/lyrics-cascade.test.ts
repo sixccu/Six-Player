@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { getLyricsCenteredScrollOffset, getLyricsEdgePadding, getLyricsScrollTarget } from "../lib/lyrics-cascade";
+import { getLyricsCenteredScrollOffset, getLyricsEdgePadding, getLyricsInterpolatedScrollOffset } from "../lib/lyrics-cascade";
 import { LYRICS_FOCUS_RATIO } from "../lib/lyrics-motion";
 
-describe("stable lyrics focus and scroll", () => {
+describe("continuous lyrics focus and scroll", () => {
   it("keeps the active lyric close to the top at a single 10% focus point", () => {
     expect(LYRICS_FOCUS_RATIO).toBe(0.1);
     const viewportHeight = 500;
@@ -12,16 +12,22 @@ describe("stable lyrics focus and scroll", () => {
     expect(lineCenter - scrollOffset).toBe(50);
   });
 
-  it("clamps the active lyric to the available content at both edges", () => {
+  it("clamps the active lyric to available content at both edges", () => {
     expect(getLyricsCenteredScrollOffset(30, 500, 900)).toBe(0);
     expect(getLyricsCenteredScrollOffset(1200, 500, 700)).toBe(700);
     expect(getLyricsCenteredScrollOffset(Number.NaN, 500, 700)).toBe(0);
   });
 
-  it("never reverses automatic forward scrolling but allows a backward seek", () => {
-    expect(getLyricsScrollTarget(240, 300, 315, 900, false)).toBe(315);
-    expect(getLyricsScrollTarget(240, 300, 315, 900, true)).toBe(240);
-    expect(getLyricsScrollTarget(340, 300, 315, 900, false)).toBe(340);
+  it("moves the complete lyric list continuously between two LRCLIB timestamps", () => {
+    expect(getLyricsInterpolatedScrollOffset(100, 220, 10, 12, 10)).toBe(100);
+    expect(getLyricsInterpolatedScrollOffset(100, 220, 10, 12, 11)).toBe(160);
+    expect(getLyricsInterpolatedScrollOffset(100, 220, 10, 12, 12)).toBe(220);
+    expect(getLyricsInterpolatedScrollOffset(100, 220, 10, 12, 15)).toBe(220);
+  });
+
+  it("holds the current position when timestamps are invalid or identical", () => {
+    expect(getLyricsInterpolatedScrollOffset(40, 80, 5, 5, 5)).toBe(40);
+    expect(getLyricsInterpolatedScrollOffset(40, 80, 5, 7, Number.NaN)).toBe(40);
   });
 
   it("adds only the padding needed for the first and last row to reach focus", () => {

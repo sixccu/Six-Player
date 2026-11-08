@@ -525,6 +525,7 @@ export default function HomeScreen() {
   const panelProgress = useSharedValue(0);
   const coverPlayScale = useSharedValue(1);
   const playerDismissOffset = useSharedValue(windowHeight);
+  const lyricsAudioClock = useSharedValue(0);
   const [isExpanded, setIsExpanded] = useState(false);
   const isExpandedRef = useRef(false);
   const [appState, setAppState] = useState(AppState.currentState);
@@ -2046,10 +2047,15 @@ export default function HomeScreen() {
               loading={lyricsLoading}
               error={lyricsError ?? undefined}
               onRetry={retryLyrics}
+              audioClock={lyricsAudioClock}
               accentColor={wallpaperTheme.accentText}
               compact
               onSeek={seekToLyric}
+              trackId={activeTrack.id}
               currentTime={displayedCurrentTime}
+              isPlaying={Boolean(status?.playing)}
+              isSeeking={seekPreviewTime !== null}
+              playbackRate={playbackSpeed}
             />}
           </Animated.View>
         </ReanimatedAnimated.View>
