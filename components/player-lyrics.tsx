@@ -1,19 +1,16 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ElementRef } from "react";
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
-import ReanimatedAnimated, { cancelAnimation, Easing as ReanimatedEasing, scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
-import { getActiveLyricIndex, getNextLyricTimestamp, type LyricsLine, type LyricsResult } from "@/lib/lyrics";
-import { getLyricsCenteredScrollOffset, getLyricsEdgePadding, getLyricsInterpolatedScrollOffset, LYRICS_COMPACT_ROW_HEIGHT } from "@/lib/lyrics-cascade";
-import { planLyricsClockTransition, type LyricsClockSample } from "@/lib/lyrics-clock";
-import { getLyricsBottomPadding } from "@/lib/lyrics-motion";
+import ReanimatedAnimated, { cancelAnimation, Easing as ReanimatedEasing, scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from "react-native-reanimated";
+import { getActiveLyricIndex, type LyricsLine, type LyricsResult } from "@/lib/lyrics";
+import { getLyricsCenteredScrollOffset, getLyricsEdgePadding, getLyricsScrollTarget, LYRICS_COMPACT_ROW_HEIGHT } from "@/lib/lyrics-cascade";
+import { getLyricsBottomPadding, getLyricsTransitionDuration } from "@/lib/lyrics-motion";
 
 export type PlayerLyricsProps = {
   result: LyricsResult | null;
   loading: boolean;
   /** Timestamped line index derived from the native playback clock. */
   activeIndex: number;
-  /** Native audio time interpolated on the UI thread between playback status events. */
-  audioClock: SharedValue<number>;
   accentColor: string;
   compact?: boolean;
   error?: string;
@@ -22,11 +19,7 @@ export type PlayerLyricsProps = {
 };
 
 type ActiveLyricsPanelProps = Omit<PlayerLyricsProps, "activeIndex"> & {
-  trackId: string | null;
   currentTime: number;
-  isPlaying: boolean;
-  isSeeking: boolean;
-  playbackRate: number;
 };
 type LineLayout = { y: number; height: number };
 type LyricScrollView = ElementRef<typeof ReanimatedAnimated.ScrollView>;
@@ -68,99 +61,72 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, 
     : <View onLayout={onLayout} style={lineStyle}>{text}</View>;
 });
 
-/** Derive the active cue and smooth the native audio clock for continuous list movement. */
-export const ActiveLyricsPanel = memo(function ActiveLyricsPanel({ result, loading, audioClock, accentColor, compact = false, error, onRetry, onSeek, trackId, currentTime, isPlaying, isSeeking, playbackRate }: ActiveLyricsPanelProps) {
-  const previousSample = useRef<LyricsClockSample | null>(null);
+/** Derive the active LRCLIB cue from the latest native playback position. */
+export const ActiveLyricsPanel = memo(function ActiveLyricsPanel({ result, loading, accentColor, compact = false, error, onRetry, onSeek, currentTime }: ActiveLyricsPanelProps) {
   const lines = result?.lines ?? EMPTY_LINES;
   const safeTime = Number.isFinite(currentTime) ? Math.max(0, currentTime) : 0;
   const activeIndex = useMemo(() => getActiveLyricIndex(lines, safeTime), [lines, safeTime]);
-
-  useEffect(() => {
-    const transition = planLyricsClockTransition(
-      previousSample.current,
-      { trackId, time: safeTime, wallTime: Date.now() },
-      isPlaying,
-      isSeeking,
-      playbackRate,
-    );
-    cancelAnimation(audioClock);
-    audioClock.value = transition.shouldAnimate
-      ? withTiming(safeTime, { duration: transition.durationMs, easing: ReanimatedEasing.linear })
-      : safeTime;
-    previousSample.current = transition.sample;
-  }, [audioClock, isPlaying, isSeeking, playbackRate, safeTime, trackId]);
-
-  useEffect(() => () => {
-    cancelAnimation(audioClock);
-    previousSample.current = null;
-  }, [audioClock]);
-
-  return <PlayerLyrics result={result} loading={loading} activeIndex={activeIndex} audioClock={audioClock} accentColor={accentColor} compact={compact} error={error} onRetry={onRetry} onSeek={onSeek} />;
+  return <PlayerLyrics result={result} loading={loading} activeIndex={activeIndex} accentColor={accentColor} compact={compact} error={error} onRetry={onRetry} onSeek={onSeek} />;
 });
 
-export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, activeIndex, audioClock, accentColor, compact = false, error, onRetry, onSeek }: PlayerLyricsProps) {
+export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, activeIndex, accentColor, compact = false, error, onRetry, onSeek }: PlayerLyricsProps) {
   const scrollRef = useAnimatedRef<LyricScrollView>();
-  const startScrollOffset = useSharedValue(0);
-  const endScrollOffset = useSharedValue(0);
-  const startLineTime = useSharedValue(0);
-  const endLineTime = useSharedValue(0);
-  const isManualScrolling = useSharedValue(false);
+  const targetScrollOffset = useSharedValue(0);
+  const currentScrollOffset = useSharedValue(0);
   const scrollHandler = useAnimatedScrollHandler({
-    onBeginDrag: () => { isManualScrolling.value = true; },
-    onEndDrag: () => { isManualScrolling.value = false; },
-    onMomentumEnd: () => { isManualScrolling.value = false; },
+    onScroll: (event) => { currentScrollOffset.value = event.contentOffset.y; },
+    onBeginDrag: () => {
+      cancelAnimation(targetScrollOffset);
+      targetScrollOffset.value = currentScrollOffset.value;
+    },
   });
   useDerivedValue(() => {
-    if (isManualScrolling.value) return;
-    const offset = getLyricsInterpolatedScrollOffset(
-      startScrollOffset.value,
-      endScrollOffset.value,
-      startLineTime.value,
-      endLineTime.value,
-      audioClock.value,
-    );
-    scrollTo(scrollRef, 0, offset, false);
+    scrollTo(scrollRef, 0, targetScrollOffset.value, false);
   });
   const lineLayouts = useRef<LineLayout[]>([]);
   const viewportHeight = useRef(0);
   const contentHeight = useRef(0);
+  const lastAutoScrolledIndex = useRef(-1);
+  const lastCenteredViewportHeight = useRef(0);
   const [measuredViewportHeight, setMeasuredViewportHeight] = useState(0);
   const [layoutRevision, setLayoutRevision] = useState(0);
+  const lastCenteredLayoutRevision = useRef(-1);
   const lines = result?.lines ?? EMPTY_LINES;
   const syncedMode = Boolean(result?.synced);
-  const nextLineTime = activeIndex >= 0 && syncedMode ? getNextLyricTimestamp(lines, activeIndex) : null;
-  const nextLineIndex = nextLineTime === null ? -1 : lines.findIndex((line, index) => index > activeIndex && line.time === nextLineTime);
   const compactEdgePadding = useMemo(() => getLyricsEdgePadding(measuredViewportHeight), [measuredViewportHeight]);
+  const scrollTransitionDuration = getLyricsTransitionDuration(activeIndex);
 
   useLayoutEffect(() => {
     lineLayouts.current = [];
     contentHeight.current = 0;
-    startScrollOffset.value = 0;
-    endScrollOffset.value = 0;
-    startLineTime.value = 0;
-    endLineTime.value = 0;
-    isManualScrolling.value = false;
-  }, [endLineTime, endScrollOffset, isManualScrolling, result?.syncedText, result?.plainText, result?.synced, startLineTime, startScrollOffset]);
+    lastAutoScrolledIndex.current = -1;
+    lastCenteredViewportHeight.current = 0;
+    lastCenteredLayoutRevision.current = -1;
+    targetScrollOffset.value = 0;
+    currentScrollOffset.value = 0;
+  }, [currentScrollOffset, result?.syncedText, result?.plainText, result?.synced, targetScrollOffset]);
 
   useLayoutEffect(() => {
-    if (activeIndex < 0 || !syncedMode) {
-      startScrollOffset.value = 0;
-      endScrollOffset.value = 0;
-      startLineTime.value = 0;
-      endLineTime.value = 0;
-      return;
-    }
+    if (activeIndex < 0 || !syncedMode) return;
     const layout = lineLayouts.current[activeIndex];
     if (!layout || viewportHeight.current <= 0) return;
+    if (activeIndex === lastAutoScrolledIndex.current
+      && lastCenteredViewportHeight.current === viewportHeight.current
+      && lastCenteredLayoutRevision.current === layoutRevision) return;
+    const lineCenter = layout.y + layout.height / 2;
     const maxScroll = Math.max(0, contentHeight.current - viewportHeight.current);
-    const activeCenter = layout.y + layout.height / 2;
-    const nextLayout = nextLineIndex >= 0 ? lineLayouts.current[nextLineIndex] : undefined;
-    const nextCenter = nextLayout ? nextLayout.y + nextLayout.height / 2 : activeCenter;
-    startScrollOffset.value = getLyricsCenteredScrollOffset(activeCenter, viewportHeight.current, maxScroll);
-    endScrollOffset.value = getLyricsCenteredScrollOffset(nextCenter, viewportHeight.current, maxScroll);
-    startLineTime.value = lines[activeIndex].time;
-    endLineTime.value = nextLineTime ?? lines[activeIndex].time;
-  }, [activeIndex, layoutRevision, measuredViewportHeight, nextLineIndex, nextLineTime, result?.syncedText, result?.plainText, result?.synced, startLineTime, endLineTime, startScrollOffset, endScrollOffset, syncedMode, lines]);
+    // Let the ScrollView do all vertical motion; rows never translate independently.
+    const desiredTarget = getLyricsCenteredScrollOffset(lineCenter, viewportHeight.current, maxScroll);
+    const allowBackward = lastAutoScrolledIndex.current < 0
+      || activeIndex < lastAutoScrolledIndex.current
+      || lastCenteredViewportHeight.current !== viewportHeight.current;
+    const target = getLyricsScrollTarget(desiredTarget, currentScrollOffset.value, targetScrollOffset.value, maxScroll, allowBackward);
+    lastAutoScrolledIndex.current = activeIndex;
+    lastCenteredViewportHeight.current = viewportHeight.current;
+    lastCenteredLayoutRevision.current = layoutRevision;
+    cancelAnimation(targetScrollOffset);
+    targetScrollOffset.value = withTiming(target, { duration: scrollTransitionDuration, easing: ReanimatedEasing.out(ReanimatedEasing.cubic) });
+  }, [activeIndex, currentScrollOffset, layoutRevision, measuredViewportHeight, result?.syncedText, result?.plainText, result?.synced, syncedMode, scrollTransitionDuration, targetScrollOffset]);
 
   return (
     <View style={[styles.container, compact && styles.compactContainer]}>
@@ -192,7 +158,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
                   const { y, height } = event.nativeEvent.layout;
                   const previous = lineLayouts.current[index];
                   lineLayouts.current[index] = { y, height };
-                  if ((index === activeIndex || index === nextLineIndex) && (!previous || Math.abs(previous.y - y) > 1 || Math.abs(previous.height - height) > 1)) {
+                  if (index === activeIndex && (!previous || Math.abs(previous.y - y) > 1 || Math.abs(previous.height - height) > 1)) {
                     setLayoutRevision((revision) => revision + 1);
                   }
                 };

@@ -10,6 +10,7 @@ const appSettingsSource = readFileSync("app/settings.tsx", "utf8");
 const themeLabSource = readFileSync("app/dev/theme-lab.tsx", "utf8");
 const fluidPreviewSource = readFileSync("app/dev/fluid-preview.tsx", "utf8");
 const rootLayoutSource = readFileSync("app/_layout.tsx", "utf8");
+const screenContainerSource = readFileSync("components/screen-container.tsx", "utf8");
 const appConfigSource = readFileSync("app.config.ts", "utf8");
 const androidResizablePluginSource = readFileSync("plugins/with-android-resizable-activity.cjs", "utf8");
 
@@ -90,6 +91,8 @@ describe("Android responsive layout profiles", () => {
     expect(getResponsiveFolderCardWidth(148, 16, 16)).toBe(72);
     expect(getResponsiveFolderCardWidth(360)).toBe(151);
     expect(homeSource).toContain("const layoutWidth = Math.max(1, playerFrame?.width ?? windowWidth)");
+    expect(homeSource).toContain("Math.abs(current.width - windowWidth) <= 1");
+    expect(homeSource).toContain("Math.abs(current.height - windowHeight) <= 1");
     expect(homeSource).toContain("const layoutScale = getResponsiveLayoutScale(layoutWidth)");
     expect(homeSource).toContain("getResponsiveFolderCardWidth(layoutWidth, insets.left, insets.right)");
     expect(homeSource).toContain("const searchWidth = Math.min(190, Math.max(96, layoutWidth - insets.left - insets.right - 104)) * layoutScale;");
@@ -99,7 +102,9 @@ describe("Android responsive layout profiles", () => {
     expect(homeSource).toContain("size={21 * layoutScale}");
     expect(homeSource).toContain("fontSize: 18 * layoutScale");
     expect(homeSource).toContain("maxHeight: Math.max(180, layoutHeight - insets.top - 24)");
-    expect(rootLayoutSource).toContain('GestureHandlerRootView style={{ flex: 1, width: "100%", minWidth: 0 }}');
+    expect(rootLayoutSource).toContain('GestureHandlerRootView style={{ flex: 1, width: "100%", minWidth: 0, minHeight: 0 }}');
+    expect(screenContainerSource).toContain('fillWindow: { flex: 1, width: "100%", minWidth: 0, minHeight: 0 }');
+    expect(screenContainerSource).toContain("style={[styles.fillWindow, style]}");
     expect(appConfigSource).toContain('"./plugins/with-android-resizable-activity.cjs"');
     expect(androidResizablePluginSource).toContain('application.$["android:resizeableActivity"] = "true"');
     expect(androidResizablePluginSource).toContain('mainActivity.$["android:resizeableActivity"] = "true"');
