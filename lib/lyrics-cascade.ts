@@ -1,25 +1,16 @@
 import { LYRICS_FOCUS_RATIO } from "./lyrics-motion";
 
-export const LYRICS_CASCADE_MAX_DISTANCE = 7;
-export const LYRICS_CASCADE_STEP_MS = 90;
-export const LYRICS_CASCADE_RISE_PX = 48;
-export const LYRICS_CASCADE_PREPARE_PX = 32;
 export const LYRICS_COMPACT_ROW_HEIGHT = 104;
 
-/** Delay, in milliseconds, for an upcoming lyric row to begin its upward entrance. */
-export function getLyricsCascadeDelay(lineIndex: number, activeIndex: number) {
-  const distance = lineIndex - activeIndex;
-  if (!Number.isInteger(lineIndex) || !Number.isInteger(activeIndex) || activeIndex < 0 || distance <= 0 || distance > LYRICS_CASCADE_MAX_DISTANCE) return 0;
-  return distance * LYRICS_CASCADE_STEP_MS;
+/** Scroll offset that places the active row at one stable upper focus point. */
+export function getLyricsCenteredScrollOffset(lineCenter: number, viewportHeight: number, maxScroll: number) {
+  const desiredCenter = Math.max(0, viewportHeight) * LYRICS_FOCUS_RATIO;
+  const safeOffset = Number.isFinite(lineCenter) ? lineCenter - desiredCenter : 0;
+  const safeMax = Number.isFinite(maxScroll) ? Math.max(0, maxScroll) : 0;
+  return Math.min(safeMax, Math.max(0, safeOffset));
 }
 
-/** True only when a row newly enters the delayed cascade or playback seeks backward. */
-export function shouldStartLyricsCascadeEntrance(previousActiveIndex: number | null, activeIndex: number, wasUpcoming: boolean, isUpcoming: boolean) {
-  const movedBackward = previousActiveIndex !== null && activeIndex < previousActiveIndex;
-  return isUpcoming && (!wasUpcoming || movedBackward);
-}
-
-/** Keeps automatic scrolling from reversing while playback advances; backward seeks may recenter freely. */
+/** Keeps forward playback moving upward while allowing an intentional backward seek. */
 export function getLyricsScrollTarget(desiredOffset: number, currentOffset: number, animatedOffset: number, maxScroll: number, allowBackward: boolean) {
   const safeMax = Number.isFinite(maxScroll) ? Math.max(0, maxScroll) : 0;
   const safeDesired = Number.isFinite(desiredOffset) ? Math.max(0, desiredOffset) : 0;
@@ -30,19 +21,13 @@ export function getLyricsScrollTarget(desiredOffset: number, currentOffset: numb
   return Math.min(safeMax, Math.max(boundedDesired, safeCurrent, safeAnimated));
 }
 
-/** Scroll offset that places the translated active row near the upper third of the lyrics panel. */
-export function getLyricsCenteredScrollOffset(lineCenter: number, viewportHeight: number, maxScroll: number) {
-  const desiredCenter = Math.max(0, viewportHeight) * LYRICS_FOCUS_RATIO;
-  const offset = lineCenter - LYRICS_CASCADE_RISE_PX - desiredCenter;
-  return Math.min(Math.max(0, maxScroll), Math.max(0, offset));
-}
-
-/** Extra breathing room lets the first and last compact lyric rows reach the raised target. */
+/** Edge room lets the first and last rows reach the same upper focus position. */
 export function getLyricsEdgePadding(viewportHeight: number) {
   if (!Number.isFinite(viewportHeight) || viewportHeight <= 0) return { paddingTop: 8, paddingBottom: 40 };
   const desiredCenter = viewportHeight * LYRICS_FOCUS_RATIO;
+  const halfRow = LYRICS_COMPACT_ROW_HEIGHT / 2;
   return {
-    paddingTop: Math.max(8, desiredCenter - LYRICS_COMPACT_ROW_HEIGHT / 2 + LYRICS_CASCADE_RISE_PX),
-    paddingBottom: Math.max(40, viewportHeight - LYRICS_COMPACT_ROW_HEIGHT / 2 - LYRICS_CASCADE_RISE_PX - desiredCenter),
+    paddingTop: Math.max(8, desiredCenter - halfRow),
+    paddingBottom: Math.max(40, viewportHeight - desiredCenter - halfRow),
   };
 }

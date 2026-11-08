@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { getLyricsBottomPadding, getLyricsScrollTarget, getLyricsTransitionDuration, LYRICS_FOCUS_RATIO } from "../lib/lyrics-motion";
 
 describe("lyrics motion", () => {
-  it("keeps the active line near the top of the lyrics viewport", () => {
-    expect(LYRICS_FOCUS_RATIO).toBe(0.18);
-    expect(getLyricsScrollTarget(400, 500, 1000)).toBe(310);
+  it("keeps the active line near the very top of the lyrics viewport", () => {
+    expect(LYRICS_FOCUS_RATIO).toBe(0.1);
+    expect(getLyricsScrollTarget(400, 500, 1000)).toBe(350);
   });
 
   it("clamps the top-focused scroll target to content bounds", () => {
@@ -14,7 +14,7 @@ describe("lyrics motion", () => {
   });
 
   it("reserves enough trailing scroll space for the final lyric to reach the same top focus", () => {
-    expect(getLyricsBottomPadding(500, 72)).toBeCloseTo(378);
+    expect(getLyricsBottomPadding(500, 72)).toBeCloseTo(418);
     expect(getLyricsBottomPadding(100, 72)).toBe(72);
   });
 
