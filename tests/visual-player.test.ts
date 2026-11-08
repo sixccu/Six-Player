@@ -70,6 +70,13 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("styles.playerUtilityActions");
     expect(playerSource).toContain("styles.playerMetaBlock, { top: playerLayout.metaTop");
     expect(playerSource).toContain("const desktopPanelLeft = isLandscape ? playerLayout.panelLeft");
+    expect(playerSource).toContain('flexDirection: isLandscape ? "column" : "row"');
+    expect(playerSource).toContain('maxWidth: "62%"');
+    expect(playerSource).toContain('position: "absolute", top: playerLayout.metaTop, left: playerLayout.cover.x, width: playerLayout.cover.size');
+    expect(playerSource).toContain('left: isLandscape ? playerLayout.cover.x : playerLayout.contentLeft');
+    expect(playerSource).toContain('width: isLandscape ? playerLayout.cover.size : undefined');
+    expect(playerSource).toContain('!isLandscape && <Pressable onPress={() => setPlayMode(cyclePlaybackMode)}');
+    expect(playerSource).toContain('onPress={() => setPlayMode(cyclePlaybackMode)} hitSlop={6}');
     // Lyrics and Playlist share one header that receives the shrinking cover.
     expect(playerSource).toContain("const panelMode = !isLandscape && (showLyrics || Boolean(playerListMode))");
     expect(playerSource).toContain("styles.playerPanelHeaderBar, { top: playerLayout.headerTop");
@@ -113,17 +120,22 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("miniPlayerCoverOverlayAnimatedStyle");
     expect(playerSource).not.toContain("miniPlayerBarAnimatedStyle");
     expect(playerSource).toContain("AppWallpaperLayer wallpaper={appWallpaper}");
+    expect(playerSource).toContain('isActive={appState === "active" && !isExpanded}');
+    expect(playerSource).not.toContain("appWallpaper && !isExpanded");
     expect(playerSource).toContain("onError={handleWallpaperRenderError}");
     expect(playerSource).toContain("ImagePicker.getPendingResultAsync()");
     expect(playerSource).toContain('videoMaxDuration: 15');
     expect(settingsSource).toContain("Escolher wallpaper de foto ou vídeo de até 15 segundos");
     expect(playerSource).toContain("<SpicyDynamicBackground");
     expect(playerSource).toContain("animationEnabled={isExpanded && appState === \"active\"}");
+    expect(playerSource).toContain('coverUri={appWallpaper?.type === "photo" ? appWallpaper.uri : activeTrack.coverUri ?? APP_LOGO_URI}');
     expect(playerSource).toContain('backgroundColor: "#000" }, playerSheetAnimatedStyle');
-    expect(playerSource).toContain('backgroundColor: "transparent", height: playerLayout.miniPlayerHeight');
+    expect(playerSource).toContain('backgroundColor: "transparent", elevation: 0, shadowOpacity: 0, height: playerLayout.miniPlayerHeight');
     expect(playerSource).toContain("miniPlayerBar: { position: \"absolute\", left: 0, right: 0, bottom: 0, zIndex: 50, elevation: 8");
     expect(playerSource).toContain("playerLayer: { zIndex: 60, elevation: 9 }");
+    expect(playerSource).toContain("styles.playerLayer, { elevation: 0, shadowOpacity: 0 }");
     expect(playerSource).toContain("miniPlayerCoverOverlay: { position: \"absolute\", zIndex: 70, elevation: 12");
+    expect(playerSource).toContain('backgroundColor: "transparent", elevation: 0, shadowOpacity: 0, left: morphMiniX');
     expect(playerSource).toContain("<View pointerEvents=\"none\" style={styles.miniPlayerCoverSlot} />");
     expect(playerSource).toContain("style={styles.miniPlayerTouch}");
     expect(playerSource).not.toContain("style={[styles.miniPlayerTouch, { transform: [{ scale: layoutScale }] }]}");
@@ -228,8 +240,8 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("miniPlayerContentAnimatedStyle");
     expect(playerSource).not.toContain("miniPlayerBarAnimatedStyle");
     expect(playerSource).not.toContain('styles.playerPanelHeaderButton, { transform: [{ translateX: -4 }] }');
-    expect(playerSource).toContain('styles.playerUtilityButton, { transform: [{ translateX: -6 }] }');
-    expect(playerSource).toContain('backgroundColor: "transparent", height: playerLayout.miniPlayerHeight');
+    expect(playerSource).toContain('styles.playerUtilityButton, isLandscape && { width: 28 }, { transform: [{ translateX: -6 }] }');
+    expect(playerSource).toContain('backgroundColor: "transparent", elevation: 0, shadowOpacity: 0, height: playerLayout.miniPlayerHeight');
     expect(playerSource).toContain("const miniPlayerResponder = useMemo");
     expect(playerSource).toContain("if (offset < height * 0.5 || gesture.vy < -0.6) animatePlayerOpenRef.current();");
     expect(playerSource).toContain("playerControlRow");

@@ -103,15 +103,20 @@ describe("player layout", () => {
     const controlsRight = layout.panelLeft - 16;
     expect(layout.cover.x).toBeGreaterThanOrEqual(layout.contentLeft);
     expect(layout.cover.x + layout.cover.size).toBeLessThanOrEqual(controlsRight);
-    expect(layout.utilityActionsTop).toBeGreaterThan(layout.cover.y + layout.cover.size);
-    expect(layout.utilityActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT * layout.compactControlsScale).toBeLessThanOrEqual(layout.progressTop + 0.01);
+    expect(layout.cover.size).toBeGreaterThan(130);
+    expect(layout.metaTop).toBeGreaterThan(layout.cover.y + layout.cover.size);
+    expect(layout.progressTop).toBeGreaterThanOrEqual(layout.metaTop + 34);
+    expect(layout.utilityActionsTop).toBeCloseTo(layout.progressTop + 12);
     expect(layout.progressTrackLeft).toBeGreaterThanOrEqual(layout.contentLeft);
+    expect(layout.progressTrackLeft).toBe(layout.cover.x);
+    expect(layout.progressTrackLeft + layout.cover.size).toBeLessThanOrEqual(controlsRight);
     expect(layout.progressTrackLeft).toBeLessThan(controlsRight);
     expect(layout.panelLeft).toBeGreaterThan(controlsRight);
     expect(layout.panelLeft).toBeLessThan(layout.width - layout.contentRight);
     expect(layout.progressTop + (PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE) * layout.compactControlsScale).toBeLessThanOrEqual(layout.transportTop + 0.001);
     expect(layout.transportTop + PLAYER_TRANSPORT_HEIGHT * layout.compactControlsScale).toBeLessThanOrEqual(layout.height - 20 + 0.001);
-    expect(layout.panelTop).toBeGreaterThan(layout.headerTop + 42);
+    expect(layout.headerHeight).toBeGreaterThanOrEqual(72);
+    expect(layout.panelTop).toBeGreaterThan(layout.headerTop + layout.headerHeight);
   });
 });
 

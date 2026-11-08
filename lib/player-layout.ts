@@ -190,18 +190,19 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
   const panelLeft = Math.max(contentLeft + 190, width - contentRight - panelWidth);
   const playerPaneWidth = Math.max(160, panelLeft - contentLeft - 16);
   const usableHeight = Math.max(1, height - insets.top - insets.bottom);
-  const compactControlsScale = Math.max(0.78, Math.min(1, usableHeight / 340));
-  const transportTop = height - insets.bottom - PLAYER_TRANSPORT_HEIGHT * compactControlsScale - 16 * compactControlsScale;
+  const compactControlsScale = Math.max(0.72, Math.min(1, usableHeight / 420));
+  const transportTop = height - insets.bottom - PLAYER_TRANSPORT_HEIGHT * compactControlsScale - 8 * compactControlsScale;
   const progressTop = transportTop - (PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE) * compactControlsScale;
   const coverY = insets.top + 12;
-  const desiredCover = Math.min(height * 0.38, playerPaneWidth * 0.36, 220);
-  const maxCoverForStack = Math.max(MIN_COVER_SIZE, progressTop - coverY - (PLAYER_BOTTOM_ACTIONS_HEIGHT + 16) * compactControlsScale);
+  const desiredCover = Math.min(height * 0.46, playerPaneWidth * 0.48, 280);
+  const landscapeMetaHeight = 36;
+  const maxCoverForStack = Math.max(MIN_COVER_SIZE, progressTop - coverY - landscapeMetaHeight - 14);
   const coverSize = Math.floor(Math.max(MIN_COVER_SIZE, Math.min(desiredCover, maxCoverForStack)));
   const coverX = contentLeft + (playerPaneWidth - coverSize) / 2;
-  const utilityActionsTop = coverY + coverSize + 8;
-  const metaTop = coverY;
+  const utilityActionsTop = progressTop + 12;
+  const metaTop = coverY + coverSize + 8;
   const headerTop = insets.top + 4;
-  const headerHeight = getPlayerHeaderHeight(fontScale);
+  const headerHeight = Math.max(72, getPlayerHeaderHeight(fontScale));
   const panelTop = headerTop + headerHeight + 10;
   const panelBottom = insets.bottom + 12;
   return {
@@ -217,14 +218,14 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
     utilityActionsTop,
     progressGap: 0,
     progressTop,
-    progressTrackLeft: contentLeft + 24,
+    progressTrackLeft: coverX,
     panelLeft,
     transportTop,
     bottomActionsTop: height - insets.bottom - PLAYER_MODE_BUTTONS_HEIGHT - 12,
     headerTop,
     headerCover: {
-      x: panelLeft + 28 - PLAYER_PANEL_COVER_SIZE / 2,
-      y: headerTop + PLAYER_HEADER_HEIGHT / 2 - PLAYER_PANEL_COVER_SIZE / 2,
+      x: width - contentRight - PLAYER_PANEL_COVER_SIZE,
+      y: headerTop + 4,
       size: PLAYER_PANEL_COVER_SIZE,
     },
     panelTop,

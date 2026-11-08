@@ -73,12 +73,18 @@ describe("Android responsive layout profiles", () => {
           fontScale,
         });
         const controlsRight = layout.panelLeft - 16;
-        expect(layout.headerHeight).toBeGreaterThanOrEqual(42);
+        expect(layout.headerHeight).toBeGreaterThanOrEqual(72);
         expect(layout.panelTop).toBeGreaterThan(layout.headerTop + layout.headerHeight);
         expect(layout.miniPlayerHeight).toBeGreaterThanOrEqual(64);
         expect(layout.panelLeft).toBeLessThan(layout.width - layout.contentRight);
         expect(layout.cover.x + layout.cover.size).toBeLessThanOrEqual(controlsRight);
+        expect(layout.metaTop).toBeGreaterThan(layout.cover.y + layout.cover.size);
+        expect(layout.progressTop).toBeGreaterThanOrEqual(layout.metaTop + 34);
+        expect(layout.utilityActionsTop).toBeCloseTo(layout.progressTop + 12);
         expect(layout.progressTrackLeft).toBeGreaterThanOrEqual(layout.contentLeft);
+        expect(layout.progressTrackLeft).toBe(layout.cover.x);
+        expect(layout.progressTrackLeft + layout.cover.size).toBeLessThanOrEqual(controlsRight);
+        expect(layout.cover.x + layout.cover.size + 70).toBeLessThanOrEqual(controlsRight + 0.01);
         expect(layout.progressTrackLeft).toBeLessThan(controlsRight);
       }
     }

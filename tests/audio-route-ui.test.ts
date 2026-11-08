@@ -30,11 +30,15 @@ describe("audio route and refinement safeguards", () => {
     expect(playerSource).toContain("if (offset < height * 0.5 || gesture.vy < -0.6) animatePlayerOpenRef.current();");
     expect(playerSource).toContain("styles.miniPlayerBar");
     // The player overlays the text and pause; only the detached mini cover stays above it.
-    expect(playerSource).toContain('{ backgroundColor: "transparent", height: playerLayout.miniPlayerHeight');
+    expect(playerSource).toContain('backgroundColor: "transparent", elevation: 0, shadowOpacity: 0, height: playerLayout.miniPlayerHeight');
     expect(playerSource).toContain("bottom: insets.bottom, left: 0, right: 0");
     expect(playerSource).toContain("miniPlayerCoverOverlayAnimatedStyle");
+    expect(playerSource).toContain('isActive={appState === "active" && !isExpanded}');
+    expect(playerSource).not.toContain("appWallpaper && !isExpanded");
     expect(playerSource).toContain("playerLayer: { zIndex: 60, elevation: 9 }");
+    expect(playerSource).toContain("styles.playerLayer, { elevation: 0, shadowOpacity: 0 }");
     expect(playerSource).toContain("miniPlayerCoverOverlay: { position: \"absolute\", zIndex: 70, elevation: 12");
+    expect(playerSource).toContain('backgroundColor: "transparent", elevation: 0, shadowOpacity: 0, left: morphMiniX');
     expect(playerSource).toContain("miniPlayerCoverImage: { width: \"100%\", height: \"100%\" }");
     expect(playerSource).toContain("return { opacity: collapse >= 0.88 ? 1 : 0 }");
     expect(playerSource).not.toContain("miniPlayerBarAnimatedStyle");

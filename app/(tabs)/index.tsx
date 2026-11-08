@@ -1524,9 +1524,7 @@ export default function HomeScreen() {
     failedWallpaperUrisRef.current.add(uri);
     appWallpaperRef.current = null;
     setAppWallpaper(null);
-    void AsyncStorage.removeItem(APP_WALLPAPER_STORAGE_KEY).catch(() => undefined);
-    void FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
-    Alert.alert("Wallpaper incompatível", "O arquivo não pôde ser exibido neste aparelho e foi removido. Tente escolher outra mídia.");
+    Alert.alert("Wallpaper não exibido", "A mídia foi mantida no dispositivo. Tente selecioná-la novamente ou escolha outro arquivo.");
   }
 
   async function removeAppWallpaper() {
@@ -2031,7 +2029,7 @@ export default function HomeScreen() {
         setPlayerFrame((current) => current && Math.abs(current.width - width) < 0.5 && Math.abs(current.height - height) < 0.5 ? current : { width, height });
       }}
     >
-      {appWallpaper && !isExpanded && <AppWallpaperLayer wallpaper={appWallpaper} isActive={appState === "active"} onError={handleWallpaperRenderError} />}
+      {appWallpaper && <AppWallpaperLayer wallpaper={appWallpaper} isActive={appState === "active" && !isExpanded} onError={handleWallpaperRenderError} />}
       <ScreenContainer edges={["bottom"]} containerClassName={appWallpaper ? "bg-transparent" : "bg-black"}>
         <View style={[styles.screen, appWallpaper && { backgroundColor: "transparent" }, isLandscape && styles.screenLandscape]}>
           <View style={[styles.header, { justifyContent: "flex-end" }]}>
@@ -2109,7 +2107,7 @@ export default function HomeScreen() {
         )}
       </View>
     </ScreenContainer>
-      {activeTrack && <ReanimatedAnimated.View {...miniPlayerResponder.panHandlers} style={[styles.miniPlayerBar, { backgroundColor: "transparent", height: playerLayout.miniPlayerHeight, bottom: insets.bottom, left: 0, right: 0, paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }]}>
+      {activeTrack && <ReanimatedAnimated.View {...miniPlayerResponder.panHandlers} style={[styles.miniPlayerBar, { backgroundColor: "transparent", elevation: 0, shadowOpacity: 0, height: playerLayout.miniPlayerHeight, bottom: insets.bottom, left: 0, right: 0, paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }]}>
         <Pressable onPress={openPlayer} style={styles.miniPlayerTouch} accessibilityRole="button" accessibilityLabel={`Abrir player: ${activeTrack.title}`}>
           <View pointerEvents="none" style={styles.miniPlayerCoverSlot} />
           <ReanimatedAnimated.View style={[styles.miniPlayerInfo, miniPlayerContentAnimatedStyle]}>
@@ -2125,7 +2123,7 @@ export default function HomeScreen() {
       </ReanimatedAnimated.View>}
       {activeTrack && <View
         pointerEvents="box-none"
-        style={[StyleSheet.absoluteFill, styles.playerLayer]}
+        style={[StyleSheet.absoluteFill, styles.playerLayer, { elevation: 0, shadowOpacity: 0 }]}
         onTouchStart={(event) => { touchStartYRef.current = event.nativeEvent.pageY; }}
         {...playerVerticalResponder.panHandlers}
       >
@@ -2133,7 +2131,7 @@ export default function HomeScreen() {
           {Platform.OS === "android" ? (
             <SpicyDynamicBackground
               style={StyleSheet.absoluteFillObject}
-              coverUri={activeTrack.coverUri ?? APP_LOGO_URI}
+              coverUri={appWallpaper?.type === "photo" ? appWallpaper.uri : activeTrack.coverUri ?? APP_LOGO_URI}
               isPlaying={visualPlaying}
               animationEnabled={isExpanded && appState === "active"}
             />
@@ -2149,22 +2147,47 @@ export default function HomeScreen() {
               <Rect x="0" y="0" width="100%" height="100%" fill="url(#one-player-gradient)" />
             </Svg>
           )}
-          <Animated.View pointerEvents={panelUiVisible ? "auto" : "none"} style={[styles.playerPanelHeaderBar, { top: playerLayout.headerTop, height: playerLayout.headerHeight, left: desktopPanelLeft, right: desktopPanelRight, opacity: panelReveal }]}>
+          <Animated.View pointerEvents={panelUiVisible ? "auto" : "none"} style={[styles.playerPanelHeaderBar, { top: playerLayout.headerTop, height: playerLayout.headerHeight, left: desktopPanelLeft, right: desktopPanelRight, flexDirection: isLandscape ? "column" : "row", alignItems: isLandscape ? "stretch" : "center", justifyContent: isLandscape ? "center" : "flex-start", gap: isLandscape ? 3 : 6, opacity: panelReveal }]}>
             {!isLandscape && <View style={[styles.playerPanelHeaderCoverSlot, { height: playerLayout.headerHeight }]} />}
-            <View style={styles.playerPanelHeaderText}>
+            {!isLandscape && <View style={styles.playerPanelHeaderText}>
               <Text numberOfLines={1} style={styles.playerPanelHeaderTitle}>{activeTrack.title}</Text>
               <Text numberOfLines={1} style={styles.playerPanelHeaderArtist}>{activeTrack.artist}</Text>
-            </View>
-            <View style={styles.playerPanelHeaderActions}>
+            </View>}
+            <View style={[styles.playerPanelHeaderActions, isLandscape && { flex: 1, width: "100%", flexDirection: "column", alignItems: "stretch", justifyContent: "center", gap: 3 }]}>
               {isLandscape ? (
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  <Pressable onPress={() => setLandscapePanel("lyrics")} accessibilityRole="button" accessibilityLabel="Mostrar letras" accessibilityState={{ selected: landscapePanel === "lyrics" }} style={[{ minHeight: 30, paddingHorizontal: 8, borderRadius: 9, alignItems: "center", justifyContent: "center" }, landscapePanel === "lyrics" && { backgroundColor: wallpaperTheme.accentSurface }]}>
-                    <Text style={[{ color: "rgba(255,255,255,0.68)", fontSize: 11, fontWeight: "700" }, landscapePanel === "lyrics" && { color: wallpaperTheme.accentText }]}>Letras</Text>
-                  </Pressable>
-                  <Pressable onPress={() => setLandscapePanel("playlist")} accessibilityRole="button" accessibilityLabel="Mostrar playlist" accessibilityState={{ selected: landscapePanel === "playlist" }} style={[{ minHeight: 30, paddingHorizontal: 8, borderRadius: 9, alignItems: "center", justifyContent: "center" }, landscapePanel === "playlist" && { backgroundColor: wallpaperTheme.accentSurface }]}>
-                    <Text style={[{ color: "rgba(255,255,255,0.68)", fontSize: 11, fontWeight: "700" }, landscapePanel === "playlist" && { color: wallpaperTheme.accentText }]}>Playlist</Text>
-                  </Pressable>
-                </View>
+                <>
+                  <View style={{ width: "100%", minHeight: 36, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                      <Pressable onPress={() => setPlayMode(cyclePlaybackMode)} hitSlop={6} accessibilityRole="button" accessibilityLabel={playMode === "off" ? "Repetição desligada" : playMode === "auto" ? "Reproduzir próxima faixa da playlist" : "Repetir faixa atual"} accessibilityState={{ selected: playMode !== "off" }} style={[styles.playerPanelHeaderButton, { width: 28, height: 28 }]}>
+                        <View style={styles.repeatIcon}>
+                          <MaterialIcons name="repeat" size={18} color={playMode === "off" ? "#fff" : wallpaperTheme.accentText} />
+                          {playMode === "repeat" && <Text style={[styles.repeatOneBadge, { color: wallpaperTheme.accentText }]}>1</Text>}
+                        </View>
+                      </Pressable>
+                      <Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={6} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} accessibilityState={{ selected: favoriteTrackIds.includes(activeTrack.id) }} style={[styles.playerPanelHeaderButton, { width: 28, height: 28 }]}>
+                        <MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={18} color="#fff" />
+                      </Pressable>
+                      <Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={6} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={[styles.playerPanelHeaderButton, { width: 28, height: 28 }]}>
+                        <MaterialIcons name="more-vert" size={19} color="#fff" />
+                      </Pressable>
+                    </View>
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 7, minWidth: 0, maxWidth: "62%" }}>
+                      <Image source={activeCover} style={{ width: 34, height: 34, borderRadius: 7, backgroundColor: "rgba(255,255,255,0.12)" }} resizeMode="cover" resizeMethod="scale" fadeDuration={0} />
+                      <View style={{ flex: 1, minWidth: 0, alignItems: "flex-end" }}>
+                        <Text numberOfLines={1} style={{ color: "#fff", fontSize: 12, fontWeight: "700", textAlign: "right" }}>{activeTrack.title}</Text>
+                        <Text numberOfLines={1} style={{ color: "rgba(255,255,255,0.62)", fontSize: 10, marginTop: 2, textAlign: "right" }}>{activeTrack.artist}</Text>
+                      </View>
+                    </View>
+                  </View>
+                  <View style={{ width: "100%", height: 28, flexDirection: "row", alignItems: "center", gap: 4 }}>
+                    <Pressable onPress={() => setLandscapePanel("lyrics")} accessibilityRole="button" accessibilityLabel="Mostrar letras" accessibilityState={{ selected: landscapePanel === "lyrics" }} style={[{ minHeight: 26, paddingHorizontal: 9, borderRadius: 8, alignItems: "center", justifyContent: "center" }, landscapePanel === "lyrics" && { backgroundColor: wallpaperTheme.accentSurface }]}>
+                      <Text style={[{ color: "rgba(255,255,255,0.68)", fontSize: 11, fontWeight: "700" }, landscapePanel === "lyrics" && { color: wallpaperTheme.accentText }]}>Letras</Text>
+                    </Pressable>
+                    <Pressable onPress={() => setLandscapePanel("playlist")} accessibilityRole="button" accessibilityLabel="Mostrar playlist" accessibilityState={{ selected: landscapePanel === "playlist" }} style={[{ minHeight: 26, paddingHorizontal: 9, borderRadius: 8, alignItems: "center", justifyContent: "center" }, landscapePanel === "playlist" && { backgroundColor: wallpaperTheme.accentSurface }]}>
+                      <Text style={[{ color: "rgba(255,255,255,0.68)", fontSize: 11, fontWeight: "700" }, landscapePanel === "playlist" && { color: wallpaperTheme.accentText }]}>Playlist</Text>
+                    </Pressable>
+                  </View>
+                </>
               ) : (
                 <>
                   <Pressable onPress={() => setPlayMode(cyclePlaybackMode)} hitSlop={8} accessibilityRole="button" accessibilityLabel={playMode === "off" ? "Repetição desligada" : playMode === "auto" ? "Reproduzir próxima faixa da playlist" : "Repetir faixa atual"} accessibilityState={{ selected: playMode !== "off" }} style={styles.playerPanelHeaderButton}>
@@ -2195,23 +2218,27 @@ export default function HomeScreen() {
               {infoExpanded && <View style={styles.playerInfoCard}><Text style={styles.infoEyebrow}>INFORMAÇÕES</Text><Text style={styles.infoTitle}>{activeTrack.title}</Text><Text style={styles.infoArtist}>{activeTrack.artist}</Text></View>}
             </View>
           )}
-          {!panelMode && <View style={[styles.playerUtilityActions, { top: isLandscape ? playerLayout.utilityActionsTop : playerLayout.metaTop + 2, left: playerLayout.contentLeft, right: isLandscape ? landscapeControlRight : playerLayout.contentRight + 4, justifyContent: isLandscape ? "center" : "flex-end", transform: [{ scale: layoutScale }, { scaleY: playerLayout.compactControlsScale }] }]} accessibilityLabel="Repetição, favoritos e opções da faixa">
+          {!panelMode && isLandscape && <View style={{ position: "absolute", top: playerLayout.metaTop, left: playerLayout.cover.x, width: playerLayout.cover.size, zIndex: 4 }}>
+            <Text numberOfLines={1} ellipsizeMode="tail" style={{ color: "#fff", fontSize: 14, lineHeight: 17, fontWeight: "800", textAlign: "left" }}>{activeTrack.title}</Text>
+            <Text numberOfLines={1} ellipsizeMode="tail" style={{ color: "rgba(255,255,255,0.68)", fontSize: 12, lineHeight: 15, marginTop: 2, textAlign: "left" }}>{activeTrack.artist}</Text>
+          </View>}
+          {!panelMode && <View style={[styles.playerUtilityActions, { top: isLandscape ? playerLayout.utilityActionsTop : playerLayout.metaTop + 2, left: isLandscape ? playerLayout.cover.x + playerLayout.cover.size + 8 : playerLayout.contentLeft, right: isLandscape ? landscapeControlRight : playerLayout.contentRight + 4, justifyContent: isLandscape ? "flex-start" : "flex-end", transform: [{ scale: layoutScale }, { scaleY: playerLayout.compactControlsScale }] }]} accessibilityLabel={isLandscape ? "Favoritos e opções da faixa" : "Repetição, favoritos e opções da faixa"}>
             <View style={styles.playerTrailingActions}>
-              <Pressable onPress={() => setPlayMode(cyclePlaybackMode)} style={({ pressed }) => [styles.playerUtilityButton, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={playMode === "off" ? "Repetição desligada" : playMode === "auto" ? "Reproduzir próxima faixa da playlist" : "Repetir faixa atual"} accessibilityState={{ selected: playMode !== "off" }}>
+              {!isLandscape && <Pressable onPress={() => setPlayMode(cyclePlaybackMode)} style={({ pressed }) => [styles.playerUtilityButton, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={playMode === "off" ? "Repetição desligada" : playMode === "auto" ? "Reproduzir próxima faixa da playlist" : "Repetir faixa atual"} accessibilityState={{ selected: playMode !== "off" }}>
                 <View style={styles.repeatIcon}>
                   <MaterialIcons name="repeat" size={25} color={playMode === "off" ? "#fff" : wallpaperTheme.accentText} />
                   {playMode === "repeat" && <Text style={[styles.repeatOneBadge, { color: wallpaperTheme.accentText }]}>1</Text>}
                 </View>
+              </Pressable>}
+              <Pressable onPress={() => toggleFavorite(activeTrack)} style={({ pressed }) => [styles.playerUtilityButton, isLandscape && { width: 28 }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} accessibilityState={{ selected: favoriteTrackIds.includes(activeTrack.id) }}>
+                <MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={isLandscape ? 22 : 25} color="#fff" />
               </Pressable>
-              <Pressable onPress={() => toggleFavorite(activeTrack)} style={({ pressed }) => [styles.playerUtilityButton, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} accessibilityState={{ selected: favoriteTrackIds.includes(activeTrack.id) }}>
-                <MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={25} color="#fff" />
-              </Pressable>
-              <Pressable onPress={() => setActionTrack(activeTrack)} style={({ pressed }) => [styles.playerUtilityButton, { transform: [{ translateX: -6 }] }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Mais opções da faixa">
-                <MaterialIcons name="more-vert" size={25} color="#fff" />
+              <Pressable onPress={() => setActionTrack(activeTrack)} style={({ pressed }) => [styles.playerUtilityButton, isLandscape && { width: 28 }, { transform: [{ translateX: -6 }] }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Mais opções da faixa">
+                <MaterialIcons name="more-vert" size={isLandscape ? 22 : 25} color="#fff" />
               </Pressable>
             </View>
           </View>}
-          {!panelMode && <View style={[styles.progressArea, isLandscape && styles.desktopProgressArea, { position: "absolute", top: playerLayout.progressTop, left: playerLayout.contentLeft, right: isLandscape ? landscapeControlRight : playerLayout.contentRight, transform: [{ scaleY: playerLayout.compactControlsScale }] }]}>
+          {!panelMode && <View style={[styles.progressArea, isLandscape && styles.desktopProgressArea, { position: "absolute", top: playerLayout.progressTop, left: isLandscape ? playerLayout.cover.x : playerLayout.contentLeft, width: isLandscape ? playerLayout.cover.size : undefined, right: isLandscape ? undefined : playerLayout.contentRight, paddingHorizontal: isLandscape ? 0 : 24, transform: [{ scaleY: playerLayout.compactControlsScale }] }]}>
             {progressControl}
           </View>}
           {!panelMode && <View style={[styles.playerControlRow, { top: playerLayout.transportTop, left: playerLayout.contentLeft, right: isLandscape ? landscapeControlRight : playerLayout.contentRight, transform: [{ scale: layoutScale }, { scaleY: playerLayout.compactControlsScale }] }]} accessibilityLabel="Controles de reprodução">
@@ -2259,7 +2286,7 @@ export default function HomeScreen() {
       </View>}
       {activeTrack && <ReanimatedAnimated.View
         pointerEvents="none"
-        style={[styles.miniPlayerCoverOverlay, { left: morphMiniX, top: morphMiniY, width: morphMiniSize, height: morphMiniSize }, miniPlayerCoverOverlayAnimatedStyle]}
+        style={[styles.miniPlayerCoverOverlay, { backgroundColor: "transparent", elevation: 0, shadowOpacity: 0, left: morphMiniX, top: morphMiniY, width: morphMiniSize, height: morphMiniSize }, miniPlayerCoverOverlayAnimatedStyle]}
       >
         <Image source={activeCover} style={styles.miniPlayerCoverImage} resizeMode="cover" resizeMethod="scale" fadeDuration={0} />
       </ReanimatedAnimated.View>}
