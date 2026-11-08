@@ -14,9 +14,8 @@ if (!application || !mainActivity) throw new Error("Android application or MainA
 if (attribute(application, "android:resizeableActivity") !== "true" || attribute(mainActivity, "android:resizeableActivity") !== "true") {
   throw new Error("Android application and MainActivity must both remain resizable.");
 }
-const portraitOnlyOrientations = new Set(["portrait", "sensorPortrait", "reversePortrait", "userPortrait"]);
-if (portraitOnlyOrientations.has(attribute(mainActivity, "android:screenOrientation"))) {
-  throw new Error("MainActivity must allow landscape orientation.");
+if (attribute(mainActivity, "android:screenOrientation") !== "portrait") {
+  throw new Error("MainActivity must be locked to portrait orientation.");
 }
 const permissionTags = [...xml.matchAll(/<uses-permission(?:-sdk-\d+)?\b[^>]*\/?>(?:\s*)/gs)].map((match) => match[0]);
 const hasAudioPermission = permissionTags.some((tag) =>
@@ -28,4 +27,4 @@ const blocksAudioPermission = permissionTags.some((tag) =>
 if (hasAudioPermission || !blocksAudioPermission) {
   throw new Error("RECORD_AUDIO must be removed: the active player/background do not use audio sampling.");
 }
-console.log("Android manifest verified: rotation enabled, resizable Activity, RECORD_AUDIO removed.");
+console.log("Android manifest verified: portrait-only orientation, resizable Activity, RECORD_AUDIO removed.");

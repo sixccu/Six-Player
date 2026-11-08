@@ -43,7 +43,7 @@ const config: ExpoConfig = {
   slug: env.appSlug,
   owner: "onexxem",
   version: "1.0.0",
-  orientation: "default",
+  orientation: "portrait",
   icon: "./assets/images/icon.png",
   scheme: env.scheme,
   userInterfaceStyle: "automatic",
@@ -54,7 +54,7 @@ const config: ExpoConfig = {
     bundleIdentifier: env.iosBundleId,
     "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"]
+        "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait"]
       }
   },
   android: {
@@ -100,16 +100,9 @@ const config: ExpoConfig = {
     [
       "expo-image-picker",
       {
-        photosPermission: "Permitir que One use a foto ou o vídeo que você escolher como wallpaper.",
+        photosPermission: "Permitir que One use a imagem que você escolher como wallpaper.",
         cameraPermission: false,
         microphonePermission: false,
-      },
-    ],
-    [
-      "expo-video",
-      {
-        supportsBackgroundPlayback: false,
-        supportsPictureInPicture: false,
       },
     ],
     "expo-asset",

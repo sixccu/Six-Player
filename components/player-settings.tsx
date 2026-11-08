@@ -9,7 +9,7 @@ export type PlayerSettingsPopoverProps = {
   version: string;
   accentColor: string;
   accentBorder: string;
-  wallpaperType: "photo" | "video" | null;
+  wallpaperType: "photo" | null;
   onPickWallpaper: () => void;
   onRemoveWallpaper: () => void;
 };
@@ -34,14 +34,14 @@ export function PlayerSettingsPopover({
       <Pressable
         onPress={onPickWallpaper}
         accessibilityRole="button"
-        accessibilityLabel="Escolher wallpaper de foto ou vídeo de até 15 segundos"
+        accessibilityLabel="Escolher imagem estática para wallpaper"
         style={({ pressed }) => [styles.wallpaperRow, pressed && styles.pressed]}
       >
         <MaterialIcons name="wallpaper" size={20} color={accentColor} />
         <View style={styles.wallpaperText}>
           <Text style={styles.label}>Wallpaper</Text>
           <Text style={styles.hint}>
-            {wallpaperType ? `Ativo: ${wallpaperType === "video" ? "vídeo" : "foto"}` : "Foto ou vídeo • até 15 s"}
+            {wallpaperType ? "Ativo: imagem" : "Somente imagem estática"}
           </Text>
         </View>
         <MaterialIcons name="add-photo-alternate" size={19} color="rgba(255,255,255,0.54)" />

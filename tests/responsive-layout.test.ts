@@ -63,7 +63,7 @@ describe("Android responsive layout profiles", () => {
     }
   });
 
-  it("keeps landscape geometry valid at larger font scales", () => {
+  it("keeps dormant landscape geometry bounded while the portrait guard exits", () => {
     for (const width of [600, 720, 820, 1024]) {
       for (const fontScale of [1, 1.3, 1.5, 2]) {
         const layout = computeDesktopPlayerLayout({

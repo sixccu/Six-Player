@@ -48,7 +48,7 @@ import { PlayerSettingsPopover } from "@/components/player-settings";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient as SvgLinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { getWallpaperTheme } from "@/lib/wallpaper-theme";
-import { APP_WALLPAPER_STORAGE_KEY, getWallpaperMediaType, isAllowedWallpaperVideoDuration, parseStoredAppWallpaper, type AppWallpaper } from "@/lib/app-wallpaper";
+import { APP_WALLPAPER_STORAGE_KEY, getWallpaperMediaType, parseStoredAppWallpaper, type AppWallpaper } from "@/lib/app-wallpaper";
 import { getCoverSwipeAction, isHorizontalCoverSwipe, isVerticalCoverSwipe } from "@/lib/cover-swipe-action";
 import { formatPlaybackSpeed, normalizePlaybackSpeed, playbackSpeedFromOffset, playbackSpeedProgress } from "@/lib/playback-speed";
 import { applyPlaybackRateWithPitchShift } from "@/lib/playback-rate";
@@ -547,6 +547,11 @@ export default function HomeScreen() {
     });
   }, [windowHeight, windowWidth]);
   const isLandscape = layoutWidth > layoutHeight;
+  useEffect(() => {
+    if (Platform.OS !== "android" || !isLandscape) return;
+    const exitTimer = setTimeout(() => BackHandler.exitApp(), 250);
+    return () => clearTimeout(exitTimer);
+  }, [isLandscape]);
   const playerLayout = useMemo(() => (isLandscape ? computeDesktopPlayerLayout : computePlayerLayout)({
     width: layoutWidth,
     height: layoutHeight,
@@ -1438,12 +1443,7 @@ export default function HomeScreen() {
     try {
       const type = getWallpaperMediaType(asset);
       if (!type) {
-        if (showErrors) Alert.alert("Formato não reconhecido", "Escolha uma foto ou um vídeo compatível para usar como wallpaper.");
-        return false;
-      }
-      const videoDuration = type === "video" ? asset.duration : undefined;
-      if (type === "video" && !isAllowedWallpaperVideoDuration(videoDuration)) {
-        if (showErrors) Alert.alert("Vídeo muito longo", "Escolha um vídeo com duração de até 15 segundos para usar como wallpaper.");
+        if (showErrors) Alert.alert("Formato não reconhecido", "Escolha uma imagem compatível para usar como wallpaper.");
         return false;
       }
 
@@ -1456,7 +1456,7 @@ export default function HomeScreen() {
       const directoryInfo = await FileSystem.getInfoAsync(wallpaperDirectory).catch(() => null);
       if (!directoryInfo?.exists) await FileSystem.makeDirectoryAsync(wallpaperDirectory, { intermediates: true });
 
-      const extensionFromAsset = `${asset.fileName ?? ""} ${asset.uri}`.match(/\.(avif|heic|heif|png|jpe?g|webp|gif|bmp|mp4|mov|m4v|3gp|webm|mkv)(?:[?#\s]|$)/i)?.[1]?.toLowerCase();
+      const extensionFromAsset = `${asset.fileName ?? ""} ${asset.uri}`.match(/\.(avif|heic|heif|png|jpe?g|webp|gif|bmp)(?:[?#\s]|$)/i)?.[1]?.toLowerCase();
       const extensionByMime: Record<string, string> = {
         "image/jpeg": "jpg",
         "image/png": "png",
@@ -1464,20 +1464,12 @@ export default function HomeScreen() {
         "image/heic": "heic",
         "image/heif": "heif",
         "image/avif": "avif",
-        "video/mp4": "mp4",
-        "video/quicktime": "mov",
-        "video/x-m4v": "m4v",
-        "video/3gpp": "3gp",
-        "video/webm": "webm",
-        "video/x-matroska": "mkv",
       };
-      const extension = extensionFromAsset ?? (asset.mimeType ? extensionByMime[asset.mimeType.toLowerCase()] : undefined) ?? (type === "video" ? "mp4" : "jpg");
+      const extension = extensionFromAsset ?? (asset.mimeType ? extensionByMime[asset.mimeType.toLowerCase()] : undefined) ?? "jpg";
       copiedUri = `${wallpaperDirectory}user-wallpaper-${Date.now()}.${extension}`;
       await FileSystem.copyAsync({ from: asset.uri, to: copiedUri });
 
-      const nextWallpaper: AppWallpaper = type === "video"
-        ? { type, uri: copiedUri, durationMs: videoDuration as number }
-        : { type, uri: copiedUri };
+      const nextWallpaper: AppWallpaper = { type, uri: copiedUri };
       await AsyncStorage.setItem(APP_WALLPAPER_STORAGE_KEY, JSON.stringify(nextWallpaper));
       const previousUri = appWallpaperRef.current?.uri;
       appWallpaperRef.current = nextWallpaper;
@@ -1491,7 +1483,7 @@ export default function HomeScreen() {
     } catch (error) {
       if (copiedUri) void FileSystem.deleteAsync(copiedUri, { idempotent: true }).catch(() => undefined);
       console.warn("Could not copy the selected wallpaper into app storage:", error);
-      if (showErrors) Alert.alert("Não foi possível definir o wallpaper", "Tente escolher outra foto ou um vídeo de até 15 segundos.");
+      if (showErrors) Alert.alert("Não foi possível definir o wallpaper", "Tente escolher outra imagem compatível.");
       return false;
     }
   }
@@ -1505,15 +1497,14 @@ export default function HomeScreen() {
     wallpaperPickerActiveRef.current = true;
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images", "videos"],
+        mediaTypes: ["images"],
         allowsEditing: false,
         quality: 0.85,
-        videoMaxDuration: 15,
       });
       if (!result.canceled && result.assets[0]) await saveAppWallpaperAsset(result.assets[0]);
     } catch (error) {
       console.warn("Could not open the wallpaper picker:", error);
-      Alert.alert("Não foi possível definir o wallpaper", "Tente escolher outra foto ou um vídeo de até 15 segundos.");
+      Alert.alert("Não foi possível definir o wallpaper", "Tente escolher outra imagem compatível.");
     } finally {
       wallpaperPickerActiveRef.current = false;
     }
@@ -2029,7 +2020,7 @@ export default function HomeScreen() {
         setPlayerFrame((current) => current && Math.abs(current.width - width) < 0.5 && Math.abs(current.height - height) < 0.5 ? current : { width, height });
       }}
     >
-      {appWallpaper && <AppWallpaperLayer wallpaper={appWallpaper} isActive={appState === "active" && !isExpanded} onError={handleWallpaperRenderError} />}
+      {appWallpaper && <AppWallpaperLayer wallpaper={appWallpaper} onError={handleWallpaperRenderError} />}
       <ScreenContainer edges={["bottom"]} containerClassName={appWallpaper ? "bg-transparent" : "bg-black"}>
         <View style={[styles.screen, appWallpaper && { backgroundColor: "transparent" }, isLandscape && styles.screenLandscape]}>
           <View style={[styles.header, { justifyContent: "flex-end" }]}>
@@ -2131,7 +2122,7 @@ export default function HomeScreen() {
           {Platform.OS === "android" ? (
             <SpicyDynamicBackground
               style={StyleSheet.absoluteFillObject}
-              coverUri={appWallpaper?.type === "photo" ? appWallpaper.uri : activeTrack.coverUri ?? APP_LOGO_URI}
+              coverUri={activeTrack.coverUri ?? APP_LOGO_URI}
               isPlaying={visualPlaying}
               animationEnabled={isExpanded && appState === "active"}
             />
@@ -2222,14 +2213,8 @@ export default function HomeScreen() {
             <Text numberOfLines={1} ellipsizeMode="tail" style={{ color: "#fff", fontSize: 14, lineHeight: 17, fontWeight: "800", textAlign: "left" }}>{activeTrack.title}</Text>
             <Text numberOfLines={1} ellipsizeMode="tail" style={{ color: "rgba(255,255,255,0.68)", fontSize: 12, lineHeight: 15, marginTop: 2, textAlign: "left" }}>{activeTrack.artist}</Text>
           </View>}
-          {!panelMode && <View style={[styles.playerUtilityActions, { top: isLandscape ? playerLayout.utilityActionsTop : playerLayout.metaTop + 2, left: isLandscape ? playerLayout.cover.x + playerLayout.cover.size + 8 : playerLayout.contentLeft, right: isLandscape ? landscapeControlRight : playerLayout.contentRight + 4, justifyContent: isLandscape ? "flex-start" : "flex-end", transform: [{ scale: layoutScale }, { scaleY: playerLayout.compactControlsScale }] }]} accessibilityLabel={isLandscape ? "Favoritos e opções da faixa" : "Repetição, favoritos e opções da faixa"}>
+          {!panelMode && <View style={[styles.playerUtilityActions, { top: isLandscape ? playerLayout.utilityActionsTop : playerLayout.metaTop + 2, left: isLandscape ? playerLayout.cover.x + playerLayout.cover.size + 8 : playerLayout.contentLeft, right: isLandscape ? landscapeControlRight : playerLayout.contentRight + 4, justifyContent: isLandscape ? "flex-start" : "flex-end", transform: [{ scale: layoutScale }, { scaleY: playerLayout.compactControlsScale }] }]} accessibilityLabel="Favoritos e opções da faixa">
             <View style={styles.playerTrailingActions}>
-              {!isLandscape && <Pressable onPress={() => setPlayMode(cyclePlaybackMode)} style={({ pressed }) => [styles.playerUtilityButton, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={playMode === "off" ? "Repetição desligada" : playMode === "auto" ? "Reproduzir próxima faixa da playlist" : "Repetir faixa atual"} accessibilityState={{ selected: playMode !== "off" }}>
-                <View style={styles.repeatIcon}>
-                  <MaterialIcons name="repeat" size={25} color={playMode === "off" ? "#fff" : wallpaperTheme.accentText} />
-                  {playMode === "repeat" && <Text style={[styles.repeatOneBadge, { color: wallpaperTheme.accentText }]}>1</Text>}
-                </View>
-              </Pressable>}
               <Pressable onPress={() => toggleFavorite(activeTrack)} style={({ pressed }) => [styles.playerUtilityButton, isLandscape && { width: 28 }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} accessibilityState={{ selected: favoriteTrackIds.includes(activeTrack.id) }}>
                 <MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={isLandscape ? 22 : 25} color="#fff" />
               </Pressable>

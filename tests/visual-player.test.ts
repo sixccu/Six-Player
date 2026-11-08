@@ -75,8 +75,9 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('position: "absolute", top: playerLayout.metaTop, left: playerLayout.cover.x, width: playerLayout.cover.size');
     expect(playerSource).toContain('left: isLandscape ? playerLayout.cover.x : playerLayout.contentLeft');
     expect(playerSource).toContain('width: isLandscape ? playerLayout.cover.size : undefined');
-    expect(playerSource).toContain('!isLandscape && <Pressable onPress={() => setPlayMode(cyclePlaybackMode)}');
+    expect(playerSource).not.toContain('!isLandscape && <Pressable onPress={() => setPlayMode(cyclePlaybackMode)}');
     expect(playerSource).toContain('onPress={() => setPlayMode(cyclePlaybackMode)} hitSlop={6}');
+    expect(playerSource).toContain('onPress={() => setPlayMode(cyclePlaybackMode)} hitSlop={8}');
     // Lyrics and Playlist share one header that receives the shrinking cover.
     expect(playerSource).toContain("const panelMode = !isLandscape && (showLyrics || Boolean(playerListMode))");
     expect(playerSource).toContain("styles.playerPanelHeaderBar, { top: playerLayout.headerTop");
@@ -100,7 +101,8 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain("Fone conectado");
     expect(playerSource).toContain("audioRouteConnectedRef.current = connected;");
     expect(playerSource).toContain("playerTrailingActions");
-    expect(playerSource).toContain("Repetição, favoritos e opções da faixa");
+    expect(playerSource).toContain('accessibilityLabel="Favoritos e opções da faixa"');
+    expect(playerSource).not.toContain("Repetição, favoritos e opções da faixa");
     expect(playerSource).toContain("right: isLandscape ? landscapeControlRight : playerLayout.contentRight + 4");
     expect(playerSource).not.toContain('name="shuffle"');
     expect(playerSource).toContain('<MaterialIcons name="repeat" size={19}');
@@ -120,15 +122,16 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("miniPlayerCoverOverlayAnimatedStyle");
     expect(playerSource).not.toContain("miniPlayerBarAnimatedStyle");
     expect(playerSource).toContain("AppWallpaperLayer wallpaper={appWallpaper}");
-    expect(playerSource).toContain('isActive={appState === "active" && !isExpanded}');
+    expect(playerSource).toContain('{appWallpaper && <AppWallpaperLayer wallpaper={appWallpaper} onError={handleWallpaperRenderError} />}');
     expect(playerSource).not.toContain("appWallpaper && !isExpanded");
     expect(playerSource).toContain("onError={handleWallpaperRenderError}");
     expect(playerSource).toContain("ImagePicker.getPendingResultAsync()");
-    expect(playerSource).toContain('videoMaxDuration: 15');
-    expect(settingsSource).toContain("Escolher wallpaper de foto ou vídeo de até 15 segundos");
+    expect(playerSource).toContain('mediaTypes: ["images"]');
+    expect(playerSource).not.toContain("videoMaxDuration");
+    expect(settingsSource).toContain("Escolher imagem estática para wallpaper");
     expect(playerSource).toContain("<SpicyDynamicBackground");
     expect(playerSource).toContain("animationEnabled={isExpanded && appState === \"active\"}");
-    expect(playerSource).toContain('coverUri={appWallpaper?.type === "photo" ? appWallpaper.uri : activeTrack.coverUri ?? APP_LOGO_URI}');
+    expect(playerSource).toContain('coverUri={activeTrack.coverUri ?? APP_LOGO_URI}');
     expect(playerSource).toContain('backgroundColor: "#000" }, playerSheetAnimatedStyle');
     expect(playerSource).toContain('backgroundColor: "transparent", elevation: 0, shadowOpacity: 0, height: playerLayout.miniPlayerHeight');
     expect(playerSource).toContain("miniPlayerBar: { position: \"absolute\", left: 0, right: 0, bottom: 0, zIndex: 50, elevation: 8");

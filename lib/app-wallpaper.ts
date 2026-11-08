@@ -1,5 +1,4 @@
 export const APP_WALLPAPER_STORAGE_KEY = "one.wallpaper.v1";
-export const MAX_APP_WALLPAPER_VIDEO_DURATION_MS = 15_000;
 
 export type WallpaperAssetDescriptor = {
   type?: string | null;
@@ -9,30 +8,19 @@ export type WallpaperAssetDescriptor = {
 };
 
 export type AppWallpaper = {
-  type: "photo" | "video";
+  type: "photo";
   uri: string;
-  durationMs?: number;
 };
 
-export function isAllowedWallpaperVideoDuration(durationMs: number | null | undefined): durationMs is number {
-  return (
-    typeof durationMs === "number" &&
-    Number.isFinite(durationMs) &&
-    durationMs > 0 &&
-    durationMs <= MAX_APP_WALLPAPER_VIDEO_DURATION_MS
-  );
-}
+const VIDEO_EXTENSIONS = new Set(["mp4", "mov", "m4v", "3gp", "webm", "mkv"]);
+const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "webp", "heic", "heif", "avif", "gif", "bmp"]);
 
-export function getWallpaperMediaType(asset: WallpaperAssetDescriptor): "photo" | "video" | null {
-  if (asset.type === "video") return "video";
-  if (asset.type === "image") return "photo";
+export function getWallpaperMediaType(asset: WallpaperAssetDescriptor): "photo" | null {
   const mimeType = asset.mimeType?.toLowerCase() ?? "";
-  if (mimeType.startsWith("video/")) return "video";
-  if (mimeType.startsWith("image/")) return "photo";
-
   const extension = `${asset.fileName ?? ""} ${asset.uri ?? ""}`.match(/\.([a-z0-9]+)(?:[?#\s]|$)/i)?.[1]?.toLowerCase();
-  if (["mp4", "mov", "m4v", "3gp", "webm", "mkv"].includes(extension ?? "")) return "video";
-  if (["jpg", "jpeg", "png", "webp", "heic", "heif", "avif", "gif", "bmp"].includes(extension ?? "")) return "photo";
+
+  if (asset.type === "video" || mimeType.startsWith("video/") || VIDEO_EXTENSIONS.has(extension ?? "")) return null;
+  if (asset.type === "image" || mimeType.startsWith("image/") || IMAGE_EXTENSIONS.has(extension ?? "")) return "photo";
   return null;
 }
 
@@ -42,13 +30,8 @@ export function parseStoredAppWallpaper(value: string | null): AppWallpaper | nu
     const parsed: unknown = JSON.parse(value);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
     const candidate = parsed as Record<string, unknown>;
-    if (typeof candidate.uri !== "string" || candidate.uri.length === 0) return null;
-    if (candidate.type === "photo") return { type: "photo", uri: candidate.uri };
-    const durationMs = candidate.durationMs;
-    if (candidate.type === "video" && isAllowedWallpaperVideoDuration(durationMs as number | null | undefined)) {
-      return { type: "video", uri: candidate.uri, durationMs: durationMs as number };
-    }
-    return null;
+    if (candidate.type !== "photo" || typeof candidate.uri !== "string" || candidate.uri.length === 0) return null;
+    return { type: "photo", uri: candidate.uri };
   } catch {
     return null;
   }

@@ -33,7 +33,7 @@ describe("audio route and refinement safeguards", () => {
     expect(playerSource).toContain('backgroundColor: "transparent", elevation: 0, shadowOpacity: 0, height: playerLayout.miniPlayerHeight');
     expect(playerSource).toContain("bottom: insets.bottom, left: 0, right: 0");
     expect(playerSource).toContain("miniPlayerCoverOverlayAnimatedStyle");
-    expect(playerSource).toContain('isActive={appState === "active" && !isExpanded}');
+    expect(playerSource).toContain('{appWallpaper && <AppWallpaperLayer wallpaper={appWallpaper} onError={handleWallpaperRenderError} />}');
     expect(playerSource).not.toContain("appWallpaper && !isExpanded");
     expect(playerSource).toContain("playerLayer: { zIndex: 60, elevation: 9 }");
     expect(playerSource).toContain("styles.playerLayer, { elevation: 0, shadowOpacity: 0 }");

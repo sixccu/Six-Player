@@ -8,6 +8,7 @@ const playerSource = readFileSync(join(process.cwd(), "app", "(tabs)", "index.ts
 const mediaPatchPluginSource = readFileSync(join(process.cwd(), "plugins", "with-media-control-notification-actions.cjs"), "utf8");
 const pluginSource = readFileSync(join(process.cwd(), "plugins", "with-one-audio-metadata.cjs"), "utf8");
 const configSource = readFileSync(join(process.cwd(), "app.config.ts"), "utf8");
+const manifestValidatorSource = readFileSync(join(process.cwd(), "scripts", "verify-android-manifest.cjs"), "utf8");
 
 describe("media control lifecycle", () => {
   it("keeps the native patch compilable and background-safe", () => {
@@ -236,13 +237,15 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain("for (let start = 0; start < audioAssets.length; start += 8)");
   });
 
-  it("allows portrait and landscape while preserving keyboard resizing", () => {
-    expect(configSource).toContain('orientation: "default"');
+  it("locks orientation to portrait and exits if Android still delivers landscape", () => {
+    expect(configSource).toContain('orientation: "portrait"');
     expect(configSource).toContain("requireFullScreen: true");
-    expect(configSource).toContain("UIInterfaceOrientationPortrait");
-    expect(configSource).toContain("UIInterfaceOrientationLandscapeLeft");
-    expect(configSource).toContain("UIInterfaceOrientationLandscapeRight");
+    expect(configSource).toContain('"UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait"]');
+    expect(configSource).not.toContain("UIInterfaceOrientationLandscape");
     expect(configSource).toContain('softwareKeyboardLayoutMode: "resize"');
+    expect(playerSource).toContain('if (Platform.OS !== "android" || !isLandscape) return;');
+    expect(playerSource).toContain('setTimeout(() => BackHandler.exitApp(), 250)');
+    expect(manifestValidatorSource).toContain('attribute(mainActivity, "android:screenOrientation") !== "portrait"');
     expect(playerSource).toContain("const playerCoverSize = Math.floor(");
     expect(playerSource).toContain("const searchWidth = Math.min(190");
     expect(configSource).toContain('minSdkVersion: 24');
