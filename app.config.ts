@@ -149,7 +149,7 @@ const config: ExpoConfig = {
       "expo-build-properties",
       {
         android: {
-          buildArchs: ["armeabi-v7a", "arm64-v8a", "x86", "x86_64"],
+          buildArchs: ["armeabi-v7a", "arm64-v8a"],
           minSdkVersion: 24,
           kotlinVersion: "2.2.20",
         },
