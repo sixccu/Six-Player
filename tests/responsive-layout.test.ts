@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { computeDesktopPlayerLayout, computePlayerLayout, getMiniPlayerHeight, getPlayerHeaderHeight, getPlayerMetaHeight, getResponsiveFolderCardWidth, getResponsiveLayoutScale, PLAYER_SEEK_AREA_HEIGHT, PLAYER_TRANSPORT_CLEARANCE, PLAYER_TRANSPORT_HEIGHT } from "../lib/player-layout";
+import { computeDesktopPlayerLayout, computePlayerLayout, getMiniPlayerHeight, getPlayerHeaderHeight, getPlayerMetaHeight, getResponsiveFolderCardWidth, getResponsiveLayoutScale, resolvePlayerFrame, PLAYER_SEEK_AREA_HEIGHT, PLAYER_TRANSPORT_CLEARANCE, PLAYER_TRANSPORT_HEIGHT } from "../lib/player-layout";
 
 const homeSource = readFileSync("app/(tabs)/index.tsx", "utf8");
 const lyricsSource = readFileSync("components/player-lyrics.tsx", "utf8");
@@ -20,6 +20,12 @@ const insetProfiles = [
 ];
 
 describe("Android responsive layout profiles", () => {
+  it("uses measured app-root bounds even when they differ from global window dimensions", () => {
+    expect(resolvePlayerFrame({ width: 360, height: 520 }, { width: 800, height: 600 })).toEqual({ width: 360, height: 520 });
+    expect(resolvePlayerFrame(null, { width: 800, height: 600 })).toEqual({ width: 800, height: 600 });
+    expect(resolvePlayerFrame({ width: Number.NaN, height: 0 }, { width: 360, height: 640 })).toEqual({ width: 360, height: 640 });
+  });
+
   it("keeps player geometry in logical dp independent of physical display density", () => {
     const logical = { width: 360, height: 800, insets: insetProfiles[0] };
     const baseline = computePlayerLayout(logical);
@@ -63,7 +69,7 @@ describe("Android responsive layout profiles", () => {
     }
   });
 
-  it("keeps dormant landscape geometry bounded while the portrait guard exits", () => {
+  it("keeps wide split-window player geometry bounded", () => {
     for (const width of [600, 720, 820, 1024]) {
       for (const fontScale of [1, 1.3, 1.5, 2]) {
         const layout = computeDesktopPlayerLayout({
@@ -102,9 +108,8 @@ describe("Android responsive layout profiles", () => {
     expect(getResponsiveFolderCardWidth(148)).toBe(104);
     expect(getResponsiveFolderCardWidth(148, 16, 16)).toBe(72);
     expect(getResponsiveFolderCardWidth(360)).toBe(151);
-    expect(homeSource).toContain("const layoutWidth = Math.max(1, playerFrame?.width ?? windowWidth)");
-    expect(homeSource).toContain("Math.abs(current.width - windowWidth) <= 1");
-    expect(homeSource).toContain("Math.abs(current.height - windowHeight) <= 1");
+    expect(homeSource).toContain("resolvePlayerFrame(playerFrame, { width: windowWidth, height: windowHeight })");
+    expect(homeSource).not.toContain("BackHandler.exitApp()");
     expect(homeSource).toContain("const layoutScale = getResponsiveLayoutScale(layoutWidth)");
     expect(homeSource).toContain("getResponsiveFolderCardWidth(layoutWidth, insets.left, insets.right)");
     expect(homeSource).toContain("const searchWidth = Math.min(190, Math.max(96, layoutWidth - insets.left - insets.right - 104)) * layoutScale;");

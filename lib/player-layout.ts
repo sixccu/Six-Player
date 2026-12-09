@@ -67,6 +67,17 @@ function finite(value: number, fallback: number) {
   return Number.isFinite(value) ? value : fallback;
 }
 
+export type PlayerFrame = { width: number; height: number };
+
+/** Prefer the measured app-root bounds; window dimensions are only the initial fallback. */
+export function resolvePlayerFrame(measured: PlayerFrame | null, fallback: PlayerFrame): PlayerFrame {
+  const fallbackWidth = Math.max(1, finite(fallback.width, 1));
+  const fallbackHeight = Math.max(1, finite(fallback.height, 1));
+  const measuredWidth = measured && Number.isFinite(measured.width) && measured.width > 0 ? measured.width : fallbackWidth;
+  const measuredHeight = measured && Number.isFinite(measured.height) && measured.height > 0 ? measured.height : fallbackHeight;
+  return { width: measuredWidth, height: measuredHeight };
+}
+
 /** Return a bounded control scale from the measured app-window width in dp. */
 export function getResponsiveLayoutScale(rawWidth: number) {
   const width = Math.max(1, finite(rawWidth, 360));

@@ -58,7 +58,7 @@ import { waitForReplacedSource } from "@/lib/player-transition";
 import { getNextQueueIndex } from "@/lib/playback-controls";
 import { cyclePlaybackMode, getTrackEndAction } from "@/lib/playback-modes";
 import { isAudioCacheForUri } from "@/lib/audio-metadata";
-import { computeDesktopPlayerLayout, computePlayerLayout, getResponsiveFolderCardWidth, getResponsiveLayoutScale, MINI_PLAYER_COVER_RADIUS, PLAYER_COVER_RADIUS } from "@/lib/player-layout";
+import { computeDesktopPlayerLayout, computePlayerLayout, getResponsiveFolderCardWidth, getResponsiveLayoutScale, MINI_PLAYER_COVER_RADIUS, PLAYER_COVER_RADIUS, resolvePlayerFrame } from "@/lib/player-layout";
 
 
 const USER_LOGO = require("../../assets/images/icon.png");
@@ -538,20 +538,10 @@ export default function HomeScreen() {
   const [appState, setAppState] = useState(AppState.currentState);
   // Measured size of the app window (split screen / pop-up view aware).
   const [playerFrame, setPlayerFrame] = useState<{ width: number; height: number } | null>(null);
-  const layoutWidth = Math.max(1, playerFrame?.width ?? windowWidth);
-  const layoutHeight = Math.max(1, playerFrame?.height ?? windowHeight);
-  useEffect(() => {
-    setPlayerFrame((current) => {
-      if (!current) return current;
-      return Math.abs(current.width - windowWidth) <= 1 && Math.abs(current.height - windowHeight) <= 1 ? current : null;
-    });
-  }, [windowHeight, windowWidth]);
+  const resolvedPlayerFrame = resolvePlayerFrame(playerFrame, { width: windowWidth, height: windowHeight });
+  const layoutWidth = resolvedPlayerFrame.width;
+  const layoutHeight = resolvedPlayerFrame.height;
   const isLandscape = layoutWidth > layoutHeight;
-  useEffect(() => {
-    if (Platform.OS !== "android" || !isLandscape) return;
-    const exitTimer = setTimeout(() => BackHandler.exitApp(), 250);
-    return () => clearTimeout(exitTimer);
-  }, [isLandscape]);
   const playerLayout = useMemo(() => (isLandscape ? computeDesktopPlayerLayout : computePlayerLayout)({
     width: layoutWidth,
     height: layoutHeight,

@@ -237,14 +237,15 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain("for (let start = 0; start < audioAssets.length; start += 8)");
   });
 
-  it("locks orientation to portrait and exits if Android still delivers landscape", () => {
+  it("locks device orientation to portrait while supporting landscape-shaped windows", () => {
     expect(configSource).toContain('orientation: "portrait"');
     expect(configSource).toContain("requireFullScreen: true");
     expect(configSource).toContain('"UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait"]');
     expect(configSource).not.toContain("UIInterfaceOrientationLandscape");
     expect(configSource).toContain('softwareKeyboardLayoutMode: "resize"');
-    expect(playerSource).toContain('if (Platform.OS !== "android" || !isLandscape) return;');
-    expect(playerSource).toContain('setTimeout(() => BackHandler.exitApp(), 250)');
+    expect(playerSource).not.toContain("BackHandler.exitApp()");
+    expect(playerSource).toContain("const isLandscape = layoutWidth > layoutHeight");
+    expect(playerSource).toContain("isLandscape ? computeDesktopPlayerLayout : computePlayerLayout");
     expect(manifestValidatorSource).toContain('attribute(mainActivity, "android:screenOrientation") !== "portrait"');
     expect(playerSource).toContain("const playerCoverSize = Math.floor(");
     expect(playerSource).toContain("const searchWidth = Math.min(190");
