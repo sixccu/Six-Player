@@ -661,6 +661,7 @@ export default function HomeScreen() {
   const [showLyrics, setShowLyrics] = useState(false);
   const [lyricsControlsVisible, setLyricsControlsVisible] = useState(true);
   const lyricsControlsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lyricsControlTouchActiveRef = useRef(false);
   const [playerListMode, setPlayerListMode] = useState<"playlist" | "tracks" | null>(null);
   const [landscapePanel, setLandscapePanel] = useState<"lyrics" | "playlist">("lyrics");
   const panelMode = !isLandscape && (showLyrics || Boolean(playerListMode));
@@ -1982,6 +1983,7 @@ export default function HomeScreen() {
 
   const revealLyricsControls = useCallback(() => {
     setLyricsControlsVisible(true);
+    if (lyricsControlTouchActiveRef.current) return;
     if (lyricsControlsTimerRef.current) clearTimeout(lyricsControlsTimerRef.current);
     lyricsControlsTimerRef.current = setTimeout(() => {
       setLyricsControlsVisible(false);
@@ -1989,8 +1991,21 @@ export default function HomeScreen() {
     }, 4000);
   }, []);
 
+  const beginLyricsControlTouch = useCallback(() => {
+    lyricsControlTouchActiveRef.current = true;
+    setLyricsControlsVisible(true);
+    if (lyricsControlsTimerRef.current) clearTimeout(lyricsControlsTimerRef.current);
+    lyricsControlsTimerRef.current = null;
+  }, []);
+
+  const endLyricsControlTouch = useCallback(() => {
+    lyricsControlTouchActiveRef.current = false;
+    revealLyricsControls();
+  }, [revealLyricsControls]);
+
   useEffect(() => {
     if (!lyricsViewActive) {
+      lyricsControlTouchActiveRef.current = false;
       if (lyricsControlsTimerRef.current) clearTimeout(lyricsControlsTimerRef.current);
       lyricsControlsTimerRef.current = null;
       setLyricsControlsVisible(true);
@@ -2408,7 +2423,7 @@ export default function HomeScreen() {
               </Pressable>)}
             </ScrollView>
           </Animated.View>}
-          <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} pointerEvents={lyricsViewActive ? "auto" : "none"} style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 2, opacity: lyricsPanelOpacity }]}>
+          <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} pointerEvents={lyricsViewActive ? "auto" : "none"} style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 2, opacity: lyricsPanelOpacity }]}>
             {lyricsViewActive && <ActiveLyricsPanel
               result={lyrics}
               loading={lyricsLoading}
@@ -2422,7 +2437,7 @@ export default function HomeScreen() {
               currentTime={displayedCurrentTime}
             />}
           </Animated.View>
-          {showLyrics && !isLandscape && <Animated.View pointerEvents={lyricsControlsVisible ? "auto" : "none"} style={[styles.lyricsPlaybackOverlay, { left: playerLayout.contentLeft, right: playerLayout.contentRight, bottom: playerLayout.panelBottom + 8, opacity: lyricsControlsOpacity }]}>
+          {showLyrics && !isLandscape && <Animated.View onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} pointerEvents={lyricsControlsVisible ? "auto" : "none"} style={[styles.lyricsPlaybackOverlay, { left: playerLayout.contentLeft, right: playerLayout.contentRight, bottom: playerLayout.panelBottom + 8, opacity: lyricsControlsOpacity }]}>
             <View style={styles.lyricsOverlayProgress}>{progressControl}</View>
             <View style={styles.lyricsOverlayTransportRow} accessibilityLabel="Controles de reprodução das letras">
               <Pressable onPress={() => skipRef.current(-1, false)} style={({ pressed }) => [styles.playerTransportButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Faixa anterior"><TransportGlyph direction="previous" /></Pressable>

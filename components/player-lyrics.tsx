@@ -1,5 +1,4 @@
 import { MaterialIcons as NativeMaterialIcons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ElementRef } from "react";
 import { Pressable, StyleSheet, Text as NativeText, View, type LayoutChangeEvent } from "react-native";
 import ReanimatedAnimated, { cancelAnimation, Easing as ReanimatedEasing, runOnJS, scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
@@ -233,10 +232,6 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
                 return <LyricsLineItem key={`${line.time}-${index}-${line.text}`} line={line} index={index} activeIndex={activeIndex} syncedMode={syncedMode} compact={compact} onSeek={onSeek} onInteraction={onInteraction} onLayout={onLayout} dpiScale={dpiScale} />;
               })}
             </ReanimatedAnimated.ScrollView>}
-      {!loading && lines.length > 0 && <>
-        <BlurView pointerEvents="none" intensity={20} tint="dark" style={[styles.lyricsBlurBand, styles.lyricsBlurTop]} />
-        <BlurView pointerEvents="none" intensity={20} tint="dark" style={[styles.lyricsBlurBand, styles.lyricsBlurBottom]} />
-      </>}
     </View>
   );
 });
@@ -257,12 +252,9 @@ const styles = StyleSheet.create({
   lineButton: { width: "100%", alignSelf: "stretch", minHeight: 88, justifyContent: "center", paddingVertical: 16, overflow: "visible" },
   compactLineButton: { minHeight: LYRICS_COMPACT_ROW_HEIGHT },
   lineMotion: { width: "100%", alignSelf: "stretch", overflow: "visible" },
-  line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32, fontWeight: "700", textAlign: "center", flexShrink: 1, includeFontPadding: false },
-  compactLine: { fontSize: 25, lineHeight: 35, textAlign: "center" },
+  line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32, fontWeight: "700", textAlign: "left", flexShrink: 1, includeFontPadding: false },
+  compactLine: { fontSize: 25, lineHeight: 35, textAlign: "left" },
   activeLine: { fontSize: 29, lineHeight: 38, fontWeight: "800" },
-  lyricsBlurBand: { position: "absolute", left: -10, right: -10, height: 44 },
-  lyricsBlurTop: { top: 0 },
-  lyricsBlurBottom: { bottom: 0 },
   emptyState: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 22, gap: 10 },
   emptyTitle: { color: "#fff", fontSize: 17, fontWeight: "800", textAlign: "center" },
   emptyText: { color: "rgba(255,255,255,0.52)", fontSize: 13, textAlign: "center" },

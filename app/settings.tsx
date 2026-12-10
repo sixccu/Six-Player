@@ -9,7 +9,7 @@ export default function SettingsScreen() {
 
   return (
     <View style={styles.screen}>
-      <StatusBar hidden />
+      <StatusBar style="light" />
       <AmbientLights color="#303030" />
       <View style={styles.content}>
         <View style={styles.topBar}>
