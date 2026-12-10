@@ -2160,7 +2160,7 @@ export default function HomeScreen() {
       {appWallpaper && <AppWallpaperLayer wallpaper={appWallpaper} onError={handleWallpaperRenderError} />}
       <ScreenContainer edges={["bottom"]} containerClassName={appWallpaper ? "bg-transparent" : "bg-black"}>
         <View style={[styles.screen, appWallpaper && { backgroundColor: "transparent" }, isLandscape && styles.screenLandscape]}>
-          <View style={[styles.header, { justifyContent: "flex-end" }]}>
+          <View style={[styles.header, { justifyContent: "flex-end", height: 76 + insets.top, paddingTop: insets.top }]}>
           <View style={styles.headerActions}>
             {!searchOpen && <Animated.View
               style={{

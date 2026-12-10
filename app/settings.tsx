@@ -1,17 +1,19 @@
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AmbientLights } from "@/components/ambient-lights";
 import { MaterialIcons } from "@expo/vector-icons";
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   return (
     <View style={styles.screen}>
       <StatusBar style="light" />
       <AmbientLights color="#303030" />
-      <View style={styles.content}>
+      <View style={[styles.content, { paddingTop: Math.max(24, insets.top + 12) }]}>
         <View style={styles.topBar}>
           <Pressable onPress={() => router.back()} hitSlop={14} style={({ pressed }) => [styles.backButton, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Voltar">
             <MaterialIcons name="arrow-back" size={27} color="#fff" />
