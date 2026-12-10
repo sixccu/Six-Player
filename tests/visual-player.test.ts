@@ -149,7 +149,7 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain('backgroundColor: "#fff" },\n});');
     expect(playerSource).toContain('width="10.5" height="34" rx="2" fill={color}');
     expect(lyricsSource).toContain("const maxScroll = Math.max(0, contentHeight.current - viewportHeight.current)");
-    expect(lyricsSource).toContain("compactLines: { paddingTop: 8, paddingBottom: 40 }");
+    expect(lyricsSource).toContain("compactLines: { paddingTop: 8, paddingBottom: 184 }");
     expect(lyricsSource).not.toContain("modeSwitch");
     expect(lyricsSource).not.toContain(">Simples</Text>");
     expect(lyricsSource).toContain("Letras sem sincronização");
@@ -161,7 +161,7 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("targetOpacity");
     expect(lyricsSource).toContain("useLayoutEffect(() => {");
     expect(lyricsSource).not.toContain("setInterval");
-    expect(lyricsSource).toContain("<DpiScaledText dpiScale={dpiScale} textBreakStrategy=\"simple\" style={[styles.line, compact && styles.compactLine]}>{line.text}</DpiScaledText>");
+    expect(lyricsSource).toContain("<DpiScaledText dpiScale={dpiScale} textBreakStrategy=\"simple\" style={[styles.line, compact && styles.compactLine, isActive && styles.activeLine]}>{line.text}</DpiScaledText>");
     expect(lyricsSource).toContain("ReanimatedAnimated.View style={[styles.lineMotion, opacityStyle]}");
     expect(lyricsSource).not.toContain("getNextLyricTimestamp");
     expect(lyricsSource).not.toContain("LineSweepText");
@@ -169,9 +169,10 @@ describe("player visual motion", () => {
     expect(lyricsSource).not.toContain("interpolateColor");
     expect(lyricsSource).not.toContain("lineProgressTrack");
     expect(lyricsSource).not.toContain("lineProgressFill");
-    expect(lyricsSource).toContain("opacity.value = withTiming(targetOpacity");
+    expect(lyricsSource).toContain("opacity.value = withDelay(stagger, withTiming(targetOpacity");
     expect(lyricsSource).not.toContain("Animated.timing");
-    expect(lyricsSource).not.toContain("translateY");
+    expect(lyricsSource).toContain("verticalOffset.value = withDelay(stagger, withTiming(isActive");
+    expect(lyricsSource).toContain("translateY: verticalOffset.value");
     expect(lyricsSource).toContain("getLyricsEdgePadding(measuredViewportHeight)");
     expect(lyricsSource).toContain("getLyricsBottomPadding(measuredViewportHeight, 88)");
     expect(lyricsSource).toContain("getLyricsScrollTarget");
@@ -204,7 +205,7 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("includeFontPadding: false");
     expect(lyricsSource).toContain('textBreakStrategy="simple"');
     expect(lyricsSource).toContain("lineHeight: 32");
-    expect(lyricsSource).not.toContain("lineHeight: 38");
+    expect(lyricsSource).toContain("activeLine: { fontSize: 29, lineHeight: 38");
   });
   it("keeps touch playback and cover gestures while hiding obsolete power settings", () => {
     expect(playerSource).toContain("sourceTransitionQueueRef");
@@ -272,7 +273,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('accessibilityLabel="Opções de saída de áudio"');
     expect(playerSource).toContain('accessibilityLabel="Acessar playlist"');
     expect(playerSource).toContain("function QueueGlyph");
-    expect(playerSource).toContain("<MaterialIcons name=\"airplay\"");
+    expect(playerSource).toContain('name="cast" size={22} color="#fff"');
     expect(playerSource).toContain("DpiScaleContext.Provider");
     expect(playerSource).toContain("top: Math.max(8, insets.top + 4)");
     expect(playerSource).not.toContain("measureInWindow");

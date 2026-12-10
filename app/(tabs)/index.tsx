@@ -6,6 +6,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as ImagePicker from "expo-image-picker";
 import { Asset } from "expo-asset";
 import Constants from "expo-constants";
+import * as NavigationBar from "expo-navigation-bar";
 import { setAudioModeAsync, setIsAudioActiveAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -348,6 +349,37 @@ async function readEmbeddedCover(uri?: string) {
   return undefined;
 }
 
+function VolumeSlider({ value, onChange }: { value: number; onChange: (volume: number) => void }) {
+  const [width, setWidth] = useState(0);
+  const widthRef = useRef(0);
+  const dragStartX = useRef(0);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  const updateFromX = (locationX: number) => {
+    if (widthRef.current <= 0) return;
+    onChangeRef.current(Math.max(0, Math.min(1, locationX / widthRef.current)));
+  };
+  const responder = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderGrant: (event) => { dragStartX.current = event.nativeEvent.locationX; updateFromX(dragStartX.current); },
+    onPanResponderMove: (_, gesture) => updateFromX(dragStartX.current + gesture.dx),
+    onPanResponderRelease: () => undefined,
+    onPanResponderTerminate: () => undefined,
+  }), []);
+
+  return (
+    <View style={styles.volumeSliderRow} accessibilityRole="adjustable" accessibilityLabel="Volume da música" accessibilityValue={{ min: 0, max: 100, now: Math.round(value * 100) }}>
+      <DpiScaledIcon name={value <= 0.01 ? "volume-off" : "volume-down"} size={19} color="rgba(255,255,255,0.8)" />
+      <View onLayout={(event) => { const nextWidth = event.nativeEvent.layout.width; widthRef.current = nextWidth; setWidth(nextWidth); }} style={styles.volumeTrackHitTarget} {...responder.panHandlers}>
+        <View style={styles.volumeTrack}><View style={[styles.volumeFill, { width: `${Math.round(value * width)}%` }]} /></View>
+      </View>
+      <DpiScaledIcon name="volume-up" size={19} color="rgba(255,255,255,0.8)" />
+    </View>
+  );
+}
+
 function decodeId3Text(bytes: Uint8Array) {
   if (!bytes.length) return "";
   const encoding = bytes[0];
@@ -522,6 +554,15 @@ function QueueGlyph({ color = "#fff", size = 20 }: { color?: string; size?: numb
   );
 }
 
+function LyricsGlyph({ color = "#fff", size = 21 }: { color?: string; size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" accessibilityElementsHidden>
+      <Path d="M5.1 4.5h13.8A1.6 1.6 0 0 1 20.5 6.1v9.8a1.6 1.6 0 0 1-1.6 1.6h-7.2l-4.5 2.3v-2.3H5.1a1.6 1.6 0 0 1-1.6-1.6V6.1a1.6 1.6 0 0 1 1.6-1.6Z" fill="none" stroke={color} strokeWidth={1.7} strokeLinejoin="round" />
+      <Path d="M7.5 8.2h9M7.5 11.2h9M7.5 14.2h5.8" stroke={color} strokeWidth={1.55} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
 function TransportGlyph({ direction }: { direction: "previous" | "next" }) {
   const previous = direction === "previous";
   return <Svg width={44} height={34} viewBox="0 0 56 44" accessibilityElementsHidden>
@@ -542,6 +583,16 @@ function ShareExternalIcon({ color }: { color: string }) {
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    void Promise.all([
+      NavigationBar.setVisibilityAsync("visible"),
+      NavigationBar.setPositionAsync("absolute"),
+      NavigationBar.setBackgroundColorAsync("#00000000"),
+      NavigationBar.setButtonStyleAsync("light"),
+      NavigationBar.setBehaviorAsync("inset-touch"),
+    ]).catch(() => undefined);
+  }, []);
   const [tracks, setTracks] = useState<Track[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -587,6 +638,8 @@ export default function HomeScreen() {
   const desktopPanelLeft = isLandscape ? playerLayout.panelLeft : playerLayout.contentLeft;
   const desktopPanelRight = playerLayout.contentRight;
   const landscapeControlRight = isLandscape ? layoutWidth - playerLayout.panelLeft + 16 : playerLayout.contentRight;
+  const bottomActionRowWidth = Math.min(240, playerLayout.contentWidth);
+  const bottomActionRowLeft = playerLayout.contentLeft + (playerLayout.contentWidth - bottomActionRowWidth) / 2;
   const [playMode, setPlayMode] = useState<PlaybackMode>("off");
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
@@ -597,13 +650,17 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [seekPreviewTime, setSeekPreviewTime] = useState<number | null>(null);
   const [seekActive, setSeekActive] = useState(false);
+  const [volume, setVolume] = useState(1);
   const [hiddenTrackIds, setHiddenTrackIds] = useState<string[]>([]);
   const [favoriteTrackIds, setFavoriteTrackIds] = useState<string[]>([]);
   const [selectedFolder, setSelectedFolder] = useState<TrackFolder | null>(null);
   const primaryControlsOpacity = useRef(new Animated.Value(1)).current;
   const panelReveal = useRef(new Animated.Value(0)).current;
   const lyricsReveal = useRef(new Animated.Value(0)).current;
+  const lyricsControlsOpacity = useRef(new Animated.Value(1)).current;
   const [showLyrics, setShowLyrics] = useState(false);
+  const [lyricsControlsVisible, setLyricsControlsVisible] = useState(true);
+  const lyricsControlsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [playerListMode, setPlayerListMode] = useState<"playlist" | "tracks" | null>(null);
   const [landscapePanel, setLandscapePanel] = useState<"lyrics" | "playlist">("lyrics");
   const panelMode = !isLandscape && (showLyrics || Boolean(playerListMode));
@@ -635,6 +692,12 @@ export default function HomeScreen() {
   // timing follows currentTime from these events, never a JS wall-clock timer.
   const audioPlayer = useAudioPlayer(undefined, { updateInterval: 100 });
   const status = useAudioPlayerStatus(audioPlayer);
+  const applyVolume = useCallback((nextVolume: number) => {
+    const normalized = Math.max(0, Math.min(1, nextVolume));
+    setVolume(normalized);
+    audioPlayer.volume = normalized;
+  }, [audioPlayer]);
+  useEffect(() => { audioPlayer.volume = volume; }, [audioPlayer, volume]);
   const tracksRef = useRef<Track[]>(tracks);
   const selectedFolderRef = useRef<TrackFolder | null>(selectedFolder);
   const activeTrackColor = activeTrack?.dominantColor
@@ -768,24 +831,16 @@ export default function HomeScreen() {
   }, [searchOpen, searchReveal]);
 
   const showAudioOutputOptions = useCallback(async () => {
-    const nativeRoute = NativeModules.OneAudioMetadata as {
-      getAudioRoute?: () => Promise<{ connected?: boolean; type?: string }>;
-    } | undefined;
-    let connected = false;
-    try {
-      connected = (await nativeRoute?.getAudioRoute?.())?.connected === true;
-    } catch {
-      connected = false;
+    if (Platform.OS === "android") {
+      try {
+        await Linking.sendIntent("android.settings.panel.action.MEDIA_OUTPUT");
+        return;
+      } catch {
+        Alert.alert("Transmitir áudio", "O seletor de saída de mídia do Android não está disponível neste dispositivo.");
+        return;
+      }
     }
-    const buttons = [
-      { text: "Fechar", style: "cancel" as const },
-      ...(Platform.OS === "android" ? [{ text: "Bluetooth", onPress: () => { void Linking.sendIntent("android.settings.BLUETOOTH_SETTINGS").catch(() => Alert.alert("Bluetooth", "Não foi possível abrir as configurações de Bluetooth.")); } }] : []),
-    ];
-    Alert.alert(
-      "Saída de áudio",
-      connected ? "Há um dispositivo de áudio externo conectado." : "O áudio está saindo pelo dispositivo atual.",
-      buttons,
-    );
+    Alert.alert("Transmitir áudio", "A seleção de destinos de transmissão não está disponível nesta plataforma.");
   }, []);
 
   const coverSwipeResponder = useMemo(() => PanResponder.create({
@@ -1330,7 +1385,7 @@ export default function HomeScreen() {
           await mediaControl.MediaControl.enableMediaControls({
               capabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.NEXT_TRACK, mediaControl.Command.SEEK],
               compactCapabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.NEXT_TRACK],
-              notification: { color: "#28143f", showWhenClosed: true },
+              notification: { color: "#00000000", showWhenClosed: true },
             });
           mediaControlEnabledRef.current = true;
           debugMediaControl("initialized from clean notification state");
@@ -1599,7 +1654,7 @@ export default function HomeScreen() {
           artwork: { uri: track.coverUri ?? APP_LOGO_URI },
           duration: duration || track.duration || 0,
           color: "#28143f",
-          colorized: true,
+          colorized: false,
         } as Parameters<typeof mediaControl.MediaControl.updateMetadata>[0]);
       })
       .catch(() => undefined);
@@ -1924,6 +1979,37 @@ export default function HomeScreen() {
   const lyricsPanelOpacity = lyricsReveal.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
   const lyricsViewActive = isExpanded && lyricsPanelSelected && appState === "active";
   const visualPlaying = playIntent ?? Boolean(status?.playing);
+
+  const revealLyricsControls = useCallback(() => {
+    setLyricsControlsVisible(true);
+    if (lyricsControlsTimerRef.current) clearTimeout(lyricsControlsTimerRef.current);
+    lyricsControlsTimerRef.current = setTimeout(() => {
+      setLyricsControlsVisible(false);
+      lyricsControlsTimerRef.current = null;
+    }, 4000);
+  }, []);
+
+  useEffect(() => {
+    if (!lyricsViewActive) {
+      if (lyricsControlsTimerRef.current) clearTimeout(lyricsControlsTimerRef.current);
+      lyricsControlsTimerRef.current = null;
+      setLyricsControlsVisible(true);
+      return undefined;
+    }
+    revealLyricsControls();
+    return () => {
+      if (lyricsControlsTimerRef.current) clearTimeout(lyricsControlsTimerRef.current);
+      lyricsControlsTimerRef.current = null;
+    };
+  }, [lyricsViewActive, revealLyricsControls]);
+
+  useEffect(() => {
+    Animated.timing(lyricsControlsOpacity, {
+      toValue: lyricsControlsVisible ? 1 : 0,
+      duration: 220,
+      useNativeDriver: true,
+    }).start();
+  }, [lyricsControlsOpacity, lyricsControlsVisible]);
 
   useEffect(() => {
     if (!lyricsViewActive) return undefined;
@@ -2279,33 +2365,35 @@ export default function HomeScreen() {
             </Pressable>
             <Pressable onPress={() => skipRef.current(1, false)} style={({ pressed }) => [styles.playerTransportButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Próxima faixa"><TransportGlyph direction="next" /></Pressable>
           </View>}
+          {!panelMode && <View style={[styles.volumeControlArea, { top: playerLayout.volumeTop, left: isLandscape ? playerLayout.cover.x : playerLayout.contentLeft, right: isLandscape ? landscapeControlRight : playerLayout.contentRight, transform: [{ scale: layoutScale * dpiScale }, { scaleY: playerLayout.compactControlsScale }] }]}><VolumeSlider value={volume} onChange={applyVolume} /></View>}
           {!panelMode && (
-            <View style={{ position: "absolute", top: playerLayout.bottomActionsTop, left: isLandscape ? playerLayout.cover.x : playerLayout.contentLeft, right: isLandscape ? landscapeControlRight : playerLayout.contentRight, height: 52, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-between", transform: [{ scale: dpiScale }], zIndex: 8 }}>
+            <View style={{ position: "absolute", top: playerLayout.bottomActionsTop, left: isLandscape ? playerLayout.cover.x : bottomActionRowLeft, right: isLandscape ? landscapeControlRight : undefined, width: isLandscape ? undefined : bottomActionRowWidth, height: 52, paddingHorizontal: 0, flexDirection: "row", alignItems: "center", justifyContent: "space-between", transform: [{ scale: dpiScale }], zIndex: 8 }}>
               <Pressable
                 onPress={() => selectPlayerPanel("lyrics")}
-                style={({ pressed }) => [styles.playerBottomAction, styles.lyricsIconSquare, lyricsPanelSelected && { borderColor: wallpaperTheme.accentText, backgroundColor: "rgba(255,255,255,0.1)" }, pressed && styles.playerBottomActionPressed]}
+                style={({ pressed }) => [styles.playerBottomAction, pressed && styles.playerBottomActionPressed]}
                 accessibilityRole="button"
                 accessibilityLabel="Acessar letras"
                 accessibilityState={{ selected: lyricsPanelSelected }}
               >
-                <MaterialIcons name="subtitles" size={19} color="#fff" />
+                <LyricsGlyph size={22} color={lyricsPanelSelected ? wallpaperTheme.accentText : "#fff"} />
               </Pressable>
               <Pressable
                 onPress={showAudioOutputOptions}
-                style={({ pressed }) => [styles.playerBottomAction, styles.lyricsIconSquare, pressed && styles.playerBottomActionPressed]}
+                style={({ pressed }) => [styles.playerBottomAction, pressed && styles.playerBottomActionPressed]}
                 accessibilityRole="button"
                 accessibilityLabel="Opções de saída de áudio"
+                accessibilityHint="Abre o seletor de saída de mídia do Android."
               >
-                <MaterialIcons name="airplay" size={20} color="#fff" />
+                <DpiScaledIcon name="cast" size={22} color="#fff" />
               </Pressable>
               <Pressable
                 onPress={() => selectPlayerPanel("playlist")}
-                style={({ pressed }) => [styles.playerBottomAction, styles.lyricsIconSquare, playerListMode === "playlist" && { borderColor: wallpaperTheme.accentText, backgroundColor: "rgba(255,255,255,0.1)" }, pressed && styles.playerBottomActionPressed]}
+                style={({ pressed }) => [styles.playerBottomAction, pressed && styles.playerBottomActionPressed]}
                 accessibilityRole="button"
                 accessibilityLabel="Acessar playlist"
                 accessibilityState={{ selected: playerListMode === "playlist" }}
               >
-                <QueueGlyph color="#fff" size={20} />
+                <QueueGlyph color={playerListMode === "playlist" ? wallpaperTheme.accentText : "#fff"} size={22} />
               </Pressable>
             </View>
           )}
@@ -2330,9 +2418,18 @@ export default function HomeScreen() {
               compact
               dpiScale={dpiScale}
               onSeek={seekToLyric}
+              onInteraction={revealLyricsControls}
               currentTime={displayedCurrentTime}
             />}
           </Animated.View>
+          {showLyrics && !isLandscape && <Animated.View pointerEvents={lyricsControlsVisible ? "auto" : "none"} style={[styles.lyricsPlaybackOverlay, { left: playerLayout.contentLeft, right: playerLayout.contentRight, bottom: playerLayout.panelBottom + 8, opacity: lyricsControlsOpacity }]}>
+            <View style={styles.lyricsOverlayProgress}>{progressControl}</View>
+            <View style={styles.lyricsOverlayTransportRow} accessibilityLabel="Controles de reprodução das letras">
+              <Pressable onPress={() => skipRef.current(-1, false)} style={({ pressed }) => [styles.playerTransportButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Faixa anterior"><TransportGlyph direction="previous" /></Pressable>
+              <Pressable onPress={() => togglePlayRef.current()} style={({ pressed }) => [styles.playerCenterPlayButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel={visualPlaying ? "Pausar música" : "Reproduzir música"}><PlayPauseGlyph playing={visualPlaying} size={46} /></Pressable>
+              <Pressable onPress={() => skipRef.current(1, false)} style={({ pressed }) => [styles.playerTransportButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Próxima faixa"><TransportGlyph direction="next" /></Pressable>
+            </View>
+          </Animated.View>}
         </ReanimatedAnimated.View>
         {/* One cover travels between the mini player, the player and the Lyrics/Playlist header. */}
         <ReanimatedAnimated.View
@@ -2475,4 +2572,12 @@ const styles = StyleSheet.create({
   playerControlRow: { position: "absolute", height: 72, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 44, zIndex: 5 },
   playerTransportButton: { width: 48, height: 56, alignItems: "center", justifyContent: "center" },
   playerCenterPlayButton: { width: 60, height: 60, borderRadius: 30, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" },
+  volumeControlArea: { position: "absolute", height: 40, paddingHorizontal: 26, flexDirection: "row", alignItems: "center", zIndex: 6 },
+  volumeSliderRow: { width: "100%", height: 40, flexDirection: "row", alignItems: "center", gap: 10 },
+  volumeTrackHitTarget: { flex: 1, height: 40, justifyContent: "center" },
+  volumeTrack: { height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.28)", overflow: "hidden" },
+  volumeFill: { height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.9)" },
+  lyricsPlaybackOverlay: { position: "absolute", height: 144, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 2, borderRadius: 18, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)", backgroundColor: "#070707", overflow: "hidden", zIndex: 10 },
+  lyricsOverlayProgress: { paddingHorizontal: 4 },
+  lyricsOverlayTransportRow: { height: 72, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 24 },
 });

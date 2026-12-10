@@ -250,7 +250,10 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain("const playerCoverSize = Math.floor(");
     expect(playerSource).toContain("const searchWidth = Math.min(190");
     expect(configSource).toContain('minSdkVersion: 24');
-    expect(configSource).toContain('buildArchs: ["armeabi-v7a", "arm64-v8a"]');
+    expect(configSource).toContain('buildArchs: ["arm64-v8a"]');
+    expect(configSource).not.toContain('"armeabi-v7a"');
+    expect(configSource).toContain('visibility: "visible"');
+    expect(configSource).toContain('behavior: "inset-touch"');
   });
 
   it("builds and uploads only the Android APK", () => {

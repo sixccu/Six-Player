@@ -111,10 +111,10 @@ const config: ExpoConfig = {
     [
       "expo-navigation-bar",
       {
-        backgroundColor: "#000000",
+        backgroundColor: "#00000000",
         barStyle: "light",
-        visibility: "hidden",
-        behavior: "overlay-swipe",
+        visibility: "visible",
+        behavior: "inset-touch",
         position: "absolute",
       },
     ],
@@ -149,7 +149,7 @@ const config: ExpoConfig = {
       "expo-build-properties",
       {
         android: {
-          buildArchs: ["armeabi-v7a", "arm64-v8a"],
+          buildArchs: ["arm64-v8a"],
           minSdkVersion: 24,
           kotlinVersion: "2.2.20",
         },

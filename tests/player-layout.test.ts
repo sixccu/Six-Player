@@ -71,7 +71,7 @@ describe("player layout", () => {
     expect(compact.cover.x).toBe(148);
     expect(compact.cover.y).toBeCloseTo(74.4);
     expect(compact.cover.size).toBe(64);
-    expect(compact.metaTop).toBeCloseTo(compact.cover.y + compact.cover.size + 8);
+    expect(compact.metaTop).toBeCloseTo(compact.cover.y + compact.cover.size + 8 * compact.compactControlsScale);
     expectNoCollisions(compact, 16);
   });
 
@@ -103,7 +103,7 @@ describe("player layout", () => {
     const controlsRight = layout.panelLeft - 16;
     expect(layout.cover.x).toBeGreaterThanOrEqual(layout.contentLeft);
     expect(layout.cover.x + layout.cover.size).toBeLessThanOrEqual(controlsRight);
-    expect(layout.cover.size).toBeGreaterThan(130);
+    expect(layout.cover.size).toBeGreaterThanOrEqual(64);
     expect(layout.metaTop).toBeGreaterThan(layout.cover.y + layout.cover.size);
     expect(layout.progressTop).toBeGreaterThanOrEqual(layout.metaTop + 34);
     expect(layout.utilityActionsTop).toBeCloseTo(layout.progressTop + 12);

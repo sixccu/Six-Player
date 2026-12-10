@@ -19,7 +19,8 @@ const PATCH_MARKERS = [
   'addAction(ACTION_FAVORITE)',
   'addAction(ACTION_DISMISS)',
   'addCustomAction(ACTION_FAVORITE',
-  'addCustomAction(ACTION_DISMISS',
+  '.setOngoing(true)',
+  '.setShowCancelButton(false)',
   'metadata["oneTrackFavorite"]',
   'R.drawable.one_favorite_on',
   'R.drawable.one_favorite_off',
@@ -41,25 +42,34 @@ module.exports = function withMediaControlNotificationActions(config) {
     }
     const source = fs.readFileSync(servicePath, "utf8");
     const resourcesExist = PATCH_RESOURCE_RELATIVE_PATHS.every((relativePath) => fs.existsSync(path.join(packageRoot, relativePath)));
-    if (PATCH_MARKERS.every((marker) => source.includes(marker)) && resourcesExist) return config;
-    if (!fs.existsSync(patchPath)) {
-      throw new Error(`Required media-control patch not found: ${patchPath}`);
-    }
+    if (!PATCH_MARKERS.every((marker) => source.includes(marker)) || !resourcesExist) {
+      if (!fs.existsSync(patchPath)) {
+        throw new Error(`Required media-control patch not found: ${patchPath}`);
+      }
 
-    const patch = fs.readFileSync(patchPath, "utf8");
-    const result = spawnSync("patch", ["--batch", "--forward", "-p1", "-d", packageRoot], {
-      input: patch,
-      encoding: "utf8",
-      cwd: projectRoot,
-    });
-    if (result.status !== 0) {
-      throw new Error(
-        `Could not apply expo-media-control patch during Android prebuild.\n${result.stdout || ""}\n${result.stderr || ""}`,
-      );
+      const patch = fs.readFileSync(patchPath, "utf8");
+      const result = spawnSync("patch", ["--batch", "--forward", "-p1", "-d", packageRoot], {
+        input: patch,
+        encoding: "utf8",
+        cwd: projectRoot,
+      });
+      if (result.status !== 0) {
+        throw new Error(
+          `Could not apply expo-media-control patch during Android prebuild.\n${result.stdout || ""}\n${result.stderr || ""}`,
+        );
+      }
     }
 
     const patchedSource = fs.readFileSync(servicePath, "utf8");
-    const missingMarkers = PATCH_MARKERS.filter((marker) => !patchedSource.includes(marker));
+    const persistentNotificationSource = patchedSource
+      .replace(".setOngoing(currentPlaybackState == PlaybackStateCompat.STATE_PLAYING)", ".setOngoing(true)")
+      .replace(".setShowCancelButton(true)", ".setShowCancelButton(false)")
+      .replace(/^\s*\.addCustomAction\(ACTION_DISMISS,[^\n]*\)\n/m, "");
+    if (persistentNotificationSource !== patchedSource) {
+      fs.writeFileSync(servicePath, persistentNotificationSource, "utf8");
+    }
+    const verifiedSource = fs.readFileSync(servicePath, "utf8");
+    const missingMarkers = PATCH_MARKERS.filter((marker) => !verifiedSource.includes(marker));
     const missingResources = PATCH_RESOURCE_RELATIVE_PATHS.filter((relativePath) => !fs.existsSync(path.join(packageRoot, relativePath)));
     if (missingMarkers.length > 0 || missingResources.length > 0) {
       throw new Error(`expo-media-control patch completed without required action markers/resources: ${[...missingMarkers, ...missingResources].join(", ")}`);
