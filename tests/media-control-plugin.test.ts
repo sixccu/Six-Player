@@ -9,6 +9,7 @@ const mediaPatchPluginSource = readFileSync(join(process.cwd(), "plugins", "with
 const pluginSource = readFileSync(join(process.cwd(), "plugins", "with-one-audio-metadata.cjs"), "utf8");
 const configSource = readFileSync(join(process.cwd(), "app.config.ts"), "utf8");
 const manifestValidatorSource = readFileSync(join(process.cwd(), "scripts", "verify-android-manifest.cjs"), "utf8");
+const mediaPatchValidatorSource = readFileSync(join(process.cwd(), "scripts", "ensure-media-control-patch.cjs"), "utf8");
 
 describe("media control lifecycle", () => {
   it("keeps the native patch compilable and background-safe", () => {
@@ -38,6 +39,9 @@ describe("media control lifecycle", () => {
     expect(patchSource).toContain("notificationDismissed = true");
     expect(patchSource).toContain("mediaSession.isActive = false");
     expect(patchSource).toContain("mediaSession.isActive = true");
+    expect(mediaPatchPluginSource).toContain(".setOngoing(true)");
+    expect(mediaPatchPluginSource).toContain(".setShowCancelButton(false)");
+    expect(mediaPatchValidatorSource).not.toContain('"addCustomAction(ACTION_DISMISS"');
     expect(mediaPatchPluginSource).toContain('withDangerousMod(config, ["android"');
     expect(mediaPatchPluginSource).toContain('"patch", ["--batch", "--forward", "-p1", "-d", packageRoot]');
     expect(configSource).toContain("./plugins/with-media-control-notification-actions.cjs");

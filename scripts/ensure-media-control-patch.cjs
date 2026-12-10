@@ -22,7 +22,6 @@ const requiredMarkers = [
   "ACTION_DISMISS -> dismissNotificationKeepPlayback()",
   "onCustomAction(action: String, extras: Bundle?)",
   "addCustomAction(ACTION_FAVORITE",
-  "addCustomAction(ACTION_DISMISS",
   "addAction(ACTION_FAVORITE)",
   "addAction(ACTION_DISMISS)",
   'metadata["oneTrackId"]',
