@@ -21,9 +21,9 @@ describe("play mode controls", () => {
     expect(getTrackEndAction("repeat", true)).toBe("repeat");
     expect(getTrackEndAction("repeat", false)).toBe("repeat");
     expect(playerSource).toContain("getTrackEndAction(playMode, hasNextTrack)");
-    expect(playerSource).toContain('<MaterialIcons name="repeat" size={19}');
-    expect(playerSource).toContain('{playMode === "repeat" && <Text style={[styles.repeatOneBadge');
-    expect(playerSource).toContain(">1</Text>");
+    expect(playerSource).toContain('<DpiScaledIcon name="repeat" size={19}');
+    expect(playerSource).toContain('{playMode === "repeat" && <DpiScaledText style={[styles.repeatOneBadge');
+    expect(playerSource).toContain(">1</DpiScaledText>");
     expect(playerSource).toContain("setPlayMode(cyclePlaybackMode)");
     expect(playerSource).toContain('accessibilityLabel={playMode === "off" ? "Repetição desligada" : playMode === "auto" ? "Reproduzir próxima faixa da playlist" : "Repetir faixa atual"}');
     expect(playerSource).toContain("selectedFolderRef.current?.tracks.length ? selectedFolderRef.current.tracks : tracks");

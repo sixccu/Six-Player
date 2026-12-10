@@ -1,7 +1,23 @@
-import { MaterialIcons } from "@expo/vector-icons";
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { MaterialIcons as NativeMaterialIcons } from "@expo/vector-icons";
+import type { ComponentProps } from "react";
+import { Linking, Pressable, ScrollView, StyleSheet, Text as NativeText, View, useWindowDimensions } from "react-native";
 
 const INSTAGRAM_URL = "https://www.instagram.com/onexxe?xtok=MWxjYjB2Z3lmYTE2MA==";
+
+function DpiScaledText({ dpiScale, style, ...props }: ComponentProps<typeof NativeText> & { dpiScale: number }) {
+  const baseStyle = StyleSheet.flatten(style);
+  if (!baseStyle || dpiScale === 1) return <NativeText style={style} {...props} />;
+  const scaledStyle = { ...baseStyle };
+  if (typeof baseStyle.fontSize === "number") scaledStyle.fontSize = baseStyle.fontSize * dpiScale;
+  if (typeof baseStyle.lineHeight === "number") scaledStyle.lineHeight = baseStyle.lineHeight * dpiScale;
+  if (typeof baseStyle.letterSpacing === "number") scaledStyle.letterSpacing = baseStyle.letterSpacing * dpiScale;
+  return <NativeText style={scaledStyle} {...props} />;
+}
+
+function DpiScaledIcon({ dpiScale, size = 24, ...props }: ComponentProps<typeof NativeMaterialIcons> & { dpiScale: number }) {
+  return <NativeMaterialIcons {...props} size={size * dpiScale} />;
+}
+
 
 export type PlayerSettingsPopoverProps = {
   visible: boolean;
@@ -12,6 +28,7 @@ export type PlayerSettingsPopoverProps = {
   wallpaperType: "photo" | null;
   onPickWallpaper: () => void;
   onRemoveWallpaper: () => void;
+  dpiScale: number;
 };
 
 export function PlayerSettingsPopover({
@@ -23,6 +40,7 @@ export function PlayerSettingsPopover({
   wallpaperType,
   onPickWallpaper,
   onRemoveWallpaper,
+  dpiScale,
 }: PlayerSettingsPopoverProps) {
   const { height } = useWindowDimensions();
   if (!visible) return null;
@@ -30,21 +48,21 @@ export function PlayerSettingsPopover({
   return (
       <View style={[styles.panel, { width, maxHeight: Math.max(96, height - 110), borderColor: accentBorder }]} accessibilityViewIsModal={false}>
       <ScrollView contentContainerStyle={styles.panelContent} showsVerticalScrollIndicator={false}>
-      <Text style={styles.sectionTitle}>APARÊNCIA</Text>
+      <DpiScaledText dpiScale={dpiScale} style={styles.sectionTitle}>APARÊNCIA</DpiScaledText>
       <Pressable
         onPress={onPickWallpaper}
         accessibilityRole="button"
         accessibilityLabel="Escolher imagem estática para wallpaper"
         style={({ pressed }) => [styles.wallpaperRow, pressed && styles.pressed]}
       >
-        <MaterialIcons name="wallpaper" size={20} color={accentColor} />
+        <DpiScaledIcon dpiScale={dpiScale} name="wallpaper" size={20} color={accentColor} />
         <View style={styles.wallpaperText}>
-          <Text style={styles.label}>Wallpaper</Text>
-          <Text style={styles.hint}>
+          <DpiScaledText dpiScale={dpiScale} style={styles.label}>Wallpaper</DpiScaledText>
+          <DpiScaledText dpiScale={dpiScale} style={styles.hint}>
             {wallpaperType ? "Ativo: imagem" : "Somente imagem estática"}
-          </Text>
+          </DpiScaledText>
         </View>
-        <MaterialIcons name="add-photo-alternate" size={19} color="rgba(255,255,255,0.54)" />
+        <DpiScaledIcon dpiScale={dpiScale} name="add-photo-alternate" size={19} color="rgba(255,255,255,0.54)" />
       </Pressable>
       {wallpaperType && (
         <Pressable
@@ -53,29 +71,29 @@ export function PlayerSettingsPopover({
           accessibilityLabel="Remover wallpaper"
           style={({ pressed }) => [styles.removeWallpaperRow, pressed && styles.pressed]}
         >
-          <MaterialIcons name="delete-outline" size={18} color="rgba(255,255,255,0.58)" />
-          <Text style={styles.hint}>Remover wallpaper</Text>
+          <DpiScaledIcon dpiScale={dpiScale} name="delete-outline" size={18} color="rgba(255,255,255,0.58)" />
+          <DpiScaledText dpiScale={dpiScale} style={styles.hint}>Remover wallpaper</DpiScaledText>
         </Pressable>
       )}
 
       <View style={styles.separator} />
-      <Text style={styles.sectionTitle}>CONTATO OU REDES</Text>
+      <DpiScaledText dpiScale={dpiScale} style={styles.sectionTitle}>CONTATO OU REDES</DpiScaledText>
       <Pressable
         onPress={() => { void Linking.openURL(INSTAGRAM_URL).catch(() => undefined); }}
         accessibilityRole="link"
         accessibilityLabel="Abrir perfil do Instagram Onexxe"
         style={({ pressed }) => [styles.instagramRow, pressed && styles.pressed]}
       >
-        <MaterialIcons name="photo-camera" size={20} color={accentColor} />
-        <Text style={[styles.label, { flex: 1 }]}>Instagram</Text>
-        <MaterialIcons name="open-in-new" size={17} color="rgba(255,255,255,0.54)" />
+        <DpiScaledIcon dpiScale={dpiScale} name="photo-camera" size={20} color={accentColor} />
+        <DpiScaledText dpiScale={dpiScale} style={[styles.label, { flex: 1 }]}>Instagram</DpiScaledText>
+        <DpiScaledIcon dpiScale={dpiScale} name="open-in-new" size={17} color="rgba(255,255,255,0.54)" />
       </Pressable>
 
       <View style={styles.separator} />
-      <Text style={styles.warning}>
+      <DpiScaledText dpiScale={dpiScale} style={styles.warning}>
         ⚠️ O app está recebendo atualizações importantes. Durante esse período, podem ocorrer instabilidades ou erros. Estamos trabalhando para melhorar sua experiência. Agradecemos a compreensão.
-      </Text>
-      <Text style={styles.version}>Versão {version}</Text>
+      </DpiScaledText>
+      <DpiScaledText dpiScale={dpiScale} style={styles.version}>Versão {version}</DpiScaledText>
       </ScrollView>
     </View>
   );

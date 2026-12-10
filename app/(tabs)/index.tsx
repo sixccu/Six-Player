@@ -8,7 +8,8 @@ import { Asset } from "expo-asset";
 import Constants from "expo-constants";
 import { setAudioModeAsync, setIsAudioActiveAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import type { ComponentProps } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -19,6 +20,7 @@ import {
   Image,
   Modal,
   Platform,
+  PixelRatio,
   Pressable,
   PanResponder,
   ScrollView,
@@ -29,6 +31,7 @@ import {
   View,
   NativeModules,
   DeviceEventEmitter,
+  Linking,
   BackHandler,
   useWindowDimensions,
 } from "react-native";
@@ -58,8 +61,26 @@ import { waitForReplacedSource } from "@/lib/player-transition";
 import { getNextQueueIndex } from "@/lib/playback-controls";
 import { cyclePlaybackMode, getTrackEndAction } from "@/lib/playback-modes";
 import { isAudioCacheForUri } from "@/lib/audio-metadata";
-import { computeDesktopPlayerLayout, computePlayerLayout, getResponsiveFolderCardWidth, getResponsiveLayoutScale, MINI_PLAYER_COVER_RADIUS, PLAYER_COVER_RADIUS, resolvePlayerFrame } from "@/lib/player-layout";
+import { computeDesktopPlayerLayout, computePlayerLayout, getResponsiveDpiScale, getResponsiveFolderCardWidth, getResponsiveLayoutScale, MINI_PLAYER_COVER_RADIUS, PLAYER_COVER_RADIUS, resolvePlayerFrame } from "@/lib/player-layout";
 
+
+const DpiScaleContext = createContext(1);
+
+function DpiScaledText({ style, ...props }: ComponentProps<typeof Text>) {
+  const scale = useContext(DpiScaleContext);
+  const baseStyle = StyleSheet.flatten(style);
+  if (scale === 1 || !baseStyle) return <Text style={style} {...props} />;
+  const scaledStyle = { ...baseStyle };
+  if (typeof baseStyle.fontSize === "number") scaledStyle.fontSize = baseStyle.fontSize * scale;
+  if (typeof baseStyle.lineHeight === "number") scaledStyle.lineHeight = baseStyle.lineHeight * scale;
+  if (typeof baseStyle.letterSpacing === "number") scaledStyle.letterSpacing = baseStyle.letterSpacing * scale;
+  return <Text style={scaledStyle} {...props} />;
+}
+
+function DpiScaledIcon({ size = 24, ...props }: ComponentProps<typeof MaterialIcons>) {
+  const scale = useContext(DpiScaleContext);
+  return <MaterialIcons {...props} size={size * scale} />;
+}
 
 const USER_LOGO = require("../../assets/images/icon.png");
 const APP_LOGO_ASSET = Asset.fromModule(USER_LOGO);
@@ -138,8 +159,8 @@ function ArtistLabel({ artist, bitrateMbps, style }: { artist: string; bitrateMb
   const formattedBitrate = formatBitrateK(bitrateMbps);
   return (
     <View style={styles.artistLabel}>
-      <Text numberOfLines={1} style={[style, styles.artistText]}>{artist}</Text>
-      {formattedBitrate ? <Text style={[styles.artistBitrate, { color: "rgba(255,255,255,0.3)" }]}>{formattedBitrate}</Text> : null}
+      <DpiScaledText numberOfLines={1} style={[style, styles.artistText]}>{artist}</DpiScaledText>
+      {formattedBitrate ? <DpiScaledText style={[styles.artistBitrate, { color: "rgba(255,255,255,0.3)" }]}>{formattedBitrate}</DpiScaledText> : null}
     </View>
   );
 }
@@ -147,8 +168,8 @@ function ArtistLabel({ artist, bitrateMbps, style }: { artist: string; bitrateMb
 function MetadataRow({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.metadataRow}>
-      <Text style={styles.metadataLabel}>{label}</Text>
-      <Text numberOfLines={2} style={styles.metadataValue}>{value}</Text>
+      <DpiScaledText style={styles.metadataLabel}>{label}</DpiScaledText>
+      <DpiScaledText numberOfLines={2} style={styles.metadataValue}>{value}</DpiScaledText>
     </View>
   );
 }
@@ -476,11 +497,11 @@ function TrackFolderCard({ folder, accent, cardWidth, onPress, onLongPress }: { 
   return (
     <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={500} style={({ pressed }) => [styles.folderCard, { width: cardWidth, borderColor: `${accent}66` }, pressed && { opacity: 0.72, transform: [{ scale: 0.97 }] }]} accessibilityRole="button" accessibilityLabel={`Abrir pasta ${folder.title}`}>
       <View style={[styles.folderCover, { width: cardWidth - 20, height: cardWidth - 20, backgroundColor: `${accent}40` }]}>
-        {firstTrack?.coverUri ? <Image source={{ uri: firstTrack.coverUri }} style={styles.folderCoverImage} resizeMode="cover" /> : <MaterialIcons name={folder.icon} size={Math.min(34, (cardWidth - 20) * 0.26)} color="#fff" />}
-        <View style={styles.folderBadge}><MaterialIcons name={folder.icon} size={14} color="#fff" /></View>
+        {firstTrack?.coverUri ? <Image source={{ uri: firstTrack.coverUri }} style={styles.folderCoverImage} resizeMode="cover" /> : <DpiScaledIcon name={folder.icon} size={Math.min(34, (cardWidth - 20) * 0.26)} color="#fff" />}
+        <View style={styles.folderBadge}><DpiScaledIcon name={folder.icon} size={14} color="#fff" /></View>
       </View>
-      <Text numberOfLines={1} style={styles.folderTitle}>{folder.title}</Text>
-      <Text numberOfLines={1} style={styles.folderSubtitle}>{folder.subtitle}</Text>
+      <DpiScaledText numberOfLines={1} style={styles.folderTitle}>{folder.title}</DpiScaledText>
+      <DpiScaledText numberOfLines={1} style={styles.folderSubtitle}>{folder.subtitle}</DpiScaledText>
     </Pressable>
   );
 }
@@ -491,6 +512,14 @@ function PlayPauseGlyph({ playing, size = 54, color = "#fff" }: { playing: boole
   return <Svg width={size} height={size} viewBox="0 0 54 54" accessibilityElementsHidden>
     {playing ? <><Rect x="13" y="10" width="10.5" height="34" rx="2" fill={color} /><Rect x="30.5" y="10" width="10.5" height="34" rx="2" fill={color} /></> : <Path d="M18 11.2C18 8.9 20.5 7.5 22.4 8.8L44.2 24.1C46 25.4 46 28.6 44.2 29.9L22.4 45.2C20.5 46.5 18 45.1 18 42.8V11.2Z" fill={color} />}
   </Svg>;
+}
+
+function QueueGlyph({ color = "#fff", size = 20 }: { color?: string; size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" accessibilityElementsHidden>
+      <Path d="M4 6h.01M4 12h.01M4 18h.01M9 6h11M9 12h11M9 18h11" stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
 }
 
 function TransportGlyph({ direction }: { direction: "previous" | "next" }) {
@@ -522,7 +551,6 @@ export default function HomeScreen() {
   appWallpaperRef.current = appWallpaper;
   const wallpaperPickerActiveRef = useRef(false);
   const failedWallpaperUrisRef = useRef(new Set<string>());
-  const searchInputRef = useRef<TextInput>(null);
   const [activeTrack, setActiveTrack] = useState<Track | null>(null);
   const [actionTrack, setActionTrack] = useState<Track | null>(null);
   const actionSheetOffset = useRef(new Animated.Value(0)).current;
@@ -542,13 +570,15 @@ export default function HomeScreen() {
   const layoutWidth = resolvedPlayerFrame.width;
   const layoutHeight = resolvedPlayerFrame.height;
   const isLandscape = layoutWidth > layoutHeight;
+  const layoutScale = getResponsiveLayoutScale(layoutWidth);
+  const dpiScale = Platform.OS === "android" ? getResponsiveDpiScale(PixelRatio.get()) : 1;
   const playerLayout = useMemo(() => (isLandscape ? computeDesktopPlayerLayout : computePlayerLayout)({
     width: layoutWidth,
     height: layoutHeight,
     insets: { top: insets.top, bottom: insets.bottom, left: insets.left, right: insets.right },
     fontScale,
-  }), [fontScale, insets.bottom, insets.left, insets.right, insets.top, isLandscape, layoutHeight, layoutWidth]);
-  const layoutScale = getResponsiveLayoutScale(layoutWidth);
+    dpiScale,
+  }), [dpiScale, fontScale, insets.bottom, insets.left, insets.right, insets.top, isLandscape, layoutHeight, layoutWidth]);
   const searchBoxHeight = 42 * layoutScale;
   const folderCardWidth = getResponsiveFolderCardWidth(layoutWidth, insets.left, insets.right);
   const playerLayoutRef = useRef(playerLayout);
@@ -737,11 +767,26 @@ export default function HomeScreen() {
     Animated.timing(searchReveal, { toValue: searchOpen ? 1 : 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [searchOpen, searchReveal]);
 
-  useEffect(() => {
-    if (!searchOpen) return;
-    const frame = requestAnimationFrame(() => searchInputRef.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [searchOpen]);
+  const showAudioOutputOptions = useCallback(async () => {
+    const nativeRoute = NativeModules.OneAudioMetadata as {
+      getAudioRoute?: () => Promise<{ connected?: boolean; type?: string }>;
+    } | undefined;
+    let connected = false;
+    try {
+      connected = (await nativeRoute?.getAudioRoute?.())?.connected === true;
+    } catch {
+      connected = false;
+    }
+    const buttons = [
+      { text: "Fechar", style: "cancel" as const },
+      ...(Platform.OS === "android" ? [{ text: "Bluetooth", onPress: () => { void Linking.sendIntent("android.settings.BLUETOOTH_SETTINGS").catch(() => Alert.alert("Bluetooth", "Não foi possível abrir as configurações de Bluetooth.")); } }] : []),
+    ];
+    Alert.alert(
+      "Saída de áudio",
+      connected ? "Há um dispositivo de áudio externo conectado." : "O áudio está saindo pelo dispositivo atual.",
+      buttons,
+    );
+  }, []);
 
   const coverSwipeResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => isExpandedRef.current,
@@ -1996,13 +2041,14 @@ export default function HomeScreen() {
         </View>
       </View>
       <View pointerEvents="none" style={[styles.timeRow, styles.timeRowAligned]}>
-        <Text style={[styles.timeText, { color: wallpaperTheme.accentText }]}>{formatTime(displayedCurrentTime)}</Text>
-        <Text style={[styles.timeText, { color: wallpaperTheme.accentText }]}>-{formatTime(remainingTime)}</Text>
+        <DpiScaledText style={[styles.timeText, { color: wallpaperTheme.accentText }]}>{formatTime(displayedCurrentTime)}</DpiScaledText>
+        <DpiScaledText style={[styles.timeText, { color: wallpaperTheme.accentText }]}>-{formatTime(remainingTime)}</DpiScaledText>
       </View>
     </>
   );
 
   return (
+    <DpiScaleContext.Provider value={dpiScale}>
     <View
       style={styles.appRoot}
       onLayout={(event) => {
@@ -2022,26 +2068,28 @@ export default function HomeScreen() {
               }}
             >
               <Pressable onPress={() => setSettingsOpen((open) => !open)} style={({ pressed }) => [styles.settingsButton, { width: 42 * layoutScale, height: 42 * layoutScale, backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder, borderRadius: 13 }, pressed && { opacity: 0.65 }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Configurações">
-                <MaterialIcons name="settings" size={20 * layoutScale} color={wallpaperTheme.accentText} />
+                <DpiScaledIcon name="settings" size={20 * layoutScale} color={wallpaperTheme.accentText} />
               </Pressable>
             </Animated.View>}
             {searchOpen ? (
               <Animated.View style={[styles.searchBox, { width: searchWidth, height: searchBoxHeight, backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder, opacity: searchReveal, transform: [{ translateX: searchReveal.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }, { scaleX: searchReveal.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] }) }] }]}>
                 <Pressable onPress={() => { setSearchOpen(false); setSettingsOpen(false); }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Fechar pesquisa">
-                  <MaterialIcons name="search" size={19} color={wallpaperTheme.accentText} />
+                  <DpiScaledIcon name="search" size={19} color={wallpaperTheme.accentText} />
                 </Pressable>
                 <TextInput
-                  ref={searchInputRef}
                   value={searchQuery}
                   onChangeText={setSearchQuery}
-                  style={styles.searchInput}
+                  style={[styles.searchInput, { fontSize: 14 * dpiScale, lineHeight: 18 * dpiScale, backgroundColor: "transparent" }]}
+                  underlineColorAndroid="transparent"
+                  selectionColor={wallpaperTheme.accentText}
+                  keyboardAppearance="dark"
                   accessibilityLabel="Pesquisar músicas"
                   returnKeyType="search"
                 />
               </Animated.View>
             ) : (
                               <Pressable onPress={() => { setSettingsOpen(false); setSearchOpen(true); }} style={({ pressed }) => [styles.searchButton, { width: 42 * layoutScale, height: 42 * layoutScale, backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }, pressed && { opacity: 0.65 }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Abrir pesquisa">
-                <MaterialIcons name="search" size={21 * layoutScale} color={wallpaperTheme.accentText} />
+                <DpiScaledIcon name="search" size={21 * layoutScale} color={wallpaperTheme.accentText} />
 
               </Pressable>
             )}
@@ -2056,13 +2104,14 @@ export default function HomeScreen() {
           wallpaperType={appWallpaper?.type ?? null}
           onPickWallpaper={pickAppWallpaper}
           onRemoveWallpaper={removeAppWallpaper}
+          dpiScale={dpiScale}
         />
         {loading ? <ActivityIndicator color="#fff" style={styles.loader} /> : visibleTracks.length === 0 ? (
           <ScrollView
             contentContainerStyle={styles.emptyRefresh}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refreshLibrary(true)} tintColor={wallpaperTheme.accentText} colors={[wallpaperTheme.accentText]} />}
           >
-            <View style={styles.empty}><Text style={styles.emptyTitle}>Nada por aqui</Text></View>
+            <View style={styles.empty}><DpiScaledText style={styles.emptyTitle}>Nada por aqui</DpiScaledText></View>
           </ScrollView>
         ) : (
           <ScrollView
@@ -2070,16 +2119,16 @@ export default function HomeScreen() {
             contentContainerStyle={styles.libraryScroll}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refreshLibrary(true)} tintColor={wallpaperTheme.accentText} colors={[wallpaperTheme.accentText]} />}
           >
-            <Text style={[styles.libraryEyebrow, { fontSize: 11 * layoutScale, letterSpacing: 1.6 * layoutScale, paddingHorizontal: 22 * layoutScale }]}>SUA BIBLIOTECA</Text>
-            <Text style={[styles.libraryGroupTitle, { fontSize: 18 * layoutScale, paddingHorizontal: 22 * layoutScale, marginTop: 18 * layoutScale }]}>Músicas</Text>
+            <DpiScaledText style={[styles.libraryEyebrow, { fontSize: 11 * layoutScale, letterSpacing: 1.6 * layoutScale, paddingHorizontal: 22 * layoutScale }]}>SUA BIBLIOTECA</DpiScaledText>
+            <DpiScaledText style={[styles.libraryGroupTitle, { fontSize: 18 * layoutScale, paddingHorizontal: 22 * layoutScale, marginTop: 18 * layoutScale }]}>Músicas</DpiScaledText>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.folderRail, { gap: 14 * layoutScale, paddingHorizontal: 22 * layoutScale, paddingTop: 20 * layoutScale, paddingBottom: 28 * layoutScale }]}>
               {folders.filter((folder) => folder.id === "all").map((folder) => <TrackFolderCard key={folder.id} folder={folder} accent={wallpaperTheme.accentText} cardWidth={folderCardWidth} onPress={() => { setSelectedFolder(folder); selectedFolderRef.current = folder; if (folder.tracks[0]) void playTrack(folder.tracks[0]); }} onLongPress={() => { if (folder.tracks.length > 0) { setActionTrack(folder.tracks[0]); } }} />)}
             </ScrollView>
-            <Text style={[styles.libraryGroupTitle, { fontSize: 18 * layoutScale, paddingHorizontal: 22 * layoutScale, marginTop: 18 * layoutScale }]}>Playlists</Text>
+            <DpiScaledText style={[styles.libraryGroupTitle, { fontSize: 18 * layoutScale, paddingHorizontal: 22 * layoutScale, marginTop: 18 * layoutScale }]}>Playlists</DpiScaledText>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.folderRail, { gap: 14 * layoutScale, paddingHorizontal: 22 * layoutScale, paddingTop: 20 * layoutScale, paddingBottom: 28 * layoutScale }]}>
               {folders.filter((folder) => folder.id !== "all" && folder.id !== "favorites").map((folder) => <TrackFolderCard key={folder.id} folder={folder} accent={wallpaperTheme.accentText} cardWidth={folderCardWidth} onPress={() => { setSelectedFolder(folder); selectedFolderRef.current = folder; if (folder.tracks[0]) void playTrack(folder.tracks[0]); }} onLongPress={() => { if (folder.tracks.length > 0) { setActionTrack(folder.tracks[0]); } }} />)}
             </ScrollView>
-            <Text style={[styles.libraryGroupTitle, { fontSize: 18 * layoutScale, paddingHorizontal: 22 * layoutScale, marginTop: 18 * layoutScale }]}>Favoritas</Text>
+            <DpiScaledText style={[styles.libraryGroupTitle, { fontSize: 18 * layoutScale, paddingHorizontal: 22 * layoutScale, marginTop: 18 * layoutScale }]}>Favoritas</DpiScaledText>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.folderRail, { gap: 14 * layoutScale, paddingHorizontal: 22 * layoutScale, paddingTop: 20 * layoutScale, paddingBottom: 28 * layoutScale }]}>
               {folders.filter((folder) => folder.id === "favorites").map((folder) => <TrackFolderCard key={folder.id} folder={folder} accent={wallpaperTheme.accentText} cardWidth={folderCardWidth} onPress={() => { setSelectedFolder(folder); selectedFolderRef.current = folder; if (folder.tracks[0]) void playTrack(folder.tracks[0]); }} onLongPress={() => { if (folder.tracks.length > 0) { setActionTrack(folder.tracks[0]); } }} />)}
 
@@ -2092,8 +2141,8 @@ export default function HomeScreen() {
         <Pressable onPress={openPlayer} style={styles.miniPlayerTouch} accessibilityRole="button" accessibilityLabel={`Abrir player: ${activeTrack.title}`}>
           <View pointerEvents="none" style={styles.miniPlayerCoverSlot} />
           <ReanimatedAnimated.View style={[styles.miniPlayerInfo, miniPlayerContentAnimatedStyle]}>
-            <Text numberOfLines={1} style={styles.miniPlayerTitle}>{activeTrack.title}</Text>
-            <Text numberOfLines={1} style={styles.miniPlayerArtist}>{activeTrack.artist}</Text>
+            <DpiScaledText numberOfLines={1} style={styles.miniPlayerTitle}>{activeTrack.title}</DpiScaledText>
+            <DpiScaledText numberOfLines={1} style={styles.miniPlayerArtist}>{activeTrack.artist}</DpiScaledText>
           </ReanimatedAnimated.View>
           <ReanimatedAnimated.View style={miniPlayerContentAnimatedStyle}>
             <Pressable onPress={(event) => { event.stopPropagation(); togglePlayRef.current(); }} hitSlop={8} style={styles.miniPlayerPlay} accessibilityRole="button" accessibilityLabel={visualPlaying ? "Pausar" : "Reproduzir"}>
@@ -2128,11 +2177,18 @@ export default function HomeScreen() {
               <Rect x="0" y="0" width="100%" height="100%" fill="url(#one-player-gradient)" />
             </Svg>
           )}
+          {isExpanded && (
+            <View
+              pointerEvents="none"
+              accessibilityElementsHidden
+              style={{ position: "absolute", top: Math.max(8, insets.top + 4), left: (layoutWidth - 38) / 2, width: 38, height: 5, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.58)", zIndex: 12 }}
+            />
+          )}
           <Animated.View pointerEvents={panelUiVisible ? "auto" : "none"} style={[styles.playerPanelHeaderBar, { top: playerLayout.headerTop, height: playerLayout.headerHeight, left: desktopPanelLeft, right: desktopPanelRight, flexDirection: isLandscape ? "column" : "row", alignItems: isLandscape ? "stretch" : "center", justifyContent: isLandscape ? "center" : "flex-start", gap: isLandscape ? 3 : 6, opacity: panelReveal }]}>
             {!isLandscape && <View style={[styles.playerPanelHeaderCoverSlot, { height: playerLayout.headerHeight }]} />}
             {!isLandscape && <View style={styles.playerPanelHeaderText}>
-              <Text numberOfLines={1} style={styles.playerPanelHeaderTitle}>{activeTrack.title}</Text>
-              <Text numberOfLines={1} style={styles.playerPanelHeaderArtist}>{activeTrack.artist}</Text>
+              <DpiScaledText numberOfLines={1} style={styles.playerPanelHeaderTitle}>{activeTrack.title}</DpiScaledText>
+              <DpiScaledText numberOfLines={1} style={styles.playerPanelHeaderArtist}>{activeTrack.artist}</DpiScaledText>
             </View>}
             <View style={[styles.playerPanelHeaderActions, isLandscape && { flex: 1, width: "100%", flexDirection: "column", alignItems: "stretch", justifyContent: "center", gap: 3 }]}>
               {isLandscape ? (
@@ -2141,31 +2197,31 @@ export default function HomeScreen() {
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                       <Pressable onPress={() => setPlayMode(cyclePlaybackMode)} hitSlop={6} accessibilityRole="button" accessibilityLabel={playMode === "off" ? "Repetição desligada" : playMode === "auto" ? "Reproduzir próxima faixa da playlist" : "Repetir faixa atual"} accessibilityState={{ selected: playMode !== "off" }} style={[styles.playerPanelHeaderButton, { width: 28, height: 28 }]}>
                         <View style={styles.repeatIcon}>
-                          <MaterialIcons name="repeat" size={18} color={playMode === "off" ? "#fff" : wallpaperTheme.accentText} />
-                          {playMode === "repeat" && <Text style={[styles.repeatOneBadge, { color: wallpaperTheme.accentText }]}>1</Text>}
+                          <DpiScaledIcon name="repeat" size={18} color={playMode === "off" ? "#fff" : wallpaperTheme.accentText} />
+                          {playMode === "repeat" && <DpiScaledText style={[styles.repeatOneBadge, { color: wallpaperTheme.accentText }]}>1</DpiScaledText>}
                         </View>
                       </Pressable>
                       <Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={6} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} accessibilityState={{ selected: favoriteTrackIds.includes(activeTrack.id) }} style={[styles.playerPanelHeaderButton, { width: 28, height: 28 }]}>
-                        <MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={18} color="#fff" />
+                        <DpiScaledIcon name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={18} color="#fff" />
                       </Pressable>
                       <Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={6} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={[styles.playerPanelHeaderButton, { width: 28, height: 28 }]}>
-                        <MaterialIcons name="more-vert" size={19} color="#fff" />
+                        <DpiScaledIcon name="more-vert" size={19} color="#fff" />
                       </Pressable>
                     </View>
                     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 7, minWidth: 0, maxWidth: "62%" }}>
                       <Image source={activeCover} style={{ width: 34, height: 34, borderRadius: 7, backgroundColor: "rgba(255,255,255,0.12)" }} resizeMode="cover" resizeMethod="scale" fadeDuration={0} />
                       <View style={{ flex: 1, minWidth: 0, alignItems: "flex-end" }}>
-                        <Text numberOfLines={1} style={{ color: "#fff", fontSize: 12, fontWeight: "700", textAlign: "right" }}>{activeTrack.title}</Text>
-                        <Text numberOfLines={1} style={{ color: "rgba(255,255,255,0.62)", fontSize: 10, marginTop: 2, textAlign: "right" }}>{activeTrack.artist}</Text>
+                        <DpiScaledText numberOfLines={1} style={{ color: "#fff", fontSize: 12, fontWeight: "700", textAlign: "right" }}>{activeTrack.title}</DpiScaledText>
+                        <DpiScaledText numberOfLines={1} style={{ color: "rgba(255,255,255,0.62)", fontSize: 10, marginTop: 2, textAlign: "right" }}>{activeTrack.artist}</DpiScaledText>
                       </View>
                     </View>
                   </View>
                   <View style={{ width: "100%", height: 28, flexDirection: "row", alignItems: "center", gap: 4 }}>
                     <Pressable onPress={() => setLandscapePanel("lyrics")} accessibilityRole="button" accessibilityLabel="Mostrar letras" accessibilityState={{ selected: landscapePanel === "lyrics" }} style={[{ minHeight: 26, paddingHorizontal: 9, borderRadius: 8, alignItems: "center", justifyContent: "center" }, landscapePanel === "lyrics" && { backgroundColor: wallpaperTheme.accentSurface }]}>
-                      <Text style={[{ color: "rgba(255,255,255,0.68)", fontSize: 11, fontWeight: "700" }, landscapePanel === "lyrics" && { color: wallpaperTheme.accentText }]}>Letras</Text>
+                      <DpiScaledText style={[{ color: "rgba(255,255,255,0.68)", fontSize: 11, fontWeight: "700" }, landscapePanel === "lyrics" && { color: wallpaperTheme.accentText }]}>Letras</DpiScaledText>
                     </Pressable>
                     <Pressable onPress={() => setLandscapePanel("playlist")} accessibilityRole="button" accessibilityLabel="Mostrar playlist" accessibilityState={{ selected: landscapePanel === "playlist" }} style={[{ minHeight: 26, paddingHorizontal: 9, borderRadius: 8, alignItems: "center", justifyContent: "center" }, landscapePanel === "playlist" && { backgroundColor: wallpaperTheme.accentSurface }]}>
-                      <Text style={[{ color: "rgba(255,255,255,0.68)", fontSize: 11, fontWeight: "700" }, landscapePanel === "playlist" && { color: wallpaperTheme.accentText }]}>Playlist</Text>
+                      <DpiScaledText style={[{ color: "rgba(255,255,255,0.68)", fontSize: 11, fontWeight: "700" }, landscapePanel === "playlist" && { color: wallpaperTheme.accentText }]}>Playlist</DpiScaledText>
                     </Pressable>
                   </View>
                 </>
@@ -2173,18 +2229,18 @@ export default function HomeScreen() {
                 <>
                   <Pressable onPress={() => setPlayMode(cyclePlaybackMode)} hitSlop={8} accessibilityRole="button" accessibilityLabel={playMode === "off" ? "Repetição desligada" : playMode === "auto" ? "Reproduzir próxima faixa da playlist" : "Repetir faixa atual"} accessibilityState={{ selected: playMode !== "off" }} style={styles.playerPanelHeaderButton}>
                     <View style={styles.repeatIcon}>
-                      <MaterialIcons name="repeat" size={19} color={playMode === "off" ? "#fff" : wallpaperTheme.accentText} />
-                      {playMode === "repeat" && <Text style={[styles.repeatOneBadge, { color: wallpaperTheme.accentText }]}>1</Text>}
+                      <DpiScaledIcon name="repeat" size={19} color={playMode === "off" ? "#fff" : wallpaperTheme.accentText} />
+                      {playMode === "repeat" && <DpiScaledText style={[styles.repeatOneBadge, { color: wallpaperTheme.accentText }]}>1</DpiScaledText>}
                     </View>
                   </Pressable>
                   <Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Favoritar faixa" style={styles.playerPanelHeaderButton}>
-                    <MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={19} color="#fff" />
+                    <DpiScaledIcon name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={19} color="#fff" />
                   </Pressable>
                   <Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={styles.playerPanelHeaderButton}>
-                    <MaterialIcons name="more-vert" size={19} color="#fff" />
+                    <DpiScaledIcon name="more-vert" size={19} color="#fff" />
                   </Pressable>
                   <Pressable onPress={() => { setShowLyrics(false); setPlayerListMode(null); }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Voltar para o player" style={styles.playerPanelHeaderButton}>
-                    <MaterialIcons name="keyboard-arrow-down" size={21} color="#fff" />
+                    <DpiScaledIcon name="keyboard-arrow-down" size={21} color="#fff" />
                   </Pressable>
                 </>
               )}
@@ -2193,44 +2249,74 @@ export default function HomeScreen() {
           {!panelMode && !isLandscape && (
             <View style={[styles.playerMetaBlock, { top: playerLayout.metaTop, left: playerLayout.progressTrackLeft, right: playerLayout.contentRight + 104 }, playerLayout.compactControlsScale < 1 && { transform: [{ scaleY: playerLayout.compactControlsScale }] }]}>
               <View style={[styles.playerMeta, { minWidth: 0, overflow: "hidden" }]}>
-                <Text numberOfLines={1} ellipsizeMode="tail" style={styles.playerTitle}>{activeTrack.title}</Text>
-                <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.playerArtist, { flexShrink: 1, minWidth: 0 }]}>{activeTrack.artist}</Text>
+                <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={styles.playerTitle}>{activeTrack.title}</DpiScaledText>
+                <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={[styles.playerArtist, { flexShrink: 1, minWidth: 0 }]}>{activeTrack.artist}</DpiScaledText>
               </View>
-              {infoExpanded && <View style={styles.playerInfoCard}><Text style={styles.infoEyebrow}>INFORMAÇÕES</Text><Text style={styles.infoTitle}>{activeTrack.title}</Text><Text style={styles.infoArtist}>{activeTrack.artist}</Text></View>}
+              {infoExpanded && <View style={styles.playerInfoCard}><DpiScaledText style={styles.infoEyebrow}>INFORMAÇÕES</DpiScaledText><DpiScaledText style={styles.infoTitle}>{activeTrack.title}</DpiScaledText><DpiScaledText style={styles.infoArtist}>{activeTrack.artist}</DpiScaledText></View>}
             </View>
           )}
           {!panelMode && isLandscape && <View style={{ position: "absolute", top: playerLayout.metaTop, left: playerLayout.cover.x, width: playerLayout.cover.size, zIndex: 4 }}>
-            <Text numberOfLines={1} ellipsizeMode="tail" style={{ color: "#fff", fontSize: 14, lineHeight: 17, fontWeight: "800", textAlign: "left" }}>{activeTrack.title}</Text>
-            <Text numberOfLines={1} ellipsizeMode="tail" style={{ color: "rgba(255,255,255,0.68)", fontSize: 12, lineHeight: 15, marginTop: 2, textAlign: "left" }}>{activeTrack.artist}</Text>
+            <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={{ color: "#fff", fontSize: 14, lineHeight: 17, fontWeight: "800", textAlign: "left" }}>{activeTrack.title}</DpiScaledText>
+            <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={{ color: "rgba(255,255,255,0.68)", fontSize: 12, lineHeight: 15, marginTop: 2, textAlign: "left" }}>{activeTrack.artist}</DpiScaledText>
           </View>}
           {!panelMode && <View style={[styles.playerUtilityActions, { top: isLandscape ? playerLayout.utilityActionsTop : playerLayout.metaTop + 2, left: isLandscape ? playerLayout.cover.x + playerLayout.cover.size + 8 : playerLayout.contentLeft, right: isLandscape ? landscapeControlRight : playerLayout.contentRight + 4, justifyContent: isLandscape ? "flex-start" : "flex-end", transform: [{ scale: layoutScale }, { scaleY: playerLayout.compactControlsScale }] }]} accessibilityLabel="Favoritos e opções da faixa">
             <View style={styles.playerTrailingActions}>
               <Pressable onPress={() => toggleFavorite(activeTrack)} style={({ pressed }) => [styles.playerUtilityButton, isLandscape && { width: 28 }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} accessibilityState={{ selected: favoriteTrackIds.includes(activeTrack.id) }}>
-                <MaterialIcons name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={isLandscape ? 22 : 25} color="#fff" />
+                <DpiScaledIcon name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={isLandscape ? 22 : 25} color="#fff" />
               </Pressable>
               <Pressable onPress={() => setActionTrack(activeTrack)} style={({ pressed }) => [styles.playerUtilityButton, isLandscape && { width: 28 }, { transform: [{ translateX: -6 }] }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Mais opções da faixa">
-                <MaterialIcons name="more-vert" size={isLandscape ? 22 : 25} color="#fff" />
+                <DpiScaledIcon name="more-vert" size={isLandscape ? 22 : 25} color="#fff" />
               </Pressable>
             </View>
           </View>}
           {!panelMode && <View style={[styles.progressArea, isLandscape && styles.desktopProgressArea, { position: "absolute", top: playerLayout.progressTop, left: isLandscape ? playerLayout.cover.x : playerLayout.contentLeft, width: isLandscape ? playerLayout.cover.size : undefined, right: isLandscape ? undefined : playerLayout.contentRight, paddingHorizontal: isLandscape ? 0 : 24, transform: [{ scaleY: playerLayout.compactControlsScale }] }]}>
             {progressControl}
           </View>}
-          {!panelMode && <View style={[styles.playerControlRow, { top: playerLayout.transportTop, left: playerLayout.contentLeft, right: isLandscape ? landscapeControlRight : playerLayout.contentRight, transform: [{ scale: layoutScale }, { scaleY: playerLayout.compactControlsScale }] }]} accessibilityLabel="Controles de reprodução">
+          {!panelMode && <View style={[styles.playerControlRow, { top: playerLayout.transportTop, left: playerLayout.contentLeft, right: isLandscape ? landscapeControlRight : playerLayout.contentRight, transform: [{ scale: layoutScale * dpiScale }, { scaleY: playerLayout.compactControlsScale }] }]} accessibilityLabel="Controles de reprodução">
             <Pressable onPress={() => skipRef.current(-1, false)} style={({ pressed }) => [styles.playerTransportButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Faixa anterior"><TransportGlyph direction="previous" /></Pressable>
             <Pressable onPress={() => togglePlayRef.current()} style={({ pressed }) => [styles.playerCenterPlayButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel={visualPlaying ? "Pausar música" : "Reproduzir música"}>
               <PlayPauseGlyph playing={visualPlaying} size={48} />
             </Pressable>
             <Pressable onPress={() => skipRef.current(1, false)} style={({ pressed }) => [styles.playerTransportButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Próxima faixa"><TransportGlyph direction="next" /></Pressable>
           </View>}
+          {!panelMode && (
+            <View style={{ position: "absolute", top: playerLayout.bottomActionsTop, left: isLandscape ? playerLayout.cover.x : playerLayout.contentLeft, right: isLandscape ? landscapeControlRight : playerLayout.contentRight, height: 52, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-between", transform: [{ scale: dpiScale }], zIndex: 8 }}>
+              <Pressable
+                onPress={() => selectPlayerPanel("lyrics")}
+                style={({ pressed }) => [styles.playerBottomAction, styles.lyricsIconSquare, lyricsPanelSelected && { borderColor: wallpaperTheme.accentText, backgroundColor: "rgba(255,255,255,0.1)" }, pressed && styles.playerBottomActionPressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Acessar letras"
+                accessibilityState={{ selected: lyricsPanelSelected }}
+              >
+                <MaterialIcons name="subtitles" size={19} color="#fff" />
+              </Pressable>
+              <Pressable
+                onPress={showAudioOutputOptions}
+                style={({ pressed }) => [styles.playerBottomAction, styles.lyricsIconSquare, pressed && styles.playerBottomActionPressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Opções de saída de áudio"
+              >
+                <MaterialIcons name="airplay" size={20} color="#fff" />
+              </Pressable>
+              <Pressable
+                onPress={() => selectPlayerPanel("playlist")}
+                style={({ pressed }) => [styles.playerBottomAction, styles.lyricsIconSquare, playerListMode === "playlist" && { borderColor: wallpaperTheme.accentText, backgroundColor: "rgba(255,255,255,0.1)" }, pressed && styles.playerBottomActionPressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Acessar playlist"
+                accessibilityState={{ selected: playerListMode === "playlist" }}
+              >
+                <QueueGlyph color="#fff" size={20} />
+              </Pressable>
+            </View>
+          )}
           {activeListMode && <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} pointerEvents="auto" style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 3, opacity: playerListReveal, transform: [{ translateY: playerListReveal.interpolate({ inputRange: [0, 1], outputRange: [playerLayout.height * 0.12, 0] }) }] }]}>
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.playerMusicPanel}>
-              <Text style={styles.playerPanelEyebrow}>{activeListMode === "playlist" ? "PLAYLIST" : "MÚSICAS"}</Text>
-              <Text numberOfLines={1} style={styles.playerPanelTitle}>{activeListMode === "playlist" ? (selectedFolder?.title ?? "Pasta atual") : "Todas as músicas"}</Text>
+              <DpiScaledText style={styles.playerPanelEyebrow}>{activeListMode === "playlist" ? "PLAYLIST" : "MÚSICAS"}</DpiScaledText>
+              <DpiScaledText numberOfLines={1} style={styles.playerPanelTitle}>{activeListMode === "playlist" ? (selectedFolder?.title ?? "Pasta atual") : "Todas as músicas"}</DpiScaledText>
               {(activeListMode === "playlist" ? (selectedFolder?.tracks ?? tracks) : visibleTracks).map((track) => <Pressable key={track.id} onPress={() => { void playTrack(track, { openPlayer: false, autoPlay: true }); }} style={({ pressed }) => [styles.playerMusicRow, pressed && styles.playerMusicRowPressed]} accessibilityRole="button" accessibilityLabel={`Tocar ${track.title}`}>
-                {track.coverUri ? <Image source={{ uri: track.coverUri }} style={styles.playerMusicThumb} resizeMode="cover" /> : <View style={styles.playerMusicThumbFallback}><MaterialIcons name="music-note" size={18} color="#fff" /></View>}
-                <View style={styles.playerMusicInfo}><Text numberOfLines={1} style={styles.playerMusicTitle}>{track.title}</Text><Text numberOfLines={1} style={styles.playerMusicArtist}>{track.artist}</Text></View>
-                {track.id === activeTrack.id && <MaterialIcons name="equalizer" size={18} color={wallpaperTheme.accentText} />}
+                {track.coverUri ? <Image source={{ uri: track.coverUri }} style={styles.playerMusicThumb} resizeMode="cover" /> : <View style={styles.playerMusicThumbFallback}><DpiScaledIcon name="music-note" size={18} color="#fff" /></View>}
+                <View style={styles.playerMusicInfo}><DpiScaledText numberOfLines={1} style={styles.playerMusicTitle}>{track.title}</DpiScaledText><DpiScaledText numberOfLines={1} style={styles.playerMusicArtist}>{track.artist}</DpiScaledText></View>
+                {track.id === activeTrack.id && <DpiScaledIcon name="equalizer" size={18} color={wallpaperTheme.accentText} />}
               </Pressable>)}
             </ScrollView>
           </Animated.View>}
@@ -2242,6 +2328,7 @@ export default function HomeScreen() {
               onRetry={retryLyrics}
               accentColor={wallpaperTheme.accentText}
               compact
+              dpiScale={dpiScale}
               onSeek={seekToLyric}
               currentTime={displayedCurrentTime}
             />}
@@ -2279,7 +2366,7 @@ export default function HomeScreen() {
                   {actionTrack.coverUri ? <Image source={{ uri: actionTrack.coverUri }} style={styles.actionSheetCoverImage} resizeMode="cover" /> : <Logo size={28} />}
                 </View>
                 <View style={styles.actionSheetTrackInfo}>
-                  <Text numberOfLines={1} style={styles.actionSheetTitle}>{actionTrack.title}</Text>
+                  <DpiScaledText numberOfLines={1} style={styles.actionSheetTitle}>{actionTrack.title}</DpiScaledText>
                   <ArtistLabel artist={actionTrack.artist} bitrateMbps={actionTrack.bitrateMbps} style={[styles.actionSheetArtist, { color: wallpaperTheme.accentText }]} />
                 </View>
                 <Pressable
@@ -2299,8 +2386,8 @@ export default function HomeScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Excluir faixa"
               >
-                <MaterialIcons name="delete-outline" size={24} color={wallpaperTheme.accentText} />
-                <Text style={[styles.actionSheetDeleteText, { color: wallpaperTheme.accentText }]}>Excluir</Text>
+                <DpiScaledIcon name="delete-outline" size={24} color={wallpaperTheme.accentText} />
+                <DpiScaledText style={[styles.actionSheetDeleteText, { color: wallpaperTheme.accentText }]}>Excluir</DpiScaledText>
               </Pressable>
               <Pressable
                 onPress={() => setSpeedOptionsOpen((open) => !open)}
@@ -2309,7 +2396,7 @@ export default function HomeScreen() {
                 accessibilityLabel="Alterar velocidade de reprodução"
                 accessibilityState={{ expanded: speedOptionsOpen }}
               >
-                <Text style={[styles.actionSheetDeleteText, { color: wallpaperTheme.accentText }]}>{formatPlaybackSpeed(playbackSpeed)}</Text>
+                <DpiScaledText style={[styles.actionSheetDeleteText, { color: wallpaperTheme.accentText }]}>{formatPlaybackSpeed(playbackSpeed)}</DpiScaledText>
               </Pressable>
               <Pressable
                 onPress={() => actionTrack && toggleFavorite(actionTrack)}
@@ -2318,8 +2405,8 @@ export default function HomeScreen() {
                 accessibilityLabel={actionTrack && favoriteTrackIds.includes(actionTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"}
                 accessibilityState={{ selected: actionTrack ? favoriteTrackIds.includes(actionTrack.id) : false }}
               >
-                <MaterialIcons name={actionTrack && favoriteTrackIds.includes(actionTrack.id) ? "star" : "star-border"} size={24} color={wallpaperTheme.accentText} />
-                <Text style={[styles.actionSheetDeleteText, { color: wallpaperTheme.accentText }]}>{actionTrack && favoriteTrackIds.includes(actionTrack.id) ? "Salva" : "Favoritar"}</Text>
+                <DpiScaledIcon name={actionTrack && favoriteTrackIds.includes(actionTrack.id) ? "star" : "star-border"} size={24} color={wallpaperTheme.accentText} />
+                <DpiScaledText style={[styles.actionSheetDeleteText, { color: wallpaperTheme.accentText }]}>{actionTrack && favoriteTrackIds.includes(actionTrack.id) ? "Salva" : "Favoritar"}</DpiScaledText>
               </Pressable>
             </View>
             <Pressable
@@ -2329,8 +2416,8 @@ export default function HomeScreen() {
               accessibilityLabel="Ver informações da faixa"
               accessibilityState={{ expanded: infoExpanded }}
             >
-              <MaterialIcons name={infoExpanded ? "expand-less" : "info-outline"} size={22} color={wallpaperTheme.accentText} />
-              <Text style={[styles.actionSheetDeleteText, { color: wallpaperTheme.accentText }]}>Informações</Text>
+              <DpiScaledIcon name={infoExpanded ? "expand-less" : "info-outline"} size={22} color={wallpaperTheme.accentText} />
+              <DpiScaledText style={[styles.actionSheetDeleteText, { color: wallpaperTheme.accentText }]}>Informações</DpiScaledText>
             </Pressable>
             {infoExpanded && actionTrack && (
               <View style={[styles.metadataPanel, { borderColor: wallpaperTheme.accentBorder, backgroundColor: "#111" }]}>
@@ -2357,6 +2444,7 @@ export default function HomeScreen() {
         </Pressable>
       </Modal>
     </View>
+    </DpiScaleContext.Provider>
   );
 }
 

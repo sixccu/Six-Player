@@ -6,6 +6,8 @@ export type PlayerLayoutInput = {
   insets: PlayerInsets;
   /** React Native font scale; layout dimensions remain logical dp. */
   fontScale?: number;
+  /** Density-based scale for text and controls; album art is not multiplied by it. */
+  dpiScale?: number;
 };
 
 export type PlayerSquare = { x: number; y: number; size: number };
@@ -56,9 +58,8 @@ export const MINI_PLAYER_COVER_RADIUS = 8;
 
 const MIN_COVER_SIZE = 64;
 
-// The player geometry remains in logical dp and does not grow with Android's
-// display-size override or text scale. Text itself may scale within the bounded
-// app-wide accessibility multiplier configured in the root layout.
+// Base player dimensions use logical dp. Density scaling is passed separately
+// to control spacing so album art can keep its own size constraints.
 export function getPlayerMetaHeight(_fontScale = 1) { return PLAYER_META_HEIGHT; }
 export function getPlayerHeaderHeight(_fontScale = 1) { return PLAYER_HEADER_HEIGHT; }
 export function getMiniPlayerHeight(_fontScale = 1) { return MINI_PLAYER_HEIGHT; }
@@ -84,6 +85,12 @@ export function getResponsiveLayoutScale(rawWidth: number) {
   return Math.min(1, Math.max(0.8, width / 360));
 }
 
+/** Reduce text and icon dp sizes as Android's display-density override rises. */
+export function getResponsiveDpiScale(rawDensity: number) {
+  const density = Math.max(1, finite(rawDensity, 2.25));
+  return Math.min(1, Math.max(0.16, Math.pow(2.25 / density, 1.2)));
+}
+
 /** Keep one usable library card in compact/split windows and two on phone widths. */
 export function getResponsiveFolderCardWidth(rawWidth: number, rawLeftInset = 0, rawRightInset = 0) {
   const width = Math.max(1, finite(rawWidth, 360));
@@ -104,10 +111,11 @@ function safeInsets(rawInsets: PlayerInsets): PlayerInsets {
 }
 
 /** Vertical player proportions guided by the supplied screenshot; layout stays safe in compact windows. */
-export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets: rawInsets, fontScale: rawFontScale }: PlayerLayoutInput): PlayerLayout {
+export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets: rawInsets, fontScale: rawFontScale, dpiScale: rawDpiScale }: PlayerLayoutInput): PlayerLayout {
   const width = Math.max(1, finite(rawWidth, 1));
   const height = Math.max(1, finite(rawHeight, 1));
   const fontScale = finite(rawFontScale ?? 1, 1);
+  const dpiScale = Math.min(1, Math.max(0.16, finite(rawDpiScale ?? 1, 1)));
   const insets = safeInsets(rawInsets);
   const metaHeight = getPlayerMetaHeight(fontScale);
   const headerHeight = getPlayerHeaderHeight(fontScale);
@@ -118,31 +126,31 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
   const usableHeight = Math.max(1, height - insets.top - insets.bottom);
   const coverY = insets.top + usableHeight * 0.14;
   const targetTransportTop = insets.top + usableHeight * 0.8;
-  const safeTransportTop = height - insets.bottom - PLAYER_TRANSPORT_HEIGHT - PLAYER_MODE_BUTTONS_HEIGHT - 24;
-  const baseTransportTop = Math.max(coverY + MIN_COVER_SIZE + 148, Math.min(targetTransportTop, safeTransportTop));
-  const fixedAfterCover = 16 + PLAYER_BOTTOM_ACTIONS_HEIGHT + 8 + metaHeight + 10 + PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE;
+  const safeTransportTop = height - insets.bottom - (PLAYER_TRANSPORT_HEIGHT + PLAYER_MODE_BUTTONS_HEIGHT + 24) * dpiScale;
+  const baseTransportTop = Math.max(coverY + MIN_COVER_SIZE + 148 * dpiScale, Math.min(targetTransportTop, safeTransportTop));
+  const fixedAfterCover = (16 + PLAYER_BOTTOM_ACTIONS_HEIGHT + 8 + metaHeight + 10 + PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE) * dpiScale;
   const maxCoverForStack = Math.max(MIN_COVER_SIZE, baseTransportTop - coverY - fixedAfterCover);
   const desiredCover = Math.min(contentWidth * 0.98, usableHeight * 0.52, 440);
   const coverSize = Math.floor(Math.max(MIN_COVER_SIZE, Math.min(desiredCover, maxCoverForStack)));
   const coverX = contentLeft + (contentWidth - coverSize) / 2;
-  const utilityActionsTop = coverY + coverSize + 16;
+  const utilityActionsTop = coverY + coverSize + 16 * dpiScale;
   const compactControlsScale = usableHeight < 420 ? Math.max(0.8, Math.min(1, usableHeight / 360)) : 1;
   const compactLayout = usableHeight < 420;
-  // Keep artwork coordinates unchanged; only reflow and scale controls in a short window.
-  const metaTop = compactLayout ? coverY + coverSize + 8 * compactControlsScale : utilityActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT + 8;
+  // Density changes reduce control spacing, but the artwork keeps its own dimensions.
+  const metaTop = compactLayout ? coverY + coverSize + 8 * compactControlsScale * dpiScale : utilityActionsTop + (PLAYER_BOTTOM_ACTIONS_HEIGHT + 8) * dpiScale;
   const progressTop = compactLayout
-    ? metaTop + metaHeight * compactControlsScale + 4 * compactControlsScale
-    : metaTop + metaHeight + 10;
+    ? metaTop + (metaHeight + 4) * compactControlsScale * dpiScale
+    : metaTop + (metaHeight + 10) * dpiScale;
   let transportTop = baseTransportTop;
   if (compactLayout) {
-    const minimumTransportTop = progressTop + PLAYER_SEEK_AREA_HEIGHT * compactControlsScale + PLAYER_TRANSPORT_CLEARANCE * compactControlsScale;
-    const maximumTransportTop = height - insets.bottom - PLAYER_TRANSPORT_HEIGHT * compactControlsScale - 4 * compactControlsScale;
+    const minimumTransportTop = progressTop + (PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE) * compactControlsScale * dpiScale;
+    const maximumTransportTop = height - insets.bottom - (PLAYER_TRANSPORT_HEIGHT + 4) * compactControlsScale * dpiScale;
     const compactTargetTransportTop = insets.top + usableHeight * 0.68;
     transportTop = maximumTransportTop < minimumTransportTop
       ? maximumTransportTop
       : Math.min(maximumTransportTop, Math.max(minimumTransportTop, compactTargetTransportTop));
   }
-  const bottomActionsTop = height - insets.bottom - PLAYER_MODE_BUTTONS_HEIGHT - 12;
+  const bottomActionsTop = height - insets.bottom - (PLAYER_MODE_BUTTONS_HEIGHT + 12) * dpiScale;
   const headerTop = insets.top + 4;
   const headerCover = {
     x: contentLeft + 28 - PLAYER_PANEL_COVER_SIZE / 2,
@@ -188,12 +196,13 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
 }
 
 /** Landscape geometry keeps artwork and playback controls on the left and the active panel on the right. */
-export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight, insets: rawInsets, fontScale: rawFontScale }: PlayerLayoutInput): PlayerLayout {
+export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight, insets: rawInsets, fontScale: rawFontScale, dpiScale: rawDpiScale }: PlayerLayoutInput): PlayerLayout {
   const width = Math.max(1, finite(rawWidth, 1));
   const height = Math.max(1, finite(rawHeight, 1));
   const fontScale = finite(rawFontScale ?? 1, 1);
+  const dpiScale = Math.min(1, Math.max(0.16, finite(rawDpiScale ?? 1, 1)));
   const insets = safeInsets(rawInsets);
-  const base = computePlayerLayout({ width, height, insets, fontScale });
+  const base = computePlayerLayout({ width, height, insets, fontScale, dpiScale });
   const contentLeft = insets.left + 24;
   const contentRight = insets.right + 24;
   const contentWidth = Math.max(120, width - contentLeft - contentRight);
@@ -202,16 +211,16 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
   const playerPaneWidth = Math.max(160, panelLeft - contentLeft - 16);
   const usableHeight = Math.max(1, height - insets.top - insets.bottom);
   const compactControlsScale = Math.max(0.72, Math.min(1, usableHeight / 420));
-  const transportTop = height - insets.bottom - PLAYER_TRANSPORT_HEIGHT * compactControlsScale - 8 * compactControlsScale;
-  const progressTop = transportTop - (PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE) * compactControlsScale;
+  const transportTop = height - insets.bottom - (PLAYER_TRANSPORT_HEIGHT + 8) * compactControlsScale * dpiScale;
+  const progressTop = transportTop - (PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE) * compactControlsScale * dpiScale;
   const coverY = insets.top + 12;
   const desiredCover = Math.min(height * 0.46, playerPaneWidth * 0.48, 280);
   const landscapeMetaHeight = 36;
-  const maxCoverForStack = Math.max(MIN_COVER_SIZE, progressTop - coverY - landscapeMetaHeight - 14);
+  const maxCoverForStack = Math.max(MIN_COVER_SIZE, progressTop - coverY - (landscapeMetaHeight + 14) * dpiScale);
   const coverSize = Math.floor(Math.max(MIN_COVER_SIZE, Math.min(desiredCover, maxCoverForStack)));
   const coverX = contentLeft + (playerPaneWidth - coverSize) / 2;
-  const utilityActionsTop = progressTop + 12;
-  const metaTop = coverY + coverSize + 8;
+  const utilityActionsTop = progressTop + 12 * dpiScale;
+  const metaTop = coverY + coverSize + 8 * dpiScale;
   const headerTop = insets.top + 4;
   const headerHeight = Math.max(72, getPlayerHeaderHeight(fontScale));
   const panelTop = headerTop + headerHeight + 10;
@@ -232,7 +241,7 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
     progressTrackLeft: coverX,
     panelLeft,
     transportTop,
-    bottomActionsTop: height - insets.bottom - PLAYER_MODE_BUTTONS_HEIGHT - 12,
+    bottomActionsTop: height - insets.bottom - (PLAYER_MODE_BUTTONS_HEIGHT + 12) * dpiScale,
     headerTop,
     headerCover: {
       x: width - contentRight - PLAYER_PANEL_COVER_SIZE,

@@ -105,8 +105,8 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain("Repetição, favoritos e opções da faixa");
     expect(playerSource).toContain("right: isLandscape ? landscapeControlRight : playerLayout.contentRight + 4");
     expect(playerSource).not.toContain('name="shuffle"');
-    expect(playerSource).toContain('<MaterialIcons name="repeat" size={19}');
-    expect(playerSource).toContain('{playMode === "repeat" && <Text style={[styles.repeatOneBadge');
+    expect(playerSource).toContain('<DpiScaledIcon name="repeat" size={19}');
+    expect(playerSource).toContain('{playMode === "repeat" && <DpiScaledText style={[styles.repeatOneBadge');
     expect(playerSource).toContain("translateX: -6");
     expect(playerSource.indexOf("setPlayMode(cyclePlaybackMode)")).toBeLessThan(playerSource.indexOf('accessibilityLabel="Favoritar faixa"'));
     expect(playerSource).not.toContain('name="replay-10"');
@@ -161,7 +161,7 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("targetOpacity");
     expect(lyricsSource).toContain("useLayoutEffect(() => {");
     expect(lyricsSource).not.toContain("setInterval");
-    expect(lyricsSource).toContain("<Text textBreakStrategy=\"simple\" style={[styles.line, compact && styles.compactLine]}>{line.text}</Text>");
+    expect(lyricsSource).toContain("<DpiScaledText dpiScale={dpiScale} textBreakStrategy=\"simple\" style={[styles.line, compact && styles.compactLine]}>{line.text}</DpiScaledText>");
     expect(lyricsSource).toContain("ReanimatedAnimated.View style={[styles.lineMotion, opacityStyle]}");
     expect(lyricsSource).not.toContain("getNextLyricTimestamp");
     expect(lyricsSource).not.toContain("LineSweepText");
@@ -266,6 +266,15 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("visualPlaying ? 1 : 0.94");
     expect(playerSource).toContain("actionSheetEntrance");
     expect(playerSource).toContain("searchReveal");
+    expect(playerSource).not.toContain("searchInputRef.current?.focus()");
+    expect(playerSource).toContain('underlineColorAndroid="transparent"');
+    expect(playerSource).toContain('accessibilityLabel="Acessar letras"');
+    expect(playerSource).toContain('accessibilityLabel="Opções de saída de áudio"');
+    expect(playerSource).toContain('accessibilityLabel="Acessar playlist"');
+    expect(playerSource).toContain("function QueueGlyph");
+    expect(playerSource).toContain("<MaterialIcons name=\"airplay\"");
+    expect(playerSource).toContain("DpiScaleContext.Provider");
+    expect(playerSource).toContain("top: Math.max(8, insets.top + 4)");
     expect(playerSource).not.toContain("measureInWindow");
     expect(playerSource).toContain("bottom: 0");
     expect(playerSource).toContain("onMoveShouldSetPanResponderCapture: (_, gesture) => isExpandedRef.current && !isPlayerPanelTouch(touchStartYRef.current) && gesture.dy > 8");

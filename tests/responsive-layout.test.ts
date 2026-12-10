@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { computeDesktopPlayerLayout, computePlayerLayout, getMiniPlayerHeight, getPlayerHeaderHeight, getPlayerMetaHeight, getResponsiveFolderCardWidth, getResponsiveLayoutScale, resolvePlayerFrame, PLAYER_SEEK_AREA_HEIGHT, PLAYER_TRANSPORT_CLEARANCE, PLAYER_TRANSPORT_HEIGHT } from "../lib/player-layout";
+import { computeDesktopPlayerLayout, computePlayerLayout, getMiniPlayerHeight, getPlayerHeaderHeight, getPlayerMetaHeight, getResponsiveDpiScale, getResponsiveFolderCardWidth, getResponsiveLayoutScale, resolvePlayerFrame, PLAYER_SEEK_AREA_HEIGHT, PLAYER_TRANSPORT_CLEARANCE, PLAYER_TRANSPORT_HEIGHT } from "../lib/player-layout";
 
 const homeSource = readFileSync("app/(tabs)/index.tsx", "utf8");
 const lyricsSource = readFileSync("components/player-lyrics.tsx", "utf8");
@@ -24,6 +24,36 @@ describe("Android responsive layout profiles", () => {
     expect(resolvePlayerFrame({ width: 360, height: 520 }, { width: 800, height: 600 })).toEqual({ width: 360, height: 520 });
     expect(resolvePlayerFrame(null, { width: 800, height: 600 })).toEqual({ width: 800, height: 600 });
     expect(resolvePlayerFrame({ width: Number.NaN, height: 0 }, { width: 360, height: 640 })).toEqual({ width: 360, height: 640 });
+  });
+
+  it("scales UI down from 360 to 1440 dpi while preserving player artwork geometry", () => {
+    const scaleAt360Dpi = getResponsiveDpiScale(2.25);
+    const scaleAt720Dpi = getResponsiveDpiScale(4.5);
+    const scaleAt1440Dpi = getResponsiveDpiScale(9);
+    expect(scaleAt360Dpi).toBe(1);
+    expect(scaleAt720Dpi).toBeLessThan(scaleAt360Dpi);
+    expect(scaleAt1440Dpi).toBeLessThan(scaleAt720Dpi);
+
+    const viewport = { width: 360, height: 800, insets: insetProfiles[0] };
+    const baseline = computePlayerLayout({ ...viewport, dpiScale: scaleAt360Dpi });
+    const highDpi = computePlayerLayout({ ...viewport, dpiScale: scaleAt1440Dpi });
+    expect(highDpi.cover.size).toBeGreaterThanOrEqual(baseline.cover.size);
+    const baselineArtworkPixels = baseline.cover.size * 2.25;
+    for (const density of [4.5, 9]) {
+      const densityFactor = 2.25 / density;
+      const densityLayout = computePlayerLayout({
+        width: viewport.width * densityFactor,
+        height: viewport.height * densityFactor,
+        insets: { top: insetProfiles[0].top * densityFactor, bottom: insetProfiles[0].bottom * densityFactor, left: 0, right: 0 },
+        dpiScale: getResponsiveDpiScale(density),
+      });
+      expect(densityLayout.cover.size * density).toBeGreaterThanOrEqual(baselineArtworkPixels);
+    }
+    expect(homeSource).toContain("getResponsiveDpiScale(PixelRatio.get())");
+    expect(homeSource).toContain("DpiScaleContext.Provider value={dpiScale}");
+    expect(homeSource).toContain("scaledStyle.fontSize = baseStyle.fontSize * scale");
+    expect(homeSource).toContain("const playerCoverSize = Math.floor(playerLayout.cover.size)");
+    expect(homeSource).toContain('<Image source={activeCover} style={styles.coverImage}');
   });
 
   it("keeps player geometry in logical dp independent of physical display density", () => {
@@ -135,6 +165,6 @@ describe("Android responsive layout profiles", () => {
     expect(appSettingsSource).toContain("minWidth: 0, flexShrink: 1");
     expect(themeLabSource).toContain("<ScrollView");
     expect(fluidPreviewSource).toContain("flex: 1");
-    expect(homeSource).not.toContain("PixelRatio.get(");
+    expect(homeSource).toContain("PixelRatio.get()");
   });
 });
