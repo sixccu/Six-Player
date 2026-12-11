@@ -15,6 +15,13 @@ module.exports = function withAndroidResizableActivity(config) {
     );
     if (mainActivity) {
       mainActivity.$["android:resizeableActivity"] = "true";
+      // Sem isto o Android RECRIA o app inteiro quando a densidade/tamanho da
+      // tela muda nas configurações — era isso que fazia o player "reiniciar".
+      // Com estas flags a Activity recebe a mudança e o React Native só
+      // recalcula o layout, adaptando os ícones na hora.
+      const existing = (mainActivity.$["android:configChanges"] || "").split("|").filter(Boolean);
+      const required = ["density", "screenSize", "smallestScreenSize", "screenLayout", "uiMode", "orientation", "keyboardHidden", "fontScale", "layoutDirection", "locale", "navigation", "keyboard"];
+      mainActivity.$["android:configChanges"] = Array.from(new Set([...existing, ...required])).join("|");
     }
 
     return modConfig;

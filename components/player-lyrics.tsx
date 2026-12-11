@@ -76,7 +76,7 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, 
   const isActive = syncedMode && index === activeIndex;
   const distance = activeIndex < 0 ? Number.POSITIVE_INFINITY : Math.abs(index - activeIndex);
   const targetOpacity = !syncedMode ? 0.82 : activeIndex < 0 ? 0.38 : isActive ? 1 : distance === 1 ? 0.55 : distance === 2 ? 0.38 : 0.24;
-  const targetScale = isActive ? 1.05 : 1;
+  const targetScale = isActive ? 1.03 : 1;
   const opacity = useSharedValue(targetOpacity);
   const scale = useSharedValue(targetScale);
   const verticalOffset = useSharedValue(0);
@@ -276,8 +276,9 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
 });
 
 const styles = StyleSheet.create({
-  container: { flex: 1, minHeight: 0, paddingHorizontal: 20, paddingTop: 20, overflow: "hidden" },
-  compactContainer: { paddingHorizontal: 12, paddingTop: 0 },
+  // Sem recorte horizontal: a linha ativa cresce 3% e precisa de folga nos dois lados.
+  container: { flex: 1, minHeight: 0, paddingHorizontal: 22, paddingTop: 20, overflow: "visible" },
+  compactContainer: { paddingHorizontal: 18, paddingTop: 0, overflow: "visible" },
   compactLoading: { flex: 1 },
   compactEmptyState: { flex: 0, alignItems: "flex-start", justifyContent: "flex-start", paddingHorizontal: 4, paddingVertical: 8, gap: 5 },
   retryButton: { marginTop: 5, borderWidth: 1, borderRadius: 15, paddingHorizontal: 13, paddingVertical: 7 },
@@ -294,7 +295,7 @@ const styles = StyleSheet.create({
   // O tamanho da fonte e a altura da linha nunca mudam quando a linha fica
   // ativa: só a escala/opacidade animam, então o layout não recalcula e o
   // texto não "treme" ao centralizar.
-  line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32, fontWeight: "700", textAlign: "left", flexShrink: 1, includeFontPadding: false },
+  line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32, fontWeight: "700", textAlign: "left", flexShrink: 1, includeFontPadding: false, paddingHorizontal: 2 },
   compactLine: { fontSize: 25, lineHeight: 35, textAlign: "left" },
   emptyState: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 22, gap: 10 },
   emptyTitle: { color: "#fff", fontSize: 17, fontWeight: "800", textAlign: "center" },

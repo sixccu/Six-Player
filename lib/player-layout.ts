@@ -35,6 +35,8 @@ export type PlayerLayout = {
   transportTop: number;
   volumeTop: number;
   bottomActionsTop: number;
+  /** Topo do rótulo "Six equalizer", logo abaixo dos contadores de tempo. */
+  equalizerTop: number;
   headerTop: number;
   headerCover: PlayerSquare;
   panelTop: number;
@@ -57,6 +59,10 @@ export const PLAYER_BOTTOM_ACTIONS_HEIGHT = 52;
 export const PLAYER_BOTTOM_ACTIONS_GAP = 10;
 export const PLAYER_MODE_BUTTONS_HEIGHT = 52;
 export const PLAYER_TRANSPORT_CLEARANCE = 12;
+/** Respiro entre os contadores de tempo e os botões de transporte (dp). */
+export const PLAYER_PROGRESS_TO_TRANSPORT = 28;
+/** Respiro entre o transporte e o slider de volume (dp). */
+export const PLAYER_TRANSPORT_TO_VOLUME = 30;
 export const PLAYER_HEADER_HEIGHT = 42;
 export const PLAYER_PANEL_HEADER_OFFSET = 36;
 export const PLAYER_PANEL_COVER_SIZE = 36;
@@ -71,7 +77,7 @@ const MIN_COVER_SIZE = 72;
 const MIN_COVER_FLOOR = 40;
 /** Largest artwork the phone layout draws, in dp. */
 const MAX_COVER_SIZE = 460;
-const MIN_UI_SCALE = 0.68;
+const MIN_UI_SCALE = 0.78;
 const MAX_UI_SCALE = 1.15;
 
 // Base player dimensions use logical dp. Density scaling is passed separately
@@ -119,7 +125,17 @@ export function getResponsiveLayoutScale(rawWidth: number) {
  */
 export function getResponsiveDpiScale(rawDensity: number) {
   const density = Math.max(1, finite(rawDensity, 2.25));
-  return clamp(2.25 / density, 0.72, 1);
+  return clamp(2.25 / density, 0.78, 1);
+}
+
+/**
+ * Escala só dos ícones e textos. Diferente da escala de layout, ela tem um
+ * piso alto (0,85): em 1440 dpi os ícones encolhem um pouco, mas não somem,
+ * e em densidades baixas nunca crescem além de 100%.
+ */
+export function getResponsiveIconScale(rawDensity: number) {
+  const density = Math.max(1, finite(rawDensity, 2.25));
+  return clamp(2.25 / density, 0.85, 1);
 }
 
 /** Effective UI scale: the smallest of the width, height and density guards. */
@@ -158,6 +174,12 @@ type StackMetrics = {
   volume: number;
   bottomActions: number;
   gap: number;
+  /** Respiro extra entre o tempo e o transporte (o usuário pediu ~2 cm). */
+  progressToTransport?: number;
+  /** Respiro extra entre o transporte e o volume. */
+  transportToVolume?: number;
+  /** Linha do rótulo "Six equalizer" abaixo dos contadores de tempo. */
+  equalizer?: number;
 };
 
 /**
@@ -167,12 +189,16 @@ type StackMetrics = {
  * *visual* box starts exactly where the geometry expects it.
  */
 function stackFromBottom(height: number, bottomInset: number, scale: number, stack: StackMetrics) {
-  const { meta, progress, transport, volume, bottomActions, gap } = stack;
+  const { meta, progress, transport, volume, bottomActions, gap, equalizer = 0 } = stack;
+  const progressToTransport = stack.progressToTransport ?? gap;
+  const transportToVolume = stack.transportToVolume ?? gap;
   const visualBottom = height - bottomInset - 8 * scale;
   const bottomActionsVisualTop = visualBottom - bottomActions * scale;
   const volumeVisualTop = bottomActionsVisualTop - gap * scale - volume * scale;
-  const transportVisualTop = volumeVisualTop - gap * scale - transport * scale;
-  const progressVisualTop = transportVisualTop - progress * scale;
+  const transportVisualTop = volumeVisualTop - transportToVolume * scale - transport * scale;
+  const progressVisualTop = transportVisualTop - progressToTransport * scale - progress * scale;
+  // O rótulo fica na folga entre o tempo e o transporte, logo abaixo do tempo.
+  const equalizerVisualTop = progressVisualTop + (progress - 18) * scale + equalizer * scale;
   const metaVisualTop = progressVisualTop - meta * scale;
   // Transformações escalam a partir do centro da caixa: recua o topo para
   // que a borda VISUAL da caixa caia exatamente em visualTop.
@@ -186,6 +212,8 @@ function stackFromBottom(height: number, bottomInset: number, scale: number, sta
     transportVisualTop,
     progressTop: progressVisualTop,
     progressVisualTop,
+    equalizerTop: equalizerVisualTop,
+    equalizerVisualTop,
     metaTop: metaVisualTop,
     metaVisualTop,
   };
@@ -212,19 +240,31 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
   const compactLayout = usableHeight < 620;
   // Toda a compressão vem de `scale`; não há segunda escala nos controles.
   const compactControlsScale = 1;
-  const stack = stackFromBottom(height, insets.bottom, scale, {
+  const buildStack = (roomy: boolean) => stackFromBottom(height, insets.bottom, scale, {
     meta: metaHeight,
     progress: PLAYER_SEEK_AREA_HEIGHT,
     transport: PLAYER_TRANSPORT_HEIGHT,
     volume: PLAYER_VOLUME_CONTROL_HEIGHT,
     bottomActions: PLAYER_BOTTOM_ACTIONS_HEIGHT,
     gap: compactLayout ? 4 : 8,
+    // Os controles ficam mais espaçados, como na imagem enviada: tempo, um
+    // respiro grande, transporte, outro respiro, volume e a linha de ações.
+    progressToTransport: compactLayout ? 18 : roomy ? PLAYER_PROGRESS_TO_TRANSPORT : 12,
+    transportToVolume: compactLayout ? 20 : roomy ? PLAYER_TRANSPORT_TO_VOLUME : 12,
+    equalizer: compactLayout ? 0 : 2,
   });
+  let stack = buildStack(true);
 
   const coverY = insets.top + usableHeight * (compactLayout ? 0.05 : 0.1);
   // The artwork is sized from the width, so its physical size stays the same
   // when Android raises the density (the dp window shrinks proportionally).
-  const desiredCover = Math.min(contentWidth * 0.92, usableHeight * 0.44, MAX_COVER_SIZE);
+  const desiredCover = Math.min(contentWidth * 0.95, usableHeight * 0.44, MAX_COVER_SIZE);
+  // Se os respiros grandes apertarem a capa, eles encolhem primeiro: a capa é
+  // o elemento que o usuário quer ver sempre no mesmo tamanho.
+  const roomWithStack = (candidate: typeof stack) => candidate.progressVisualTop - coverY - (12 + 44 + metaHeight) * scale;
+  if (!compactLayout && roomWithStack(stack) < Math.min(desiredCover, contentWidth * 0.8)) {
+    stack = buildStack(false);
+  }
   // Altura reservada para a linha de ações (favorito/mais opções) + título.
   const metaSlotHeight = (12 + 44 + metaHeight) * scale;
   const roomForTopMeta = stack.progressVisualTop - coverY - metaSlotHeight;
@@ -270,6 +310,7 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
     transportTop: stack.transportTop,
     volumeTop: stack.volumeTop,
     bottomActionsTop: stack.bottomActionsTop,
+    equalizerTop: stack.equalizerTop,
     headerTop,
     headerCover,
     panelTop,
@@ -342,6 +383,7 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
     transportTop: stack.transportTop,
     volumeTop: stack.volumeTop,
     bottomActionsTop: stack.bottomActionsTop,
+    equalizerTop: stack.equalizerTop,
     headerTop,
     headerCover: {
       x: width - contentRight - PLAYER_PANEL_COVER_SIZE,

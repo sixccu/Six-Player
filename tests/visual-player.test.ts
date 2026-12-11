@@ -66,7 +66,7 @@ describe("player visual motion", () => {
   });
 
   it("uses panel gestures and keeps track metadata clear of the action buttons", () => {
-    expect(playerSource).toContain("styles.playerControlRow, { top: playerLayout.transportTop");
+    expect(playerSource).toContain("styles.playerControlRow, { zIndex: 6, top: playerLayout.transportTop");
     expect(playerSource).toContain("styles.playerUtilityActions");
     expect(playerSource).toContain("styles.playerMetaBlock, { top: playerLayout.metaTop");
     expect(playerSource).toContain("const desktopPanelLeft = isLandscape ? playerLayout.panelLeft");
@@ -80,7 +80,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('onPress={() => setPlayMode(cyclePlaybackMode)} hitSlop={8}');
     // Lyrics and Playlist share one header that receives the shrinking cover.
     expect(playerSource).toContain("const panelMode = !isLandscape && (showLyrics || Boolean(playerListMode))");
-    expect(playerSource).toContain("styles.playerPanelHeaderBar, { top: playerLayout.headerTop");
+    expect(playerSource).toContain("styles.playerPanelHeaderBar, panelMode && { opacity: 0 }, { top: playerLayout.headerTop");
     expect(playerSource).not.toContain("setPlayerListHeaderLayout");
     expect(playerSource).toContain('playerUtilityButton: { width: 40, height: 42');
     expect(playerSource).not.toContain('playerTextNavigationLabel}>Playlist</Text>');
@@ -201,7 +201,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("{lyricsViewActive && <ActiveLyricsPanel");
     expect(playerSource).not.toContain("lyricsAudioClock");
     expect(playerSource).not.toContain("audioClock={lyricsAudioClock}");
-    expect(lyricsSource).toContain("compactContainer: { paddingHorizontal: 12");
+    expect(lyricsSource).toContain("compactContainer: { paddingHorizontal: 18");
     expect(lyricsSource).toContain("includeFontPadding: false");
     expect(lyricsSource).toContain('textBreakStrategy="simple"');
     expect(lyricsSource).toContain("lineHeight: 32");

@@ -34,7 +34,7 @@ describe("Android responsive layout profiles", () => {
     // A partir de 4,5 a escala já está no piso: mais DPI não reduz ainda mais.
     expect(scaleAt720Dpi).toBeLessThanOrEqual(scaleAt360Dpi);
     expect(scaleAt1440Dpi).toBeLessThanOrEqual(scaleAt720Dpi);
-    expect(scaleAt1440Dpi).toBeGreaterThanOrEqual(0.72);
+    expect(scaleAt1440Dpi).toBeGreaterThanOrEqual(0.78);
 
     const viewport = { width: 360, height: 800, insets: insetProfiles[0] };
     const baseline = computePlayerLayout({ ...viewport, dpiScale: scaleAt360Dpi });
@@ -138,7 +138,7 @@ describe("Android responsive layout profiles", () => {
       expect(getMiniPlayerHeight(fontScale)).toBe(getMiniPlayerHeight(1));
     }
     expect(rootLayoutSource).toContain("maxFontSizeMultiplier: 1.15");
-    expect(getResponsiveLayoutScale(148)).toBe(0.68);
+    expect(getResponsiveLayoutScale(148)).toBe(0.78);
     expect(getResponsiveLayoutScale(360)).toBe(1);
     expect(getResponsiveFolderCardWidth(148)).toBe(104);
     expect(getResponsiveFolderCardWidth(148, 16, 16)).toBe(72);
