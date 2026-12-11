@@ -19,8 +19,6 @@ const PATCH_MARKERS = [
   'addAction(ACTION_FAVORITE)',
   'addAction(ACTION_DISMISS)',
   'addCustomAction(ACTION_FAVORITE',
-  '.setOngoing(true)',
-  '.setShowCancelButton(true)',
   'addCustomAction(ACTION_DISMISS',
   'metadata["oneTrackFavorite"]',
   'R.drawable.one_favorite_on',
@@ -62,16 +60,22 @@ module.exports = function withMediaControlNotificationActions(config) {
     }
 
     const patchedSource = fs.readFileSync(servicePath, "utf8");
-    // A notificação continua fixa (setOngoing) e mantém o botão X: o usuário
-    // fecha o aviso sem parar a música, e ele volta na próxima faixa.
+    // A notificação deixa de ser "fixa" (ongoing) para o Android voltar a
+    // desenhar o botão X; tocar no X só fecha o aviso e a música continua.
     const persistentNotificationSource = patchedSource
-      .replace(".setOngoing(currentPlaybackState == PlaybackStateCompat.STATE_PLAYING)", ".setOngoing(true)")
+      .replace(".setOngoing(currentPlaybackState == PlaybackStateCompat.STATE_PLAYING)", ".setOngoing(false)")
+      // Idempotente: se uma execução anterior deixou a notificação fixa, desfaz.
+      .replace(".setOngoing(true)", ".setOngoing(false)")
       .replace(".setShowCancelButton(false)", ".setShowCancelButton(true)");
     if (persistentNotificationSource !== patchedSource) {
       fs.writeFileSync(servicePath, persistentNotificationSource, "utf8");
     }
     const verifiedSource = fs.readFileSync(servicePath, "utf8");
     const missingMarkers = PATCH_MARKERS.filter((marker) => !verifiedSource.includes(marker));
+    // O X só aparece com a notificação dispensável (não-ongoing).
+    if (!verifiedSource.includes(".setOngoing(false)") || !verifiedSource.includes(".setShowCancelButton(true)")) {
+      missingMarkers.push(".setOngoing(false)", ".setShowCancelButton(true)");
+    }
     const missingResources = PATCH_RESOURCE_RELATIVE_PATHS.filter((relativePath) => !fs.existsSync(path.join(packageRoot, relativePath)));
     if (missingMarkers.length > 0 || missingResources.length > 0) {
       throw new Error(`expo-media-control patch completed without required action markers/resources: ${[...missingMarkers, ...missingResources].join(", ")}`);

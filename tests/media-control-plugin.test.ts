@@ -39,7 +39,7 @@ describe("media control lifecycle", () => {
     expect(patchSource).toContain("notificationDismissed = true");
     expect(patchSource).toContain("mediaSession.isActive = false");
     expect(patchSource).toContain("mediaSession.isActive = true");
-    expect(mediaPatchPluginSource).toContain(".setOngoing(true)");
+    expect(mediaPatchPluginSource).toContain(".setOngoing(false)");
     expect(mediaPatchPluginSource).toContain(".setShowCancelButton(true)");
     expect(mediaPatchValidatorSource).not.toContain('"addCustomAction(ACTION_DISMISS"');
     expect(mediaPatchPluginSource).toContain('withDangerousMod(config, ["android"');
