@@ -447,6 +447,9 @@ function patchExpoAudioPlayer(projectRoot) {
 
       Function("replace") { player: AudioPlayer, source: AudioSource ->
 `);
+  // Bridge teardown is not an explicit playback stop. React Native can
+  // recreate its bridge while the foreground media service is still playing.
+  module = patch(module, '    OnDestroy {\n      appContext.mainQueue.launch {\n        releaseAudioFocus()\n        players.values.forEach {\n          it.ref.stop()\n        }\n\n        recorders.values.forEach {\n          it.stopRecording()\n        }\n\n        AudioControlsService.clearSession()\n      }\n    }\n', '    OnDestroy {\n      appContext.mainQueue.launch {\n        releaseAudioFocus()\n        // Do not stop the ExoPlayer here. The foreground media service owns\n        // playback while the UI is backgrounded.\n        recorders.values.forEach {\n          it.stopRecording()\n        }\n      }\n    }\n');
   fs.writeFileSync(playerPath, player);
   fs.writeFileSync(modulePath, module);
 }

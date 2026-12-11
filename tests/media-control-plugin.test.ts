@@ -107,6 +107,19 @@ describe("media control lifecycle", () => {
     expect(pluginSource).toContain("MediaSession pause requested");
   });
 
+  it("does not reapply the zero-context service patch when only resources are missing", () => {
+    expect(mediaPatchPluginSource).toContain("const serviceIsPatched = PATCH_MARKERS.every");
+    expect(mediaPatchPluginSource).toContain("if (!serviceIsPatched)");
+    expect(mediaPatchPluginSource).toContain('path.join(projectRoot, "native", "android", fileName)');
+    expect(mediaPatchPluginSource).not.toContain("!PATCH_MARKERS.every((marker) => source.includes(marker)) || !resourcesExist");
+  });
+
+  it("does not stop ExoPlayer from AudioModule.OnDestroy", () => {
+    expect(pluginSource).toContain("Do not stop the ExoPlayer here");
+    expect(pluginSource).toContain("foreground media service owns");
+    expect(pluginSource).toContain("recorders.values.forEach");
+  });
+
   it("waits for the native source to load before updating track metadata", () => {
     expect(playerSource).toContain("activeTrackRef.current = nextTrack;");
     expect(playerSource).toContain("syncMediaControlMetadata(trackWithCover");

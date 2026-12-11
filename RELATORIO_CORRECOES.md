@@ -1,5 +1,13 @@
 # Relatório de correções — Six Player
 
+## Correção definitiva do encerramento em segundo plano — 11/12/2026
+
+A causa exata era a combinação de dois defeitos nativos. O `AudioModule` do `expo-audio` executava `it.ref.stop()` no `OnDestroy` quando o bridge React Native era destruído. A sessão do `expo-media-control` continuava viva, mas o ExoPlayer real já estava parado. Em paralelo, o patch de ações da notificação era aplicado duas vezes em instalações com pnpm. Como seus hunks tinham pouco contexto, a segunda aplicação inseria ações dentro do `BroadcastReceiver` e gerava Kotlin inválido.
+
+A correção mantém o ExoPlayer ativo durante o teardown do bridge e deixa o serviço de mídia continuar sendo a autoridade de reprodução. A tela React Native continua controlando fila, estado, capas, letras, favoritos e repetição quando está disponível. O serviço continua `START_STICKY`, não trata a remoção dos recentes como `STOP` e mantém os controles da notificação.
+
+O patch de ações agora separa a aplicação do serviço da cópia dos recursos de favoritos. Se o serviço já contém os marcadores do patch versionado, ele não é reaplicado. Os ícones são copiados de `native/android` de forma idempotente. Também foram adicionadas regressões que verificam a proteção do teardown e a ausência da dupla aplicação.
+
 ## Alterações implementadas
 
 A reprodução em segundo plano mantém a sessão e o serviço de mídia durante a recriação da tela React Native e ao remover o app dos recentes. O serviço retorna `START_STICKY`; o fechamento dos recentes não envia `STOP`, remove a notificação nem encerra o serviço. A fila nativa preserva os três modos: faixa atual e pausa ao terminar (`off`), playlist contínua (`auto`) e repetição da faixa atual (`repeat`). A atualização do modo não depende de recriar a tela.
@@ -19,6 +27,9 @@ O workflow Android habilita cache Gradle e execução paralela limitada a dois w
 - `lib/lyrics-parser.ts`
 - `lib/lyrics.ts`
 - `plugins/with-one-audio-metadata.cjs`
+- `plugins/with-media-control-notification-actions.cjs`
+- `native/android/one_favorite_on.xml`
+- `native/android/one_favorite_off.xml`
 - `scripts/ensure-media-control-patch.cjs`
 - `tests/lyrics-motion.test.ts`
 - `tests/lyrics.test.ts`
@@ -34,12 +45,14 @@ O workflow Android habilita cache Gradle e execução paralela limitada a dois w
 
 | Verificação | Resultado |
 |---|---|
-| `pnpm test` | 23 arquivos passaram; 144 testes passaram e 1 foi ignorado |
+| `pnpm test` | 23 arquivos passaram; 146 testes passaram e 1 foi ignorado |
 | `pnpm check` | Passou |
 | `pnpm lint` | Passou sem avisos |
 | `npx expo prebuild --platform android --no-install` | Passou |
 | `node scripts/verify-android-manifest.cjs` | Passou; permissões de reprodução em segundo plano presentes e `RECORD_AUDIO` removida |
 | `node scripts/ensure-media-control-patch.cjs` | Passou; patch nativo sticky sem encerramento por remoção dos recentes |
+| `expo prebuild --platform android --no-install --clean` | Passou; serviço Kotlin gerado com chaves balanceadas e sem inserção no receiver |
+| `./gradlew assembleRelease` no sandbox | Bloqueado antes da compilação por ausência de Android SDK (`android/local.properties`/`ANDROID_HOME`); não foi erro do código Kotlin |
 | API publicada `/api/lyrics` | Duas consultas retornaram HTTP 200, provedor LRCLIB, letras sincronizadas (60 e 51 linhas) |
 | GitHub Actions | Build release, verificações do APK e upload do artefato passaram em 10 min 25 s |
 

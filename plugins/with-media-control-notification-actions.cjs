@@ -40,8 +40,11 @@ module.exports = function withMediaControlNotificationActions(config) {
       throw new Error(`expo-media-control Android service not found: ${servicePath}`);
     }
     const source = fs.readFileSync(servicePath, "utf8");
-    const resourcesExist = PATCH_RESOURCE_RELATIVE_PATHS.every((relativePath) => fs.existsSync(path.join(packageRoot, relativePath)));
-    if (!PATCH_MARKERS.every((marker) => source.includes(marker)) || !resourcesExist) {
+    // pnpm applies the versioned patch during dependency installation. Never
+    // apply it again only because a resource is absent: its zero-context
+    // hunks can land inside a receiver on a second application.
+    const serviceIsPatched = PATCH_MARKERS.every((marker) => source.includes(marker));
+    if (!serviceIsPatched) {
       if (!fs.existsSync(patchPath)) {
         throw new Error(`Required media-control patch not found: ${patchPath}`);
       }
@@ -56,6 +59,21 @@ module.exports = function withMediaControlNotificationActions(config) {
         throw new Error(
           `Could not apply expo-media-control patch during Android prebuild.\n${result.stdout || ""}\n${result.stderr || ""}`,
         );
+      }
+    }
+
+    // Install resources independently from the service patch. This keeps the
+    // dangerous mod safe when pnpm has already applied the versioned patch.
+    for (const relativePath of PATCH_RESOURCE_RELATIVE_PATHS) {
+      const resourcePath = path.join(packageRoot, relativePath);
+      if (!fs.existsSync(resourcePath)) {
+        const fileName = path.basename(resourcePath);
+        const sourcePath = path.join(projectRoot, "native", "android", fileName);
+        if (!fs.existsSync(sourcePath)) {
+          throw new Error(`Required media-control resource not found: ${sourcePath}`);
+        }
+        fs.mkdirSync(path.dirname(resourcePath), { recursive: true });
+        fs.copyFileSync(sourcePath, resourcePath);
       }
     }
 
