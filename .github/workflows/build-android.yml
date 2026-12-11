@@ -32,8 +32,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          # Reaproveita ~/.gradle entre execuções: o build cai de ~20 min para poucos minutos.
-          cache: gradle
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
