@@ -3,13 +3,15 @@ import { describe, expect, it } from "vitest";
 
 const player = readFileSync("app/(tabs)/index.tsx", "utf8");
 const lyrics = readFileSync("components/player-lyrics.tsx", "utf8");
-const metadataPlugin = readFileSync("plugins/with-one-audio-metadata.cjs", "utf8");
+const serviceSource = readFileSync("modules/six-media3/android/src/main/java/expo/modules/sixmedia3/SixPlaybackService.kt", "utf8");
 
 describe("round three fixes", () => {
   it("opens Android battery permission directly and returns to the app", () => {
-    expect(player).toContain("android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS");
-    expect(player).toContain("expo-intent-launcher");
-    expect(player).toContain("data: `package:${packageName}`");
+    const media3Module = readFileSync("modules/six-media3/android/src/main/java/expo/modules/sixmedia3/SixMedia3Module.kt", "utf8");
+    expect(media3Module).toContain("Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS");
+    expect(media3Module).toContain("Uri.parse(\"package:${context.packageName}\")");
+    expect(player).toContain("requestIgnoreBatteryOptimizations()");
+    expect(player).not.toContain("setBackgroundPromptOpen");
   });
 
   it("centers active lyrics without clipping the enlarged line", () => {
@@ -37,15 +39,17 @@ describe("round three fixes", () => {
     expect(player).toContain('{ openPlayer: false }');
   });
 
-  it("does not stop native playback when the Android task is removed", () => {
-    expect(metadataPlugin).toContain("Recent-app removal must not be treated as an explicit stop request.");
-    expect(metadataPlugin).toContain("const withoutTaskRemoval = source.replace(");
-    expect(metadataPlugin).not.toContain("stop after task removal");
+  it("keeps playback running when the Android task is removed", () => {
+    // O Media3 só encerra o serviço se nada estiver tocando; fechar o app pela
+    // lista de recentes com música ativa mantém a sessão viva.
+    expect(serviceSource).toContain("override fun onTaskRemoved(rootIntent: Intent?)");
+    expect(serviceSource).toContain("if (player == null || !player.playWhenReady || player.mediaItemCount == 0)");
+    expect(serviceSource).toContain("stopSelf()");
   });
 
   it("reconciles the active native source when the app becomes active", () => {
     expect(player).toContain("const liveTrack = audioSourceTrackRef.current");
     expect(player).toContain("setActiveTrack(liveTrack)");
-    expect(player).toContain("const liveStatus = audioPlayer.currentStatus");
+    expect(player).toContain("void audioPlayer.refreshStatus().then((refreshed) => {");
   });
 });

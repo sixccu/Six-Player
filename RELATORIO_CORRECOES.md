@@ -1,5 +1,50 @@
 # Relatório de correções — Six Player
 
+## Migração para Media3/ExoPlayer e correções de letras — 11/12/2026
+
+O player deixou de usar `expo-audio` e `expo-media-control`. A reprodução agora
+mora num módulo Expo local (`modules/six-media3`), escrito em Kotlin, em que um
+`MediaSessionService` cria o `ExoPlayer`, a `MediaSession` e a notificação
+padrão do Media3. O JS fala com esse serviço por um `MediaController`, e
+`lib/media3-player.ts` expõe uma API parecida com a do `expo-audio`, para que a
+tela do player não precisasse ser reescrita. O `+5 dB` de volume e o equalizador
+continuam sendo aplicados na sessão de áudio real do ExoPlayer, e a forma de
+onda do fundo reativo vem de um `Visualizer` anexado à mesma sessão.
+
+Os três modos do botão usam o `repeatMode` nativo: normal toca uma faixa e
+pausa (`REPEAT_MODE_OFF` com fila de um item), próxima automática usa a playlist
+em loop (`REPEAT_MODE_ALL`) e repetir uma usa `REPEAT_MODE_ONE`. Trocar de modo
+remonta a fila mantendo a posição atual e sem iniciar a música quando ela estava
+pausada. Com a tela bloqueada ou o app fora do primeiro plano, o serviço em
+primeiro plano continua tocando e a notificação mostra capa, título, artista e
+os controles de pausa, avançar e voltar.
+
+O pedido de bateria virou o diálogo direto do Android
+(`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`): o modal interno do app, que
+aparecia antes da tela de permissão, foi removido.
+
+As letras passaram a ser buscadas direto no LRCLIB, com cache local em
+AsyncStorage de 30 dias para letras sincronizadas, 7 dias para letra simples e
+12 horas para "não encontrado", além de uma fila de uma requisição por segundo.
+O backend antigo só é consultado se a chamada direta falhar com erro de rede. O
+botão "Tentar novamente" ignora o cache.
+
+Na interface das letras, a linha ativa não cresce mais — o `scale` era o que
+cortava o texto na borda esquerda — e o destaque ficou por opacidade e sombra,
+com um respiro lateral de 22 dp e piso de opacidade 0,45, para nenhuma linha
+sumir sobre o wallpaper colorido.
+
+### Verificações
+
+| Verificação | Resultado |
+|---|---|
+| `pnpm exec tsc --noEmit` | Passou |
+| `pnpm lint` | Passou sem avisos |
+| `pnpm exec vitest run` | 25 arquivos passaram, 1 ignorado; 159 testes passaram |
+| `node scripts/verify-android-manifest.cjs` | Passou; serviço Media3 e permissões de reprodução em segundo plano presentes |
+| `./gradlew :app:assembleDebug` no sandbox | Passou com o Android SDK local |
+| GitHub Actions | Build release e conferência do serviço no APK pelo `aapt` |
+
 ## Correção definitiva do encerramento em segundo plano — 11/12/2026
 
 A causa exata era a combinação de dois defeitos nativos. O `AudioModule` do `expo-audio` executava `it.ref.stop()` no `OnDestroy` quando o bridge React Native era destruído. A sessão do `expo-media-control` continuava viva, mas o ExoPlayer real já estava parado. Em paralelo, o patch de ações da notificação era aplicado duas vezes em instalações com pnpm. Como seus hunks tinham pouco contexto, a segunda aplicação inseria ações dentro do `BroadcastReceiver` e gerava Kotlin inválido.

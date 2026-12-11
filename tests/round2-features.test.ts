@@ -6,7 +6,6 @@ const sheetSource = readFileSync("components/folder-selection-sheet.tsx", "utf8"
 const layoutSource = readFileSync("lib/player-layout.ts", "utf8");
 const configSource = readFileSync("app.config.ts", "utf8");
 const manifestPlugin = readFileSync("plugins/with-android-resizable-activity.cjs", "utf8");
-const audioPlugin = readFileSync("plugins/with-six-audio-enhancements.cjs", "utf8");
 const lyricsComponent = readFileSync("components/player-lyrics.tsx", "utf8");
 
 describe("round two fixes", () => {
@@ -44,7 +43,7 @@ describe("round two fixes", () => {
     expect(playerSource).toContain("nativeQueueConfiguredRef");
     expect(playerSource).not.toContain("finishTrackRef");
     expect(playerSource).toContain("playModeRef.current");
-    expect(playerSource).toContain("backgroundPromptActionRef.current || backgroundPromptAnsweredRef.current");
+    expect(playerSource).toContain("await openBackgroundPlaybackSettings();");
     expect(playerSource).toContain("currentTime={status?.currentTime ?? 0}");
     expect(playerSource).not.toContain("currentTime={displayedCurrentTime}");
   });
@@ -53,13 +52,16 @@ describe("round two fixes", () => {
     expect(lyricsComponent).toContain("getLyricKaraokeSegments");
     expect(lyricsComponent).toContain("Buscando letras no LRCLIB");
     expect(lyricsComponent).toContain('textAlign: "left"');
-    expect(lyricsComponent).toContain('color: run.filled ? "#FFFFFF" : "rgba(255,255,255,0.48)"');
+    // As cores do karaokê vivem em lib/lyrics-motion.ts: a parte cantada é
+    // branca e a parte ainda por cantar fica em branco translúcido (0.62),
+    // legível sobre o wallpaper colorido sem sumir.
+    expect(lyricsComponent).toContain("LYRICS_KARAOKE_FILLED_COLOR : LYRICS_KARAOKE_WAITING_COLOR");
   });
 
-  it("ships the +5 dB audio enhancement native patch", () => {
-    expect(configSource).toContain("./plugins/with-six-audio-enhancements.cjs");
-    expect(audioPlugin).toContain("LoudnessEnhancer");
-    expect(audioPlugin).toContain("setTargetGain(500)");
-    expect(audioPlugin).toContain("Equalizer");
+  it("ships the +5 dB audio enhancement on the Media3 audio session", () => {
+    const effectsSource = readFileSync("modules/six-media3/android/src/main/java/expo/modules/sixmedia3/SixAudioEffects.kt", "utf8");
+    expect(effectsSource).toContain("LoudnessEnhancer");
+    expect(effectsSource).toContain("setTargetGain(500)");
+    expect(effectsSource).toContain("Equalizer");
   });
 });

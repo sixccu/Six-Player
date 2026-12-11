@@ -69,3 +69,9 @@ Thumbs.db
 .apk-artifact/
 *.apk
 *.aab
+
+# Build de módulos locais do Expo (Gradle/Kotlin)
+modules/*/android/build/
+modules/*/android/.gradle/
+modules/*/android/.kotlin/
+.manus-notes/

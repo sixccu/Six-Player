@@ -1,4 +1,4 @@
-import type { AudioPlayer, AudioSample } from "expo-audio";
+import type { AudioSample, SixMedia3Player as AudioPlayer } from "@/lib/media3-player";
 import { useEffect, useRef } from "react";
 import { Animated, Easing, StyleSheet, View } from "react-native";
 import { analyzeAudioSample, createAudioReactivityState } from "@/lib/audio-reactivity";

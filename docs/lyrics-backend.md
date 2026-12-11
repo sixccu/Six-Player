@@ -1,29 +1,58 @@
-# Cache de letras no servidor
+# Letras: LRCLIB direto no app + cache local
 
-## Como funciona
+## Como funciona agora
 
-O app envia os metadados da faixa para `GET /api/lyrics`. O backend consulta o cache MySQL `lyrics_cache`; só em um miss chama o LRCLIB. A linha guarda, separadamente, `plainLyrics` e `syncedLyrics` para que o app possa mostrar qualquer variante sem outra chamada externa.
+O app **fala direto com o LRCLIB** e guarda as letras no próprio dispositivo. O backend `GET /api/lyrics` deixou de ser o caminho principal e passou a ser apenas uma reserva opcional.
 
-- Letras encontradas são guardadas no MySQL sem expiração automática e mantidas também em memória do processo.
-- Faixas sem resultado são cacheadas por seis horas para evitar consultas repetidas ao catálogo.
-- A busca considera título, artista, álbum e duração (quando disponíveis); uma diferença pequena de duração entre a biblioteca e a resposta do SO não divide o cache.
-- O app mantém ainda seu cache local, mas consulta apenas o backend, nunca o LRCLIB diretamente.
-- Se `DATABASE_URL` não estiver configurada, `/api/lyrics` retorna `503`: o servidor não finge que o cache é durável.
+Ordem de resolução em `loadLyricsForTrack(track)` (`lib/lyrics.ts`):
 
-## Ativar no ambiente do servidor
+1. **Memória** (`Map`): acerto imediato enquanto o processo do app estiver vivo.
+2. **AsyncStorage** (`lib/lyrics-cache.ts`): entrada persistida e ainda dentro do TTL.
+3. **LRCLIB direto** (`lib/lrclib.ts`).
+4. **Proxy do app** (`GET /api/lyrics`), somente se a chamada direta falhar e `EXPO_PUBLIC_API_BASE_URL` estiver configurado.
 
-1. Configure `DATABASE_URL` no servidor para o MySQL já usado pelo app.
-2. Com a variável disponível no ambiente de desenvolvimento/deploy, rode `pnpm db:push` para gerar e aplicar a migration `lyrics_cache`.
-3. Configure `EXPO_PUBLIC_API_BASE_URL` no ambiente de build do app com a URL HTTPS pública desse mesmo backend (por exemplo, `https://api.seudominio.com`). O loader mapeia `API_BASE_URL`, e se necessário o cliente usa `OAUTH_SERVER_URL` já configurado como fallback. No Web preview hospedado ao lado do servidor, a URL pode ser derivada automaticamente.
-4. Reinicie/republique o backend e gere um novo build nativo do app para incluir a URL pública.
+Buscas simultâneas da mesma faixa são coalescidas (in-flight map), então abrir o player duas vezes seguidas gera uma única requisição.
 
-O sandbox deste checkpoint não tinha `DATABASE_URL` nem uma URL pública de backend configuradas; por isso a migration é entregue pronta e o código pode ser validado, mas não foi aplicada a um banco nem publicado em um host externo.
+## Cliente LRCLIB (`lib/lrclib.ts`)
 
-## Formato
+- `GET https://lrclib.net/api/get?track_name=...&artist_name=...&album_name=...&duration=...`
+  - `duration` vai em segundos inteiros (`Math.round`); álbum e duração só entram quando conhecidos.
+  - Se não houver artista confiável, o passo é pulado e o app vai direto à busca.
+- Se `/api/get` responder **404**, tenta `GET https://lrclib.net/api/search?track_name=...&artist_name=...` e escolhe o melhor item:
+  - prefere `syncedLyrics != null`;
+  - dentro disso, a menor diferença de duração;
+  - itens com diferença acima de ~5 s são descartados; sem candidato adequado, o resultado é `null` ("não encontrado").
+- Cabeçalhos obrigatórios em toda requisição:
+  - `User-Agent: SixPlayer/1.1.0 (https://github.com/sixccu/Six-Player)`
+  - `Lrclib-Client: SixPlayer/1.1.0`
+  - `Accept: application/json`
+- **Fila sequencial**: no máximo uma requisição ao LRCLIB por vez, com intervalo mínimo de 1000 ms entre chamadas, para respeitar o rate limit do serviço.
+- **Timeout** de 12 s por requisição (`AbortController`).
+- **Erros**: 429 (respeitando `Retry-After`) e 5xx viram `LrclibError` com mensagem amigável e **nunca** são gravados como "não encontrado". Se houver backend configurado, o app tenta o proxy; se não, a mensagem do erro aparece no player.
 
-`GET /api/lyrics?title=...&artist=...&album=...&duration=...`
+## Cache local (`lib/lyrics-cache.ts`)
 
-Retorno com letras:
+- Memória + AsyncStorage, versão de formato `v6` e prefixo próprio (`one.lyrics.lrclib.v6.`).
+- O cache antigo `one.lyrics.server.v5.` é removido na primeira manutenção.
+
+| Conteúdo | TTL | Motivo |
+| --- | --- | --- |
+| Letra sincronizada (`synced: true`) | **30 dias** | LRC é estável; evita bater na API a cada abertura |
+| Letra só simples (`plainLyrics`) | **7 dias** | Sem timestamps o conteúdo envelhece mais rápido |
+| "Não encontrado" (`null`) | **12 horas** | Não repete buscas inúteis, mas reavalia em meio dia |
+
+- Ao expirar, a entrada é apagada e a busca é refeita.
+- O cache negativo é gravado no mesmo formato (`result: null`).
+- Limite de **400 entradas**; ao ultrapassar, as mais antigas são podadas do AsyncStorage.
+- Toda leitura revalida o formato (`isLyricsResult`) e refaz o parse do LRC (`parseLrc`), preservando os tempos de palavra do Enhanced LRC.
+
+## API pública de `lib/lyrics.ts`
+
+- `loadLyricsForTrack(track, { bypassCache?: boolean })` — o segundo parâmetro é opcional; `bypassCache: true` ignora memória e AsyncStorage e busca de novo (útil para um botão "Tentar novamente" que force nova consulta mesmo em cache negativo).
+- `clearLyricsCache()` — limpa a memória, as buscas em andamento e a fila/cooldown do LRCLIB; o cache persistido continua válido.
+- Reexporta `getActiveLyricIndex`, `getActiveLyricWordIndex`, `getLyricProgress`, `getNextLyricTimestamp`, `getLyricKaraokeSegments`, `parseLrc`, `parsePlainLyrics` e os tipos `LyricsResult`, `LyricsTrack`, `LyricsLine`, `LyricsWord`, `LyricKaraokeSegment` — nada muda para `app/(tabs)/index.tsx` e `components/player-lyrics.tsx`.
+
+Formato de `LyricsResult` (igual ao de antes):
 
 ```json
 {
@@ -35,4 +64,21 @@ Retorno com letras:
 }
 ```
 
-`lines` usa LRC se existe sincronização; senão contém linhas com `time: -1` para a versão simples.
+`lines` usa LRC quando existe sincronização; senão contém linhas com `time: -1`.
+
+## Backend de reserva (opcional)
+
+O endpoint `GET /api/lyrics?title=...&artist=...&album=...&duration=...` continua existindo em `server/lyrics.ts` e mantém o cache MySQL `lyrics_cache`:
+
+- letras encontradas ficam no MySQL sem expiração automática, além do cache em memória do processo;
+- faixas sem resultado são cacheadas por seis horas no servidor;
+- sem `DATABASE_URL`, o endpoint responde `503`.
+
+Ele só é chamado pelo app quando a consulta direta ao LRCLIB falha e `EXPO_PUBLIC_API_BASE_URL` está configurada. Sem essa variável, o app funciona normalmente falando direto com o LRCLIB.
+
+## Testes
+
+- `tests/lrclib.test.ts` — cliente direto: cabeçalhos, parâmetros, 404 → busca, tolerância de duração, 429/5xx, fila com 1 s entre chamadas.
+- `tests/lrclib-cache.test.ts` — TTLs, cache negativo, entradas corrompidas/antigas, remoção do cache legado e poda em 400 entradas.
+- `tests/lyrics-provider.test.ts` — fluxo completo com `fetch` mockado: busca direta, cache válido sem nova chamada, TTL por tipo, 429 não cacheado, reserva via proxy, deduplicação e `bypassCache`.
+- `tests/lyrics-server.test.ts` — cache durável do backend (inalterado).

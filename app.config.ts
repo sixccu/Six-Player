@@ -108,9 +108,7 @@ const config: ExpoConfig = {
     favicon: "./assets/images/favicon.png",
   },
   plugins: [
-    "./plugins/with-one-audio-metadata.cjs",
-    "./plugins/with-six-audio-enhancements.cjs",
-    "./plugins/with-media-control-notification-actions.cjs",
+    "./plugins/with-six-native.cjs",
     "./plugins/with-android-resizable-activity.cjs",
     "expo-router",
     "expo-screen-orientation",
@@ -135,15 +133,6 @@ const config: ExpoConfig = {
         position: "absolute",
       },
     ],
-    [
-      "expo-media-control",
-      {
-        enableBackgroundAudio: true,
-        audioSessionCategory: "playback",
-        notificationIcon: "./assets/images/android_icon_monochrome.xml",
-      },
-    ],
-    "expo-audio",
     [
       "expo-media-library",
       {

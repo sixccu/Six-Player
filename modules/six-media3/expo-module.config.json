@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["expo.modules.sixmedia3.SixMedia3Module"]
+  }
+}

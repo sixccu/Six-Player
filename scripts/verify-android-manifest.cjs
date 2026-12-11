@@ -46,4 +46,25 @@ for (const permission of requiredPermissions) {
     throw new Error(`Missing background playback permission: ${permission}`);
   }
 }
-console.log("Android manifest verified: resizable Activity, runtime portrait lock, background playback permissions, RECORD_AUDIO removed.");
+
+// O serviço Media3 vem do manifesto da biblioteca modules/six-media3 e entra
+// no manifesto final pela fusão do Gradle. Sem ele não existe reprodução com a
+// tela bloqueada nem controles na notificação/tela de bloqueio.
+const moduleManifestPath = path.join(process.cwd(), "modules", "six-media3", "android", "src", "main", "AndroidManifest.xml");
+if (!fs.existsSync(moduleManifestPath)) {
+  throw new Error(`Media3 module manifest not found: ${moduleManifestPath}`);
+}
+const moduleXml = fs.readFileSync(moduleManifestPath, "utf8");
+const serviceTag = moduleXml.match(/<service\b[^>]*>/s)?.[0];
+if (!serviceTag) throw new Error("The Media3 module must declare its playback service.");
+if (attribute(serviceTag, "android:name") !== "expo.modules.sixmedia3.SixPlaybackService") {
+  throw new Error(`Unexpected Media3 service name: ${attribute(serviceTag, "android:name")}`);
+}
+if (attribute(serviceTag, "android:foregroundServiceType") !== "mediaPlayback") {
+  throw new Error("The Media3 service must run as a mediaPlayback foreground service.");
+}
+if (!moduleXml.includes("androidx.media3.session.MediaSessionService")) {
+  throw new Error("The Media3 service must declare the MediaSessionService intent filter.");
+}
+
+console.log("Android manifest verified: resizable Activity, runtime portrait lock, Media3 playback service, background permissions, RECORD_AUDIO removed.");

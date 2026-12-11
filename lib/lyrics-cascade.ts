@@ -2,6 +2,22 @@ import { LYRICS_FOCUS_RATIO } from "./lyrics-motion";
 
 export const LYRICS_COMPACT_ROW_HEIGHT = 104;
 
+/**
+ * Respiro lateral do texto das letras.
+ *
+ * O painel compacto (compactContainer em player-lyrics.tsx) já aplica 8 dp; cada
+ * linha soma mais 14 dp, então o texto começa a 22 dp da borda da tela — folga
+ * suficiente para nenhuma letra encostar/cortar na lateral do ScrollView, mesmo
+ * em telas estreitas.
+ */
+export const LYRICS_PANEL_PADDING_H = 8;
+export const LYRICS_LINE_PADDING_H = 14;
+
+/** Distância total entre a borda da tela e o início do texto. */
+export function getLyricsTextInset() {
+  return LYRICS_PANEL_PADDING_H + LYRICS_LINE_PADDING_H;
+}
+
 /** Scroll offset that places the active row at one stable upper focus point. */
 export function getLyricsCenteredScrollOffset(lineCenter: number, viewportHeight: number, maxScroll: number) {
   const desiredCenter = Math.max(0, viewportHeight) * LYRICS_FOCUS_RATIO;

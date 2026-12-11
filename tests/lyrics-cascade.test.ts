@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getLyricsCenteredScrollOffset, getLyricsEdgePadding, getLyricsScrollTarget } from "../lib/lyrics-cascade";
+import { getLyricsCenteredScrollOffset, getLyricsEdgePadding, getLyricsScrollTarget, getLyricsTextInset, LYRICS_COMPACT_ROW_HEIGHT, LYRICS_LINE_PADDING_H, LYRICS_PANEL_PADDING_H } from "../lib/lyrics-cascade";
 import { LYRICS_FOCUS_RATIO } from "../lib/lyrics-motion";
 
 describe("stable lyrics focus and scroll", () => {
@@ -27,5 +27,15 @@ describe("stable lyrics focus and scroll", () => {
   it("adds only the padding needed for the first and last row to reach focus", () => {
     expect(getLyricsEdgePadding(500)).toEqual({ paddingTop: 8, paddingBottom: 398 });
     expect(getLyricsEdgePadding(0)).toEqual({ paddingTop: 8, paddingBottom: 40 });
+  });
+
+  it("keeps a comfortable lateral inset so letters never touch the scroll edges", () => {
+    expect(LYRICS_COMPACT_ROW_HEIGHT).toBe(104);
+    expect(LYRICS_PANEL_PADDING_H).toBe(8);
+    expect(LYRICS_LINE_PADDING_H).toBeGreaterThanOrEqual(14);
+    const inset = getLyricsTextInset();
+    expect(inset).toBe(22);
+    expect(inset).toBeGreaterThanOrEqual(16);
+    expect(inset).toBeLessThanOrEqual(22);
   });
 });

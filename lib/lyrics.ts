@@ -1,76 +1,26 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Platform } from "react-native";
 import { getApiBaseUrl } from "@/constants/oauth";
 import { apiCall } from "@/lib/_core/api";
-import { parseLrc, parsePlainLyrics, type LyricsLine } from "./lyrics-parser";
+import { isCachedLyricsFresh, lyricsCacheKey, readPersistentLyrics, writePersistentLyrics, type CachedLyricsEntry } from "./lyrics-cache";
+import { LrclibError, lookupLrclibLyrics, resetLrclibClientState } from "./lrclib";
+import { isLyricsResult, reparseSyncedText, type LyricsResult, type LyricsTrack } from "./lyrics-model";
 
-export type LyricsTrack = { title: string; artist: string; album?: string; duration?: number };
-export type LyricsResult = {
-  lines: LyricsLine[];
-  plainText: string;
-  syncedText: string | null;
-  synced: boolean;
-  provider: "LRCLIB";
+export type { LyricsResult, LyricsTrack } from "./lyrics-model";
+
+export type LoadLyricsOptions = {
+  /** Ignora memória e AsyncStorage e busca de novo (botão "Tentar novamente"). */
+  bypassCache?: boolean;
 };
-type PersistentLyricsEntry = { version: 5; savedAt: number; result: LyricsResult };
 
-const lyricsCache = new Map<string, LyricsResult>();
+// Cache em memória (positivo e negativo) + persistido em AsyncStorage, ver lib/lyrics-cache.ts.
+const memoryCache = new Map<string, CachedLyricsEntry>();
 const inFlightLookups = new Map<string, Promise<LyricsResult | null>>();
-const CACHE_PREFIX = "one.lyrics.server.v5.";
-const SYNCED_CACHE_MAX_AGE = 90 * 24 * 60 * 60 * 1000;
-const PLAIN_CACHE_MAX_AGE = 24 * 60 * 60 * 1000;
 
-function hash(value: string) {
-  let result = 2166136261;
-  for (let index = 0; index < value.length; index += 1) {
-    result ^= value.charCodeAt(index);
-    result = Math.imul(result, 16777619);
-  }
-  return (result >>> 0).toString(36);
-}
-function storageKey(key: string) { return `${CACHE_PREFIX}${hash(key)}`; }
-function cacheKey(track: LyricsTrack) {
-  return [track.artist, track.title, track.album ?? "", Math.round(track.duration ?? 0)].join("\u0000").toLowerCase();
-}
-function isLyricsResult(value: unknown): value is LyricsResult {
-  if (!value || typeof value !== "object") return false;
-  const result = value as Partial<LyricsResult>;
-  return result.provider === "LRCLIB" && typeof result.synced === "boolean" && typeof result.plainText === "string"
-    && (result.syncedText === null || typeof result.syncedText === "string")
-    && Array.isArray(result.lines) && result.lines.length > 0
-    && result.lines.every((line) => typeof line?.time === "number" && typeof line?.text === "string"
-      && (line.words === undefined || Array.isArray(line.words) && line.words.every((word) => Number.isFinite(word?.time) && typeof word?.text === "string")));
-}
-function reparseSyncedText(result: LyricsResult): LyricsResult {
-  if (!result.synced || !result.syncedText) return result;
-  const lines = parseLrc(result.syncedText);
-  return lines.length > 0 ? { ...result, lines } : result;
-}
-async function readPersistentCache(key: string): Promise<LyricsResult | null> {
-  try {
-    const storage = storageKey(key);
-    const raw = await AsyncStorage.getItem(storage);
-    if (!raw) return null;
-    const entry = JSON.parse(raw) as Partial<PersistentLyricsEntry>;
-    const maxAge = entry.result?.synced ? SYNCED_CACHE_MAX_AGE : PLAIN_CACHE_MAX_AGE;
-    if (entry.version !== 5 || !Number.isFinite(entry.savedAt) || Date.now() - Number(entry.savedAt) > maxAge || !isLyricsResult(entry.result)) {
-      void AsyncStorage.removeItem(storage).catch(() => undefined);
-      return null;
-    }
-    return reparseSyncedText(entry.result);
-  } catch {
-    return null;
-  }
-}
-async function savePersistentCache(key: string, result: LyricsResult) {
-  const entry: PersistentLyricsEntry = { version: 5, savedAt: Date.now(), result };
-  await AsyncStorage.setItem(storageKey(key), JSON.stringify(entry)).catch(() => undefined);
+function inFlightKey(key: string, bypassCache: boolean) {
+  return bypassCache ? `${key}\u0000refresh` : key;
 }
 
+/** Reserva: o proxy do app, usado só quando o LRCLIB falha por rede e há backend configurado. */
 async function requestLyricsFromServer(track: LyricsTrack): Promise<LyricsResult | null> {
-  if (Platform.OS !== "web" && !getApiBaseUrl()) {
-    throw new Error("Configure EXPO_PUBLIC_API_BASE_URL no build para conectar ao servidor de letras.");
-  }
   const params = new URLSearchParams({ title: track.title.trim(), artist: track.artist.trim() });
   if (track.album?.trim()) params.set("album", track.album.trim());
   if (track.duration && Number.isFinite(track.duration)) params.set("duration", String(Math.round(track.duration)));
@@ -80,40 +30,64 @@ async function requestLyricsFromServer(track: LyricsTrack): Promise<LyricsResult
   return reparseSyncedText(result);
 }
 
-export async function loadLyricsForTrack(track: LyricsTrack): Promise<LyricsResult | null> {
-  const title = track.title.trim();
-  if (!title) return null;
-  const normalizedTrack = { ...track, title };
-  const key = cacheKey(normalizedTrack);
-  const cached = lyricsCache.get(key);
-  if (cached) return cached;
-  const inFlight = inFlightLookups.get(key);
-  if (inFlight) return inFlight;
-
-  const lookup = (async () => {
-    const persisted = await readPersistentCache(key);
-    if (persisted) {
-      lyricsCache.set(key, persisted);
-      return persisted;
-    }
-    const result = await requestLyricsFromServer(normalizedTrack);
-    if (result) {
-      lyricsCache.set(key, result);
-      await savePersistentCache(key, result);
-    }
-    return result;
-  })();
-  inFlightLookups.set(key, lookup);
+async function lookupLyrics(track: LyricsTrack): Promise<LyricsResult | null> {
   try {
-    return await lookup;
-  } finally {
-    if (inFlightLookups.get(key) === lookup) inFlightLookups.delete(key);
+    return await lookupLrclibLyrics(track);
+  } catch (error) {
+    // Só falhas do próprio LRCLIB caem para o proxy; bugs inesperados continuam subindo.
+    if (!(error instanceof LrclibError) || !getApiBaseUrl()) throw error;
+    return requestLyricsFromServer(track);
   }
 }
 
+/**
+ * Carrega a letra de uma faixa falando direto com o LRCLIB.
+ * Ordem: memória → AsyncStorage (com TTL) → LRCLIB → proxy (só se configurado).
+ * `null` significa "não encontrado" e também fica em cache, por 12 horas.
+ */
+export async function loadLyricsForTrack(track: LyricsTrack, options: LoadLyricsOptions = {}): Promise<LyricsResult | null> {
+  const title = track.title?.trim() ?? "";
+  if (!title) return null;
+  const normalizedTrack: LyricsTrack = { ...track, title, artist: track.artist?.trim() ?? "" };
+  const key = lyricsCacheKey(normalizedTrack);
+  const bypassCache = options.bypassCache === true;
+
+  if (!bypassCache) {
+    const memoryEntry = memoryCache.get(key);
+    if (memoryEntry && isCachedLyricsFresh(memoryEntry)) return memoryEntry.result;
+    if (memoryEntry) memoryCache.delete(key);
+  }
+  const flightKey = inFlightKey(key, bypassCache);
+  const inFlight = inFlightLookups.get(flightKey);
+  if (inFlight) return inFlight;
+
+  const lookup = (async () => {
+    if (!bypassCache) {
+      const persisted = await readPersistentLyrics(key);
+      if (persisted) {
+        memoryCache.set(key, persisted);
+        return persisted.result;
+      }
+    }
+    const result = await lookupLyrics(normalizedTrack);
+    const entry: CachedLyricsEntry = { savedAt: Date.now(), result };
+    memoryCache.set(key, entry);
+    await writePersistentLyrics(key, result);
+    return result;
+  })();
+  inFlightLookups.set(flightKey, lookup);
+  try {
+    return await lookup;
+  } finally {
+    if (inFlightLookups.get(flightKey) === lookup) inFlightLookups.delete(flightKey);
+  }
+}
+
+/** Limpa só a memória (o cache persistido continua válido) e zera a fila do LRCLIB. */
 export function clearLyricsCache() {
-  lyricsCache.clear();
+  memoryCache.clear();
   inFlightLookups.clear();
+  resetLrclibClientState();
 }
 
 export { getActiveLyricIndex, getActiveLyricWordIndex, getLyricProgress, getNextLyricTimestamp, getLyricKaraokeSegments, parseLrc, parsePlainLyrics } from "./lyrics-parser";

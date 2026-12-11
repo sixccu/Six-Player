@@ -1,0 +1,163 @@
+import { buildLyricsResult, type LyricsResult, type LyricsTrack } from "./lyrics-model";
+
+export const LRCLIB_API_BASE = "https://lrclib.net";
+const LRCLIB_CLIENT_VERSION = "SixPlayer/1.1.0";
+/** O LRCLIB exige um User-Agent identificável; o mesmo app também vai em Lrclib-Client. */
+const LRCLIB_HEADERS: Record<string, string> = {
+  Accept: "application/json",
+  "User-Agent": `${LRCLIB_CLIENT_VERSION} (https://github.com/sixccu/Six-Player)`,
+  "Lrclib-Client": LRCLIB_CLIENT_VERSION,
+};
+/** Tempo máximo de cada requisição ao LRCLIB. */
+const REQUEST_TIMEOUT_MS = 12_000;
+/** Intervalo mínimo entre duas chamadas, para respeitar o rate limit do serviço. */
+const MIN_REQUEST_INTERVAL_MS = 1_000;
+/** Diferença máxima de duração aceita ao escolher um resultado da busca. */
+const SEARCH_DURATION_TOLERANCE_SECONDS = 5;
+const DEFAULT_RATE_LIMIT_PAUSE_MS = 30_000;
+
+type LrclibRecord = {
+  trackName?: string;
+  artistName?: string;
+  albumName?: string;
+  duration?: number;
+  plainLyrics?: string | null;
+  syncedLyrics?: string | null;
+};
+
+/** Erro amigável do LRCLIB: a mensagem é exibida direto no player. */
+export class LrclibError extends Error {
+  constructor(message: string, readonly retryable = false) {
+    super(message);
+    this.name = "LrclibError";
+  }
+}
+
+// Fila sequencial: só uma requisição ao LRCLIB por vez, sempre com o intervalo mínimo.
+let requestQueue: Promise<void> = Promise.resolve();
+let lastRequestStartedAt = 0;
+let rateLimitedUntil = 0;
+
+/** Zera o estado da fila/cooldown (usado ao limpar o cache e nos testes). */
+export function resetLrclibClientState() {
+  requestQueue = Promise.resolve();
+  lastRequestStartedAt = 0;
+  rateLimitedUntil = 0;
+}
+
+function retryAfterMs(header: string | null) {
+  if (!header) return DEFAULT_RATE_LIMIT_PAUSE_MS;
+  const seconds = Number(header);
+  if (Number.isFinite(seconds)) return Math.max(1_000, seconds * 1000);
+  const date = Date.parse(header);
+  return Number.isFinite(date) ? Math.max(1_000, date - Date.now()) : DEFAULT_RATE_LIMIT_PAUSE_MS;
+}
+
+/** Duração em segundos inteiros, como o /api/get espera; null quando desconhecida. */
+function durationSeconds(track: LyricsTrack) {
+  const duration = track.duration;
+  if (typeof duration !== "number" || !Number.isFinite(duration) || duration <= 0) return null;
+  return Math.round(duration);
+}
+
+/**
+ * GET no LRCLIB respeitando a fila e o intervalo mínimo.
+ * Devolve null em 404 (faixa não encontrada); 429/5xx viram LrclibError e nunca cache negativo.
+ */
+async function requestLrclib<T>(url: string): Promise<T | null> {
+  const previousRequest = requestQueue;
+  let releaseQueue: (() => void) | undefined;
+  requestQueue = new Promise<void>((resolve) => { releaseQueue = resolve; });
+  await previousRequest;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    if (Date.now() < rateLimitedUntil) {
+      const seconds = Math.ceil((rateLimitedUntil - Date.now()) / 1000);
+      throw new LrclibError(`O LRCLIB pediu uma pausa nas consultas. Tente novamente em ${seconds} s.`, true);
+    }
+    const delay = MIN_REQUEST_INTERVAL_MS - (Date.now() - lastRequestStartedAt);
+    if (delay > 0) await new Promise<void>((resolve) => setTimeout(resolve, delay));
+    lastRequestStartedAt = Date.now();
+    const response = await fetch(url, { method: "GET", headers: LRCLIB_HEADERS, signal: controller.signal });
+    if (response.status === 404) return null;
+    if (response.status === 429) {
+      rateLimitedUntil = Date.now() + retryAfterMs(response.headers?.get?.("Retry-After") ?? null);
+      throw new LrclibError("O LRCLIB limitou temporariamente as consultas. Tente novamente em instantes.", true);
+    }
+    if (response.status >= 500) {
+      throw new LrclibError(`O LRCLIB respondeu com erro HTTP ${response.status}. Tente novamente em instantes.`, true);
+    }
+    if (!response.ok) throw new LrclibError(`O LRCLIB respondeu com erro HTTP ${response.status}.`);
+    try {
+      return await response.json() as T;
+    } catch {
+      throw new LrclibError("O LRCLIB retornou uma resposta ilegível. Tente novamente.", true);
+    }
+  } catch (error) {
+    if (error instanceof LrclibError) throw error;
+    if (controller.signal.aborted) {
+      throw new LrclibError("O LRCLIB demorou demais para responder. Tente novamente.", true);
+    }
+    throw new LrclibError("Não foi possível conectar ao LRCLIB. Verifique sua conexão e tente novamente.", true);
+  } finally {
+    clearTimeout(timeout);
+    releaseQueue?.();
+  }
+}
+
+/** Busca exata em /api/get; null quando a faixa não existe ou não tem letra utilizável. */
+async function lookupExact(track: LyricsTrack): Promise<LyricsResult | null> {
+  const params = new URLSearchParams({ track_name: track.title.trim(), artist_name: track.artist.trim() });
+  if (track.album?.trim()) params.set("album_name", track.album.trim());
+  const duration = durationSeconds(track);
+  if (duration !== null) params.set("duration", String(duration));
+  const record = await requestLrclib<LrclibRecord>(`${LRCLIB_API_BASE}/api/get?${params.toString()}`);
+  if (!record || typeof record !== "object") return null;
+  return buildLyricsResult({ plainLyrics: record.plainLyrics ?? null, syncedLyrics: record.syncedLyrics ?? null });
+}
+
+/**
+ * Escolhe o melhor item de /api/search: letra sincronizada primeiro e, dentro disso,
+ * a menor diferença de duração. Fora da tolerância (~5 s) o item é descartado.
+ */
+export function selectBestSearchResult(items: LrclibRecord[], track: LyricsTrack): LyricsResult | null {
+  const duration = durationSeconds(track);
+  const candidates = items.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const result = buildLyricsResult({ plainLyrics: item.plainLyrics ?? null, syncedLyrics: item.syncedLyrics ?? null });
+    if (!result) return [];
+    const candidateDuration = item.duration;
+    const gap = duration !== null && typeof candidateDuration === "number" && Number.isFinite(candidateDuration)
+      ? Math.abs(candidateDuration - duration)
+      : null;
+    if (gap !== null && gap > SEARCH_DURATION_TOLERANCE_SECONDS) return [];
+    return [{ result, gap: gap ?? SEARCH_DURATION_TOLERANCE_SECONDS }];
+  });
+  candidates.sort((a, b) => Number(b.result.synced) - Number(a.result.synced) || a.gap - b.gap);
+  return candidates[0]?.result ?? null;
+}
+
+async function lookupSearch(track: LyricsTrack): Promise<LyricsResult | null> {
+  const params = new URLSearchParams({ track_name: track.title.trim() });
+  if (track.artist.trim()) params.set("artist_name", track.artist.trim());
+  const items = await requestLrclib<unknown>(`${LRCLIB_API_BASE}/api/search?${params.toString()}`);
+  if (!Array.isArray(items)) return null;
+  return selectBestSearchResult(items as LrclibRecord[], track);
+}
+
+/**
+ * Fluxo direto no LRCLIB: /api/get primeiro e, quando ele responde 404,
+ * /api/search com escolha do melhor candidato. Erros de rede/429/5xx são
+ * propagados como LrclibError para o chamador decidir (reserva/proxy ou erro amigável).
+ */
+export async function lookupLrclibLyrics(track: LyricsTrack): Promise<LyricsResult | null> {
+  const title = track.title.trim();
+  if (!title) return null;
+  const normalizedTrack: LyricsTrack = { ...track, title, artist: track.artist?.trim() ?? "" };
+  if (normalizedTrack.artist) {
+    const exact = await lookupExact(normalizedTrack);
+    if (exact) return exact;
+  }
+  return lookupSearch(normalizedTrack);
+}

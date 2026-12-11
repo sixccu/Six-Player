@@ -6,7 +6,7 @@ const nativeBackgroundSource = readFileSync("components/spicy-dynamic-background
 const nativeViewSource = readFileSync("native/android/SpicyDynamicBackgroundView.kt", "utf8");
 const kawarpSource = readFileSync("native/android/KawarpBackground.kt", "utf8");
 const rendererSource = readFileSync("native/android/DynamicBackgroundRenderer.kt", "utf8");
-const pluginSource = readFileSync("plugins/with-one-audio-metadata.cjs", "utf8");
+const pluginSource = readFileSync("plugins/with-six-native.cjs", "utf8");
 const playerSource = readFileSync("app/(tabs)/index.tsx", "utf8");
 const lyricsSource = readFileSync("components/player-lyrics.tsx", "utf8");
 const cascadeSource = readFileSync("lib/lyrics-cascade.ts", "utf8");
@@ -99,7 +99,6 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain('name="reorder"');
     expect(playerSource).not.toContain('name="headphones"');
     expect(playerSource).not.toContain("Fone conectado");
-    expect(playerSource).toContain("audioRouteConnectedRef.current = connected;");
     expect(playerSource).toContain("playerTrailingActions");
     expect(playerSource).toContain('accessibilityLabel="Favoritos e opções da faixa"');
     expect(playerSource).not.toContain("Repetição, favoritos e opções da faixa");
@@ -191,7 +190,9 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("scrollTo(scrollRef, 0, targetScrollOffset.value, false)");
     expect(lyricsSource).not.toContain("scaleY");
     expect(lyricsSource).not.toContain("activeLineTranslateY");
-    expect(lyricsSource).not.toContain("textShadowColor");
+    // A linha ativa não cresce mais (o crescimento cortava o texto na borda
+    // esquerda); o destaque vem da opacidade e da sombra, que precisa existir.
+    expect(lyricsSource).toContain("textShadowColor");
     expect(lyricsSource).toContain('line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32');
     expect(lyricsSource).toContain("removeClippedSubviews={false}");
     expect(lyricsSource).not.toContain("useKeepAwake");
@@ -207,7 +208,7 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("includeFontPadding: false");
     expect(lyricsSource).toContain('textBreakStrategy="simple"');
     expect(lyricsSource).toContain("lineHeight: 32");
-    expect(lyricsSource).toContain("scale.value = withDelay(cascadeDelay, withTiming(targetScale");
+    expect(lyricsSource).not.toContain("targetScale");
   });
   it("keeps touch playback and cover gestures while hiding obsolete power settings", () => {
     expect(playerSource).toContain("sourceTransitionQueueRef");
@@ -239,7 +240,7 @@ describe("player visual motion", () => {
     expect(settingsSource).toContain("https://www.instagram.com/sixccu?fqnt=eGI1OWxwZHp2MHJx");
     expect(settingsSource).not.toContain("atualizações importantes");
     expect(settingsSource).toContain("Six Player · Versão {version}");
-    expect(playerSource).toContain("updateInterval: 100");
+    expect(playerSource).toContain("useMedia3Status(audioPlayer)");
     expect(playerSource).toContain("miniPlayer");
     expect(playerSource).not.toContain('id: "player", title: "Player"');
     expect(playerSource).toContain("styles.miniPlayerBar");

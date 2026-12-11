@@ -1,0 +1,100 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const read = (relativePath: string) => readFileSync(join(process.cwd(), relativePath), "utf8");
+
+const moduleConfig = read("modules/six-media3/expo-module.config.json");
+const moduleManifest = read("modules/six-media3/android/src/main/AndroidManifest.xml");
+const serviceSource = read("modules/six-media3/android/src/main/java/expo/modules/sixmedia3/SixPlaybackService.kt");
+const media3ModuleSource = read("modules/six-media3/android/src/main/java/expo/modules/sixmedia3/SixMedia3Module.kt");
+const effectsSource = read("modules/six-media3/android/src/main/java/expo/modules/sixmedia3/SixAudioEffects.kt");
+const adapterSource = read("lib/media3-player.ts");
+const playerSource = read("app/(tabs)/index.tsx");
+const configSource = read("app.config.ts");
+
+describe("Media3 playback engine", () => {
+  it("registers the local Expo module for Android", () => {
+    expect(moduleConfig).toContain('"platforms": ["android"]');
+    expect(moduleConfig).toContain("expo.modules.sixmedia3.SixMedia3Module");
+    expect(existsSync(join(process.cwd(), "modules/six-media3/android/build.gradle"))).toBe(true);
+    const buildGradle = read("modules/six-media3/android/build.gradle");
+    expect(buildGradle).toContain("androidx.media3:media3-exoplayer");
+    expect(buildGradle).toContain("androidx.media3:media3-session");
+  });
+
+  it("declares a mediaPlayback foreground service bound to a MediaSessionService", () => {
+    expect(moduleManifest).toContain("expo.modules.sixmedia3.SixPlaybackService");
+    expect(moduleManifest).toContain('android:foregroundServiceType="mediaPlayback"');
+    expect(moduleManifest).toContain("androidx.media3.session.MediaSessionService");
+    expect(moduleManifest).toContain('android:stopWithTask="false"');
+    expect(moduleManifest).toContain("android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK");
+    expect(moduleManifest).toContain("android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS");
+  });
+
+  it("plays through ExoPlayer and publishes a MediaSession with the default notification", () => {
+    expect(serviceSource).toContain(": MediaSessionService()");
+    expect(serviceSource).toContain("ExoPlayer.Builder(this)");
+    expect(serviceSource).toContain("setHandleAudioBecomingNoisy(true)");
+    expect(serviceSource).toContain("setWakeMode(C.WAKE_MODE_LOCAL)");
+    expect(serviceSource).toContain("DefaultMediaNotificationProvider.Builder(this)");
+    expect(serviceSource).toContain("MediaSession.Builder(this, player)");
+    expect(serviceSource).toContain("override fun onGetSession(");
+    expect(serviceSource).toContain("player.release()");
+    // Fechar o app pela lista de recentes não interrompe a música em andamento.
+    expect(serviceSource).toContain("if (player == null || !player.playWhenReady || player.mediaItemCount == 0)");
+  });
+
+  it("keeps the Six equalizer on the real ExoPlayer audio session", () => {
+    expect(effectsSource).toContain("LoudnessEnhancer(audioSessionId)");
+    expect(effectsSource).toContain("setTargetGain(500)");
+    expect(effectsSource).toContain("Equalizer(0, audioSessionId)");
+    expect(serviceSource).toContain("onAudioSessionIdChanged");
+    expect(serviceSource).toContain("effects?.attach(");
+  });
+
+  it("controls the service through a MediaController with native queue and repeat modes", () => {
+    expect(media3ModuleSource).toContain("MediaController.Builder(context, token)");
+    expect(media3ModuleSource).toContain("SessionToken(context, ComponentName(context, SixPlaybackService::class.java))");
+    // A fila nativa começa na posição informada, para trocar de modo sem
+    // reiniciar a música que está tocando.
+    expect(media3ModuleSource).toContain("player.setMediaItems(items, safeIndex, startPositionMs)");
+    expect(media3ModuleSource).toContain("player.repeatMode = repeatMode.coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)");
+    expect(media3ModuleSource).toContain("AsyncFunction(\"setQueue\")");
+    expect(media3ModuleSource).toContain("AsyncFunction(\"updateMetadata\")");
+    expect(media3ModuleSource).toContain("player.replaceMediaItem(");
+    expect(media3ModuleSource).toContain("Events(\"onProgress\", \"onPlaybackState\", \"onTrackChanged\", \"onQueueEnded\", \"onAudioSample\")");
+  });
+
+  it("opens the Android battery dialog directly, without an app screen before it", () => {
+    expect(media3ModuleSource).toContain("Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS");
+    expect(media3ModuleSource).toContain("Uri.parse(\"package:${context.packageName}\")");
+    expect(media3ModuleSource).toContain("AsyncFunction(\"requestIgnoreBatteryOptimizations\")");
+    expect(playerSource).toContain("requestIgnoreBatteryOptimizations()");
+    expect(playerSource).not.toContain("setBackgroundPromptOpen");
+    expect(playerSource).not.toContain("styles.permissionBackdrop");
+    expect(playerSource).not.toContain("expo-intent-launcher");
+  });
+
+  it("drives the screen from the Media3 adapter instead of expo-audio", () => {
+    expect(adapterSource).toContain('requireNativeModule<SixMedia3NativeModule>("SixMedia3")');
+    expect(adapterSource).toContain("useSyncExternalStore");
+    expect(adapterSource).toContain("async setNativeQueue(");
+    expect(adapterSource).toContain("async updateMetadata(");
+    expect(playerSource).toContain("getSixMedia3Player()");
+    expect(playerSource).toContain("useMedia3Status(audioPlayer)");
+    expect(playerSource).not.toContain("expo-audio");
+    expect(playerSource).not.toContain("expo-media-control");
+    expect(playerSource).not.toContain("setAudioModeAsync");
+    expect(playerSource).not.toContain("setIsAudioActiveAsync");
+    expect(configSource).not.toContain('"expo-audio"');
+    expect(configSource).not.toContain('"expo-media-control"');
+  });
+
+  it("keeps the three playback modes wired to the native repeat mode", () => {
+    expect(playerSource).toContain("const nativeRepeatMode = mode === \"repeat\" ? 1 : mode === \"auto\" ? 2 : 0;");
+    expect(playerSource).toContain("const queueTracks = mode === \"off\" ? [{ ...track, uri: resolvedUri }] : playlistTracks;");
+    expect(playerSource).toContain("void audioPlayer.setNativeQueue(");
+    expect(playerSource).toContain("configureNativeQueueRef.current(current, current.uri, playMode, {");
+  });
+});

@@ -45,22 +45,25 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - name: Install JavaScript dependencies
         run: pnpm install --frozen-lockfile
-      - name: Require a healthy public lyrics API
+      # O app busca letras direto no LRCLIB; o backend é só reserva. Se ele
+      # estiver fora do ar, o build continua e o aviso fica no log.
+      - name: Check the optional lyrics backend
+        continue-on-error: true
         env:
           EXPO_PUBLIC_API_BASE_URL: ${{ vars.EXPO_PUBLIC_API_BASE_URL || vars.API_BASE_URL || vars.OAUTH_SERVER_URL || secrets.EXPO_PUBLIC_API_BASE_URL || secrets.API_BASE_URL || secrets.OAUTH_SERVER_URL || 'https://onelyrics-a5hzyfew.manus.space' }}
         run: |
           if [ -z "$EXPO_PUBLIC_API_BASE_URL" ]; then
-            echo "::error::Set EXPO_PUBLIC_API_BASE_URL or API_BASE_URL in GitHub Actions."
-            exit 1
+            echo "::warning::No backend URL configured; the app will rely only on LRCLIB."
+            exit 0
           fi
           if [[ "$EXPO_PUBLIC_API_BASE_URL" != https://* ]]; then
-            echo "::error::The lyrics API URL must use HTTPS."
-            exit 1
+            echo "::warning::The backend URL does not use HTTPS; it will be ignored as a fallback."
+            exit 0
           fi
           curl --fail --silent --show-error --max-time 15 \
             --user-agent 'Mozilla/5.0 (compatible; ONE-Android-CI/1.0)' \
             "$EXPO_PUBLIC_API_BASE_URL/api/health" --output /tmp/one-api-health.json
-          node -e 'if (JSON.parse(require("node:fs").readFileSync("/tmp/one-api-health.json", "utf8")).ok !== true) process.exit(1)'
+          node -e 'if (JSON.parse(require("node:fs").readFileSync("/tmp/one-api-health.json", "utf8")).ok !== true) console.log("::warning::The lyrics backend health check did not return ok.")'
       - name: Warn when backend database secret is not available to this workflow
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -82,8 +85,6 @@ jobs:
           CI: true
       - name: Validate generated Android manifest
         run: node scripts/verify-android-manifest.cjs
-      - name: Verify expo-media-control native patch
-        run: node scripts/ensure-media-control-patch.cjs
       - name: Build release APK
         working-directory: android
         run: ./gradlew assembleRelease --build-cache --parallel --max-workers=2 --no-daemon --stacktrace
@@ -100,6 +101,14 @@ jobs:
             exit 1
           fi
           echo "Final APK contains no RECORD_AUDIO permission."
+          # Sem o serviço Media3 no APK final não existe reprodução com a tela
+          # bloqueada nem controles na notificação/tela de bloqueio.
+          "$aapt" dump xmltree "$apk" AndroidManifest.xml > /tmp/one-apk-manifest.txt
+          if ! grep -q "expo.modules.sixmedia3.SixPlaybackService" /tmp/one-apk-manifest.txt; then
+            echo "::error::The Media3 playback service is missing from the final APK."
+            exit 1
+          fi
+          echo "Final APK declares the Media3 playback service."
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

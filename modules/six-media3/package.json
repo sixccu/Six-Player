@@ -1,0 +1,7 @@
+{
+  "name": "six-media3",
+  "version": "1.0.0",
+  "description": "Reprodução Media3/ExoPlayer do Six Player (serviço, sessão de mídia e notificação).",
+  "main": "index.ts",
+  "private": true
+}

@@ -1,5 +1,28 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { getLyricsBottomPadding, getLyricsCascadeDelay, getLyricsScrollTarget, getLyricsTransitionDuration, LYRICS_CASCADE_MAX_MS, LYRICS_CASCADE_STEP_MS, LYRICS_FOCUS_RATIO } from "../lib/lyrics-motion";
+import {
+  getLyricsBottomPadding,
+  getLyricsCascadeDelay,
+  getLyricsLineOpacity,
+  getLyricsScrollTarget,
+  getLyricsTransitionDuration,
+  LYRICS_CASCADE_MAX_MS,
+  LYRICS_CASCADE_STEP_MS,
+  LYRICS_FOCUS_RATIO,
+  LYRICS_KARAOKE_FILLED_COLOR,
+  LYRICS_KARAOKE_WAITING_COLOR,
+  LYRICS_MIN_LINE_OPACITY,
+  LYRICS_OPACITY_ACTIVE,
+  LYRICS_OPACITY_FAR,
+  LYRICS_OPACITY_IDLE,
+  LYRICS_OPACITY_MID,
+  LYRICS_OPACITY_NEAR,
+  LYRICS_OPACITY_UNSYNCED,
+  LYRICS_TEXT_SHADOW_COLOR,
+  LYRICS_TEXT_SHADOW_OFFSET,
+  LYRICS_TEXT_SHADOW_RADIUS,
+} from "../lib/lyrics-motion";
+import { LYRICS_LINE_PADDING_H, getLyricsTextInset } from "../lib/lyrics-cascade";
 
 describe("lyrics motion", () => {
   it("keeps the active line near the very top of the lyrics viewport", () => {
@@ -32,5 +55,60 @@ describe("lyrics motion", () => {
     expect(getLyricsCascadeDelay(3)).toBe(180);
     expect(getLyricsCascadeDelay(20)).toBe(LYRICS_CASCADE_MAX_MS);
     expect(LYRICS_CASCADE_MAX_MS).toBeLessThanOrEqual(420);
+  });
+});
+
+describe("lyrics legibility over the animated wallpaper", () => {
+  it("steps down the opacity by distance without dropping below the 0.45 floor", () => {
+    expect(LYRICS_OPACITY_ACTIVE).toBe(1);
+    expect(LYRICS_OPACITY_NEAR).toBeCloseTo(0.68);
+    expect(LYRICS_OPACITY_MID).toBeCloseTo(0.55);
+    expect(LYRICS_OPACITY_FAR).toBeCloseTo(0.45);
+    expect(LYRICS_MIN_LINE_OPACITY).toBeCloseTo(0.45);
+
+    expect(getLyricsLineOpacity(3, 3, true)).toBe(1);
+    expect(getLyricsLineOpacity(4, 3, true)).toBeCloseTo(0.68);
+    expect(getLyricsLineOpacity(2, 3, true)).toBeCloseTo(0.68);
+    expect(getLyricsLineOpacity(5, 3, true)).toBeCloseTo(0.55);
+    expect(getLyricsLineOpacity(9, 3, true)).toBeCloseTo(0.45);
+    expect(getLyricsLineOpacity(0, 40, true)).toBeCloseTo(0.45);
+  });
+
+  it("never dims any line below the floor, even outside the synced timeline", () => {
+    const cases: Array<[number, number, boolean]> = [
+      [0, -1, true],
+      [5, -1, true],
+      [0, Number.NaN, true],
+      [0, Number.POSITIVE_INFINITY, true],
+      [0, 0, false],
+      [7, 2, false],
+    ];
+    for (const [index, activeIndex, synced] of cases) {
+      expect(getLyricsLineOpacity(index, activeIndex, synced)).toBeGreaterThanOrEqual(LYRICS_MIN_LINE_OPACITY);
+    }
+    expect(LYRICS_OPACITY_IDLE).toBeGreaterThanOrEqual(LYRICS_MIN_LINE_OPACITY);
+    expect(getLyricsLineOpacity(2, -1, false)).toBeCloseTo(LYRICS_OPACITY_UNSYNCED);
+    expect(LYRICS_OPACITY_UNSYNCED).toBeGreaterThanOrEqual(0.8);
+  });
+
+  it("defines a dark text shadow and a more readable waiting karaoke color", () => {
+    expect(LYRICS_TEXT_SHADOW_COLOR).toBe("rgba(0,0,0,0.55)");
+    expect(LYRICS_TEXT_SHADOW_RADIUS).toBe(8);
+    expect(LYRICS_TEXT_SHADOW_OFFSET).toEqual({ width: 0, height: 2 });
+    expect(LYRICS_KARAOKE_FILLED_COLOR).toBe("#FFFFFF");
+    expect(LYRICS_KARAOKE_WAITING_COLOR).toBe("rgba(255,255,255,0.62)");
+  });
+
+  it("keeps the lyric text away from the scroll edges (no scaled line)", () => {
+    const source = readFileSync("components/player-lyrics.tsx", "utf8");
+    expect(source).not.toContain("scale: 1.03");
+    expect(source).not.toContain("scale: scale.value");
+    expect(source).toContain("getLyricsLineOpacity(index, activeIndex, syncedMode)");
+    expect(source).toContain("textShadowColor: LYRICS_TEXT_SHADOW_COLOR");
+    expect(source).toContain("paddingHorizontal: LYRICS_LINE_PADDING_H");
+    expect(source).toContain("LYRICS_KARAOKE_WAITING_COLOR");
+    expect(LYRICS_LINE_PADDING_H).toBeGreaterThanOrEqual(14);
+    expect(getLyricsTextInset()).toBeGreaterThanOrEqual(16);
+    expect(getLyricsTextInset()).toBeLessThanOrEqual(22);
   });
 });

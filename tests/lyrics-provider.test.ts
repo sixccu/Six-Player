@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearLyricsCache, loadLyricsForTrack } from "../lib/lyrics";
 
 const mockStorage = vi.hoisted(() => new Map<string, string>());
@@ -11,35 +11,177 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
     getItem: vi.fn((key: string) => Promise.resolve(mockStorage.get(key) ?? null)),
     setItem: vi.fn((key: string, value: string) => { mockStorage.set(key, value); return Promise.resolve(); }),
     removeItem: vi.fn((key: string) => { mockStorage.delete(key); return Promise.resolve(); }),
+    getAllKeys: vi.fn(() => Promise.resolve([...mockStorage.keys()])),
   },
 }));
 vi.mock("@/lib/_core/api", () => ({ apiCall: mockApiCall }));
 
+const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+
+function response(status: number, body: unknown) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: new Headers(),
+    json: async () => body,
+  } as unknown as Response;
+}
+function requestedPath(input: RequestInfo | URL) {
+  return new URL(String(input)).pathname;
+}
+function ageCachedEntries(ageMs: number) {
+  for (const [key, raw] of [...mockStorage]) {
+    const entry = JSON.parse(raw) as { savedAt: number };
+    mockStorage.set(key, JSON.stringify({ ...entry, savedAt: Date.now() - ageMs }));
+  }
+}
+const syncedRecord = {
+  trackName: "Yellow",
+  artistName: "Coldplay",
+  duration: 267,
+  plainLyrics: "Look at the stars",
+  syncedLyrics: "[00:01.00]Look at the stars",
+};
 const syncedResult = {
-  lines: [{ time: 1, text: "Olhe para as estrelas." }],
-  plainText: "Olhe para as estrelas",
-  syncedText: "[00:01.00]Olhe para as estrelas",
+  lines: [{ time: 1, text: "Look at the stars." }],
+  plainText: "Look at the stars",
+  syncedText: "[00:01.00]Look at the stars",
   synced: true,
   provider: "LRCLIB" as const,
 };
+const track = { title: "Yellow", artist: "Coldplay", album: "Parachutes", duration: 267 };
 
-describe("server-backed lyrics client", () => {
+describe("cliente de letras direto no LRCLIB com cache local", () => {
   beforeEach(() => {
     mockStorage.clear();
     clearLyricsCache();
     mockApiCall.mockReset();
     mockGetApiBaseUrl.mockReturnValue("https://api.example");
   });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
 
-  it("loads both LRCLIB variants through the app server and includes track metadata", async () => {
+  it("busca direto no LRCLIB, sem passar pelo backend do app", async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) => response(200, syncedRecord));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await loadLyricsForTrack(track);
+
+    expect(result).toEqual(syncedResult);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(requestedPath(fetchMock.mock.calls[0]?.[0] as RequestInfo | URL)).toBe("/api/get");
+    expect(mockApiCall).not.toHaveBeenCalled();
+    expect(mockStorage.size).toBe(1);
+  });
+
+  it("não repete a chamada enquanto o cache local está válido", async () => {
+    const fetchMock = vi.fn(async () => response(200, syncedRecord));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const first = await loadLyricsForTrack(track);
+    clearLyricsCache();
+    const cached = await loadLyricsForTrack(track);
+
+    expect(cached).toEqual(first);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(mockApiCall).not.toHaveBeenCalled();
+  });
+
+  it("mantém a letra sincronizada por 30 dias e só então busca de novo", async () => {
+    const fetchMock = vi.fn(async () => response(200, syncedRecord));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await loadLyricsForTrack(track);
+    clearLyricsCache();
+    ageCachedEntries(29 * DAY);
+    await expect(loadLyricsForTrack(track)).resolves.toEqual(syncedResult);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    clearLyricsCache();
+    ageCachedEntries(31 * DAY);
+    await expect(loadLyricsForTrack(track)).resolves.toEqual(syncedResult);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("mantém a letra simples por 7 dias e renova depois disso", async () => {
+    const fetchMock = vi.fn(async () => response(200, {
+      trackName: "Plain song",
+      plainLyrics: "First line\nSecond line",
+      syncedLyrics: null,
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const plainTrack = { title: "Plain song", artist: "Plain artist", duration: 180 };
+
+    const result = await loadLyricsForTrack(plainTrack);
+    expect(result?.synced).toBe(false);
+    expect(result?.syncedText).toBeNull();
+    expect(result?.lines.map((line) => line.time)).toEqual([-1, -1]);
+
+    clearLyricsCache();
+    ageCachedEntries(6 * DAY);
+    await loadLyricsForTrack(plainTrack);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    clearLyricsCache();
+    ageCachedEntries(8 * DAY);
+    await loadLyricsForTrack(plainTrack);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("cacheia 'não encontrado' por 12 horas para não repetir buscas inúteis", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => (
+      requestedPath(input) === "/api/get" ? response(404, {}) : response(200, [])
+    ));
+    vi.stubGlobal("fetch", fetchMock);
+    const missingTrack = { title: "Missing song", artist: "Missing artist" };
+
+    await expect(loadLyricsForTrack(missingTrack)).resolves.toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    clearLyricsCache();
+    ageCachedEntries(11 * HOUR);
+    await expect(loadLyricsForTrack(missingTrack)).resolves.toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    clearLyricsCache();
+    ageCachedEntries(13 * HOUR);
+    await expect(loadLyricsForTrack(missingTrack)).resolves.toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("não cacheia 429 como 'não encontrado'", async () => {
+    const fetchMock = vi.fn(async () => response(429, {}));
+    vi.stubGlobal("fetch", fetchMock);
+    mockGetApiBaseUrl.mockReturnValue("");
+
+    await expect(loadLyricsForTrack(track)).rejects.toThrow(/limitou temporariamente as consultas/);
+    expect(mockStorage.size).toBe(0);
+
+    fetchMock.mockImplementation(async () => response(200, syncedRecord));
+    clearLyricsCache();
+    await expect(loadLyricsForTrack(track)).resolves.toEqual(syncedResult);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("devolve erro amigável quando o LRCLIB está fora do ar e não há backend de reserva", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => response(503, {})));
+    mockGetApiBaseUrl.mockReturnValue("");
+
+    await expect(loadLyricsForTrack(track)).rejects.toThrow(/O LRCLIB respondeu com erro HTTP 503/);
+    expect(mockApiCall).not.toHaveBeenCalled();
+  });
+
+  it("usa o proxy do app como reserva quando o LRCLIB falha por rede", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Network request failed"); }));
     mockApiCall.mockResolvedValue(syncedResult);
 
-    const result = await loadLyricsForTrack({ title: "Yellow", artist: "Coldplay", album: "Parachutes", duration: 267 });
+    const result = await loadLyricsForTrack(track);
 
     expect(result).toEqual(syncedResult);
     expect(mockApiCall).toHaveBeenCalledTimes(1);
-    const [endpoint] = mockApiCall.mock.calls[0] as [string];
-    const request = new URL(endpoint, "https://app.example");
+    const request = new URL(mockApiCall.mock.calls[0]?.[0] as string, "https://app.example");
     expect(request.pathname).toBe("/api/lyrics");
     expect(request.searchParams.get("title")).toBe("Yellow");
     expect(request.searchParams.get("artist")).toBe("Coldplay");
@@ -47,79 +189,76 @@ describe("server-backed lyrics client", () => {
     expect(request.searchParams.get("duration")).toBe("267");
   });
 
-  it("reuses persistent device cache without contacting the server again", async () => {
-    mockApiCall.mockResolvedValue(syncedResult);
-    const track = { title: "Yellow", artist: "Coldplay" };
+  it("recusa um formato inválido devolvido pelo proxy", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Network request failed"); }));
+    mockApiCall.mockResolvedValue({ provider: "OUTRO", lines: [] });
 
-    await loadLyricsForTrack(track);
-    clearLyricsCache();
-    const cached = await loadLyricsForTrack(track);
-
-    expect(cached).toEqual(syncedResult);
-    expect(mockApiCall).toHaveBeenCalledTimes(1);
+    await expect(loadLyricsForTrack(track)).rejects.toThrow(/formato de letras inválido/);
   });
 
-  it("reparses Enhanced LRC timestamps from the preserved syncedText, including after cache reload", async () => {
-    mockApiCall.mockResolvedValue({
-      ...syncedResult,
-      lines: [{ time: 1, text: "Never gonna" }],
-      syncedText: "[00:01.00]<00:01.00>Never <00:01.42>gonna",
-    });
-    const track = { title: "Karaoke test", artist: "One artist" };
-    const first = await loadLyricsForTrack(track);
+  it("reprocessa Enhanced LRC do syncedText, inclusive após recarregar do cache", async () => {
+    const fetchMock = vi.fn(async () => response(200, {
+      plainLyrics: "Never gonna",
+      syncedLyrics: "[00:01.00]<00:01.00>Never <00:01.42>gonna",
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const karaokeTrack = { title: "Karaoke test", artist: "One artist" };
+
+    const first = await loadLyricsForTrack(karaokeTrack);
     expect(first?.lines[0].words).toEqual([{ time: 1, text: "Never " }, { time: 1.42, text: "gonna" }]);
 
     clearLyricsCache();
-    const cached = await loadLyricsForTrack(track);
+    const cached = await loadLyricsForTrack(karaokeTrack);
     expect(cached?.lines[0].words).toEqual(first?.lines[0].words);
-    expect(mockApiCall).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("returns no result when the server has no lyrics", async () => {
-    mockApiCall.mockResolvedValue(null);
+  it("ignora o cache quando bypassCache é pedido (botão 'Tentar novamente')", async () => {
+    const fetchMock = vi.fn(async () => response(200, syncedRecord));
+    vi.stubGlobal("fetch", fetchMock);
 
-    await expect(loadLyricsForTrack({ title: "Unknown track", artist: "Unknown artist" })).resolves.toBeNull();
-    expect(mockApiCall).toHaveBeenCalledTimes(1);
-  });
+    await loadLyricsForTrack(track);
+    await loadLyricsForTrack(track, { bypassCache: true });
 
-  it("explains when a native build is missing its public backend URL", async () => {
-    mockGetApiBaseUrl.mockReturnValue("");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  }, 15_000);
 
-    await expect(loadLyricsForTrack({ title: "No server", artist: "One artist" }))
-      .rejects.toThrow("EXPO_PUBLIC_API_BASE_URL");
-    expect(mockApiCall).not.toHaveBeenCalled();
-  });
-
-  it("coalesces concurrent requests for the same track into one server lookup", async () => {
+  it("coalesce buscas simultâneas da mesma faixa em uma única requisição", async () => {
     let signalStarted: (() => void) | undefined;
     const started = new Promise<void>((resolve) => { signalStarted = resolve; });
-    let resolveRequest: ((value: typeof syncedResult) => void) | undefined;
-    mockApiCall.mockImplementation(() => {
+    let resolveFetch: ((value: Response) => void) | undefined;
+    const fetchMock = vi.fn(() => {
       signalStarted?.();
-      return new Promise((resolve) => { resolveRequest = resolve; });
+      return new Promise<Response>((resolve) => { resolveFetch = resolve; });
     });
-    const track = { title: "Concurrent song", artist: "One artist" };
+    vi.stubGlobal("fetch", fetchMock);
 
     const first = loadLyricsForTrack(track);
     const second = loadLyricsForTrack(track);
     await started;
-    resolveRequest?.(syncedResult);
+    resolveFetch?.(response(200, syncedRecord));
 
     const [firstResult, secondResult] = await Promise.all([first, second]);
     expect(firstResult).toEqual(secondResult);
-    expect(mockApiCall).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps app/player behavior limited to LRCLIB through the server endpoint", async () => {
+  it("mantém a integração do app com o player e o proxy de reserva", async () => {
     const [{ readFileSync }, { join }] = await Promise.all([import("node:fs"), import("node:path")]);
     const app = readFileSync(join(process.cwd(), "app", "(tabs)", "index.tsx"), "utf8");
     const player = readFileSync(join(process.cwd(), "components", "player-lyrics.tsx"), "utf8");
     const client = readFileSync(join(process.cwd(), "lib", "lyrics.ts"), "utf8");
+    const lrclib = readFileSync(join(process.cwd(), "lib", "lrclib.ts"), "utf8");
     const server = readFileSync(join(process.cwd(), "server", "lyrics.ts"), "utf8");
     const envLoader = readFileSync(join(process.cwd(), "scripts", "load-env.js"), "utf8");
-    expect(client).not.toMatch(/lrclib\.net\/api|lyrics\.ovh|mymemory|NativeModules|FileSystem|readEmbeddedLyrics|readLocalLyrics/i);
+    expect(client).toContain("loadLyricsForTrack");
+    expect(client).toContain("/api/lyrics");
+    expect(client).not.toMatch(/lyrics\.ovh|mymemory|NativeModules|FileSystem|readEmbeddedLyrics|readLocalLyrics/i);
+    expect(lrclib).toContain("https://lrclib.net");
+    expect(lrclib).toContain("/api/get");
+    expect(lrclib).toContain("/api/search");
+    expect(lrclib).toContain("SixPlayer/1.1.0");
     expect(server).toContain("https://lrclib.net/api/get");
-    expect(server).toContain("https://lrclib.net/api/search");
     expect(envLoader).toContain('API_BASE_URL: "EXPO_PUBLIC_API_BASE_URL"');
     expect(app).not.toMatch(/translateLyrics|showPortugueseLyrics|translationLoading|Traduzir letra|name="language"/i);
     expect(player).not.toMatch(/Traduzir letra|ORIGINAL|PORTUGUÊS|onToggleTranslation|language/i);

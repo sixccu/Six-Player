@@ -1,4 +1,4 @@
-import type { AudioSample } from "expo-audio";
+import type { AudioSample } from "./media3-player";
 
 const MAX_ANALYSIS_FRAMES = 512;
 const MIN_NORMALIZED_SIGNAL = 0.035;

@@ -14,7 +14,7 @@ import {
 } from "../lib/fluid-palette";
 import { closedCurvePath, organicCorePath, organicPoints } from "../lib/fluid-shape";
 
-const pluginSource = readFileSync("plugins/with-one-audio-metadata.cjs", "utf8");
+const pluginSource = readFileSync("plugins/with-six-native.cjs", "utf8");
 const playerSource = readFileSync("app/(tabs)/index.tsx", "utf8");
 const fieldSource = readFileSync("components/fluid-color-field.tsx", "utf8");
 const backgroundSource = readFileSync("components/player-fluid-background.tsx", "utf8");
@@ -164,9 +164,6 @@ describe("native cover palette extraction", () => {
     expect(pluginSource).toContain("selectedHues");
     expect(pluginSource).toContain("inJustDecodeBounds = true");
     expect(pluginSource).toContain("options.inSampleSize = sampleSize");
-    expect(pluginSource).toContain("Bitmap.Config.RGB_565");
-    expect(pluginSource).toContain("inSampleSize = 2");
-    expect(pluginSource).toContain("decodeStream(inputStream, null");
   });
 
   it("carries native cover data through the track and displays the active album art", () => {

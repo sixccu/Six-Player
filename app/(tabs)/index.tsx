@@ -6,9 +6,8 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as ImagePicker from "expo-image-picker";
 import { Asset } from "expo-asset";
 import Constants from "expo-constants";
-import * as IntentLauncher from "expo-intent-launcher";
 import * as NavigationBar from "expo-navigation-bar";
-import { setAudioModeAsync, setIsAudioActiveAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
+import { getSixMedia3Player, isIgnoringBatteryOptimizations, requestIgnoreBatteryOptimizations, useMedia3Status } from "@/lib/media3-player";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentProps } from "react";
@@ -32,7 +31,6 @@ import {
   TextInput,
   View,
   NativeModules,
-  DeviceEventEmitter,
   Linking,
   BackHandler,
   useWindowDimensions,
@@ -160,24 +158,23 @@ const BACKGROUND_PLAYBACK_PROMPT_KEY = "six.backgroundPlaybackPrompt.v2";
 
 /**
  * Abre o diálogo do Android "Permitir execução contínua do app em segundo
- * plano?" uma única vez. Sem essa isenção o sistema pode matar o serviço de
- * mídia quando a tela apaga.
+ * plano?" diretamente. Não existe mais uma tela do app antes dele: o usuário
+ * vê o diálogo do sistema na primeira execução e decide ali mesmo.
+ *
+ * Sem essa isenção o Android pode matar o serviço de mídia quando a tela apaga.
  */
 async function openBackgroundPlaybackSettings() {
   if (Platform.OS !== "android") return;
-  const nativeModule = NativeModules.OneAudioMetadata as { isIgnoringBatteryOptimizations?: () => Promise<boolean> } | undefined;
   try {
-    if (await nativeModule?.isIgnoringBatteryOptimizations?.()) return;
+    if (await isIgnoringBatteryOptimizations()) return;
   } catch {
-    // Continue to the Android settings prompt when the optional query is unavailable.
+    // Segue para o diálogo do Android quando a consulta opcional não responder.
   }
-  const packageName = Constants.expoConfig?.android?.package ?? "com.app.onemusicplayer";
   try {
-    // Android só abre o diálogo nativo quando o pacote é enviado como URI
-    // package:, não como extra. IntentLauncher preserva essa data URI.
-    await IntentLauncher.startActivityAsync("android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", {
-      data: `package:${packageName}`,
-    });
+    // O módulo nativo envia o Intent com o pacote como URI package:, que é a
+    // única forma de o Android mostrar o diálogo nativo em vez de abrir a tela
+    // de configurações.
+    await requestIgnoreBatteryOptimizations();
   } catch {
     // O pedido é opcional: se o fabricante não suportar a tela nativa, não
     // redirecionamos o usuário para Configurações manualmente.
@@ -665,9 +662,7 @@ export default function HomeScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [backgroundPromptOpen, setBackgroundPromptOpen] = useState(false);
   const backgroundPromptAnsweredRef = useRef(false);
-  const backgroundPromptActionRef = useRef(false);
   const [selectionFolder, setSelectionFolder] = useState<TrackFolder | null>(null);
   const [appWallpaper, setAppWallpaper] = useState<AppWallpaper | null>(null);
   const appWallpaperRef = useRef<AppWallpaper | null>(null);
@@ -772,10 +767,10 @@ export default function HomeScreen() {
   const [lyricsLoading, setLyricsLoading] = useState(false);
   const [lyricsError, setLyricsError] = useState<string | null>(null);
   const [lyricsReloadAttempt, setLyricsReloadAttempt] = useState(0);
-  // Expo Audio publishes native playback-status events at this cadence; lyric
-  // timing follows currentTime from these events, never a JS wall-clock timer.
-  const audioPlayer = useAudioPlayer(undefined, { updateInterval: 100 });
-  const status = useAudioPlayerStatus(audioPlayer);
+  // O serviço Media3 publica o estado a cada 150 ms; a letra acompanha esse
+  // currentTime, nunca um relógio da própria interface.
+  const audioPlayer = useMemo(() => getSixMedia3Player(), []);
+  const status = useMedia3Status(audioPlayer);
   const applyVolume = useCallback((nextVolume: number) => {
     const normalized = Math.max(0, Math.min(1, nextVolume));
     setVolume(normalized);
@@ -1044,8 +1039,7 @@ export default function HomeScreen() {
   const playTrackRef = useRef<(track: Track, options?: PlayTrackOptions) => void>(() => undefined);
   const playbackResumeRef = useRef<PlaybackResume | null>(null);
   const restoredPlaybackRef = useRef(false);
-  const audioRouteConnectedRef = useRef(false);
-  const configureNativeQueueRef = useRef<(track: Track, resolvedUri: string, mode: PlaybackMode) => boolean>(() => false);
+  const configureNativeQueueRef = useRef<(track: Track, resolvedUri: string, mode: PlaybackMode, options?: { autoPlay?: boolean; startPosition?: number }) => boolean>(() => false);
   const backgroundPlaybackIntentRef = useRef(false);
   statusRef.current = status;
   activeTrackRef.current = activeTrack;
@@ -1136,56 +1130,18 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (Platform.OS === "web") return;
-    let cancelled = false;
-    const nativeRoute = NativeModules.OneAudioMetadata as {
-      getAudioRoute?: () => Promise<{ connected?: boolean; type?: string }>;
-    } | undefined;
-    const applyRoute = (event: { connected?: boolean } | undefined) => {
-      const connected = event?.connected === true;
-      const wasConnected = audioRouteConnectedRef.current;
-      audioRouteConnectedRef.current = connected;
-      if (!connected && wasConnected && statusRef.current.playing) {
-        // Screen lock and Bluetooth handoff can briefly report a disconnected
-        // route. Background playback must not be paused by that transient event.
-        backgroundPlaybackIntentRef.current = true;
-      }
-    };
-    const subscription = DeviceEventEmitter.addListener("oneAudioRouteChanged", applyRoute);
-    void nativeRoute?.getAudioRoute?.().then((route) => { if (!cancelled) applyRoute(route); }).catch(() => undefined);
-    return () => {
-      cancelled = true;
-      subscription.remove();
-    };
+    // O Media3 cuida sozinho de foco de áudio, interrupções, "audio becoming
+    // noisy" (fone desconectado) e reprodução em segundo plano.
+    void audioPlayer.connect().catch(() => undefined);
   }, [audioPlayer]);
-
-  useEffect(() => {
-    if (Platform.OS === "web") return;
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: true,
-      interruptionMode: "doNotMix",
-      interruptionModeAndroid: "doNotMix",
-    }).catch(() => undefined);
-    // A música continua tocando ao pressionar Home.
-  }, []);
 
   const progressWidth = useRef(1);
   const seekStartTime = useRef(0);
   const seekPreviewRef = useRef<number | null>(null);
   const seekPreviewFrameRef = useRef<number | null>(null);
-  const mediaControlRef = useRef<typeof import("expo-media-control") | null>(null);
-  const removeMediaListenerRef = useRef<(() => void) | null>(null);
-  const mediaControlInitRef = useRef<Promise<void> | null>(null);
-  const mediaControlEnabledRef = useRef(false);
-  const mediaControlMountedRef = useRef(true);
-  const lastMediaPositionRef = useRef<{ trackId: string; playing: boolean; position: number; rate: number } | null>(null);
-  const syncMediaSessionRef = useRef<() => void>(() => undefined);
   const playbackTransitionRef = useRef(false);
   const audioSourceTrackRef = useRef<Track | null>(null);
-  const mediaMetadataQueueRef = useRef(Promise.resolve());
-  const mediaPlaybackStateQueueRef = useRef(Promise.resolve());
   const skipRef = useRef<(direction: 1 | -1, openPlayer?: boolean) => void>(() => undefined);
-  const seekFromMediaControlRef = useRef<(position: number) => void>(() => undefined);
 
   useEffect(() => {
     statusRef.current = status;
@@ -1220,7 +1176,6 @@ export default function HomeScreen() {
   }, [playMode, playbackSpeed, settingsLoaded]);
 
 
-  const currentPlaybackTime = status?.currentTime ?? 0;
   const currentPlaybackDuration = status?.duration ?? 0;
 
   const savePlaybackResume = useCallback(async () => {
@@ -1252,12 +1207,10 @@ export default function HomeScreen() {
       if (nextState === "background" || nextState === "inactive") {
         if (statusRef.current?.playing) backgroundPlaybackIntentRef.current = true;
         void savePlaybackResume();
-        syncMediaSessionRef.current();
       }
       if (nextState === "background" && (statusRef.current?.playing || backgroundPlaybackIntentRef.current)) {
         backgroundPlaybackIntentRef.current = true;
-        void setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: "doNotMix", interruptionModeAndroid: "doNotMix" }).catch(() => undefined);
-        void setIsAudioActiveAsync(true).catch(() => undefined);
+        // A reprodução já vive no serviço Media3; nada é pausado ao sair do app.
         audioPlayer.play();
       }
       if (nextState === "active") {
@@ -1266,19 +1219,17 @@ export default function HomeScreen() {
           activeTrackRef.current = liveTrack;
           setActiveTrack(liveTrack);
         }
-        const liveStatus = audioPlayer.currentStatus;
-        if (liveStatus) statusRef.current = liveStatus;
         const shouldResumeBackgroundPlayback = backgroundPlaybackIntentRef.current;
         backgroundPlaybackIntentRef.current = false;
-        void setIsAudioActiveAsync(true).then(() => {
+        void audioPlayer.refreshStatus().then((refreshed) => {
+          statusRef.current = refreshed;
           const current = audioPlayer.currentStatus ?? statusRef.current;
           const trackHasEnded = (current?.duration ?? 0) > 0 && (current?.currentTime ?? 0) >= (current?.duration ?? 0) - 0.75;
           if (shouldResumeBackgroundPlayback && activeTrackRef.current && !trackHasEnded && !playbackTransitionRef.current) {
             debugMediaControl("restoring playback after background interruption");
             audioPlayer.play();
           }
-          syncMediaSessionRef.current();
-        }).catch(() => syncMediaSessionRef.current());
+        }).catch(() => undefined);
       }
     });
     return () => {
@@ -1289,7 +1240,14 @@ export default function HomeScreen() {
 
   useEffect(() => {
     const current = activeTrackRef.current;
-    if (current?.uri && nativeQueueConfiguredRef.current) configureNativeQueueRef.current(current, current.uri, playMode);
+    // Trocar o modo remonta a fila sem reiniciar a música e sem disparar o
+    // play quando ela estava pausada.
+    if (current?.uri && nativeQueueConfiguredRef.current) {
+      configureNativeQueueRef.current(current, current.uri, playMode, {
+        autoPlay: backgroundPlaybackIntentRef.current || statusRef.current?.playing === true,
+        startPosition: statusRef.current?.currentTime ?? 0,
+      });
+    }
   }, [playMode]);
 
   useEffect(() => {
@@ -1358,9 +1316,8 @@ export default function HomeScreen() {
         setTracks([]);
         return;
       }
-      await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: "doNotMix", interruptionModeAndroid: "doNotMix" });
       await APP_LOGO_ASSET.downloadAsync();
-      await setIsAudioActiveAsync(true);
+      await audioPlayer.connect().catch(() => false);
       const permission = await MediaLibrary.requestPermissionsAsync(false, ["audio"]);
       if (!permission.granted) {
         setTracks([]);
@@ -1445,7 +1402,7 @@ export default function HomeScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [audioPlayer]);
 
   useEffect(() => {
     void refreshLibrary();
@@ -1454,19 +1411,22 @@ export default function HomeScreen() {
   useEffect(() => {
     if (Platform.OS !== "android") return undefined;
     let cancelled = false;
+    // Primeira execução: o diálogo do próprio Android ("Permitir execução
+    // contínua do app em segundo plano?") é aberto direto, sem tela do app
+    // antes. Depois de respondido, o app não insiste.
     const timer = setTimeout(() => {
       void (async () => {
+        if (backgroundPromptAnsweredRef.current) return;
         const asked = await AsyncStorage.getItem(BACKGROUND_PLAYBACK_PROMPT_KEY).catch(() => null);
-        if (cancelled || asked || backgroundPromptAnsweredRef.current) return;
-        const nativeModule = NativeModules.OneAudioMetadata as { isIgnoringBatteryOptimizations?: () => Promise<boolean> } | undefined;
-        const alreadyAllowed = await nativeModule?.isIgnoringBatteryOptimizations?.().catch(() => false);
-        if (cancelled) return;
-        if (alreadyAllowed) {
+        if (cancelled || asked) return;
+        if (await isIgnoringBatteryOptimizations()) {
           backgroundPromptAnsweredRef.current = true;
           await AsyncStorage.setItem(BACKGROUND_PLAYBACK_PROMPT_KEY, "1").catch(() => undefined);
           return;
         }
-        setBackgroundPromptOpen(true);
+        backgroundPromptAnsweredRef.current = true;
+        await AsyncStorage.setItem(BACKGROUND_PLAYBACK_PROMPT_KEY, "1").catch(() => undefined);
+        await openBackgroundPlaybackSettings();
       })();
     }, 1500);
     return () => {
@@ -1475,102 +1435,14 @@ export default function HomeScreen() {
     };
   }, []);
 
-  const answerBackgroundPrompt = useCallback(async (allow: boolean) => {
-    if (backgroundPromptActionRef.current || backgroundPromptAnsweredRef.current) return;
-    backgroundPromptActionRef.current = true;
-    backgroundPromptAnsweredRef.current = true;
-    setBackgroundPromptOpen(false);
-    try {
-      await AsyncStorage.setItem(BACKGROUND_PLAYBACK_PROMPT_KEY, "1").catch(() => undefined);
-      if (allow) await openBackgroundPlaybackSettings();
-    } finally {
-      backgroundPromptActionRef.current = false;
-    }
-  }, []);
-
   preloadCoversRef.current = preloadCovers;
 
   useEffect(() => {
     if (Platform.OS === "web") return;
-    mediaControlMountedRef.current = true;
-
-    async function initializeMediaControls() {
-      if (mediaControlInitRef.current) return mediaControlInitRef.current;
-      const initialization = (async () => {
-        try {
-          const mediaControl = await import("expo-media-control");
-          mediaControlRef.current = mediaControl;
-
-          // Reuse the running native session. Disabling it here would stop
-          // foreground playback when React recreates the screen or bridge.
-          await mediaControl.MediaControl.enableMediaControls({
-              capabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.NEXT_TRACK, mediaControl.Command.SEEK],
-              compactCapabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.NEXT_TRACK],
-              notification: { color: "#00000000", showWhenClosed: true },
-            });
-          mediaControlEnabledRef.current = true;
-          debugMediaControl("native media session reused or enabled");
-
-          if (!mediaControlMountedRef.current) {
-            debugMediaControl("screen unmounted during initialization; native playback session retained");
-            return;
-          }
-
-          if (!removeMediaListenerRef.current) {
-            removeMediaListenerRef.current = mediaControl.MediaControl.addListener((event) => {
-              const command = String(event.command);
-              debugMediaControl(`command received=${command} track=${activeTrackRef.current?.id ?? "none"} playing=${statusRef.current?.playing ?? false}`);
-              if (event.command === mediaControl.Command.NEXT_TRACK || command === "nextTrack" || command === "next") {
-                void skipRef.current(1, false);
-              } else if (event.command === mediaControl.Command.PREVIOUS_TRACK || command === "previousTrack" || command === "previous") {
-                void skipRef.current(-1, false);
-              } else if (event.command === mediaControl.Command.PLAY || command === "play") {
-                backgroundPlaybackIntentRef.current = true;
-                void setIsAudioActiveAsync(true).catch(() => undefined);
-                if (!statusRef.current?.playing) void audioPlayer.play();
-              } else if (event.command === mediaControl.Command.PAUSE || command === "pause") {
-                backgroundPlaybackIntentRef.current = false;
-                if (statusRef.current?.playing) void audioPlayer.pause();
-              } else if (command === "playPause") {
-                void setIsAudioActiveAsync(true).catch(() => undefined);
-                if (statusRef.current?.playing) {
-                  backgroundPlaybackIntentRef.current = false;
-                  void audioPlayer.pause();
-                } else {
-                  backgroundPlaybackIntentRef.current = true;
-                  void audioPlayer.play();
-                }
-              } else if (command === "favorite") {
-                const track = activeTrackRef.current;
-                if (track) toggleFavorite(track);
-              } else if (event.command === mediaControl.Command.STOP || command === "stop") {
-                backgroundPlaybackIntentRef.current = false;
-                audioPlayer.pause();
-                if (statusRef.current?.isLoaded) void audioPlayer.seekTo(0).catch(() => undefined);
-              } else if (event.command === mediaControl.Command.SEEK || command === "seek") {
-                const position = Number(event.data?.position);
-                if (Number.isFinite(position) && position >= 0) seekFromMediaControlRef.current(position);
-              }
-            });
-            debugMediaControl("listener registered");
-          }
-        } catch {
-          // O módulo só fica disponível após um build nativo; o Expo Go continua usando expo-audio.
-          debugMediaControl("native module unavailable; Expo Go fallback remains active");
-        } finally {
-          mediaControlInitRef.current = null;
-        }
-      })();
-      mediaControlInitRef.current = initialization;
-      return initialization;
-    }
-    void initializeMediaControls();
-    return () => {
-      mediaControlMountedRef.current = false;
-      removeMediaListenerRef.current?.();
-      removeMediaListenerRef.current = null;
-      // The screen owns its JS listener, not the foreground media session.
-    };
+    // Abre a conexão com o serviço Media3 assim que a tela existe, para a
+    // notificação e a tela de bloqueio já estarem prontas na primeira música.
+    void audioPlayer.connect().catch(() => undefined);
+    return () => undefined;
   }, [audioPlayer]);
 
   const visibleTracks = useMemo(() => {
@@ -1779,7 +1651,8 @@ export default function HomeScreen() {
   }
 
   function setPlaybackRateWithPitch(rate: number) {
-    applyPlaybackRateWithPitchShift(audioPlayer, rate);
+    // O Media3 já aplica a velocidade sem alterar o tom (pitch correction).
+    applyPlaybackRateWithPitchShift({ shouldCorrectPitch: true, setPlaybackRate: (next) => audioPlayer.setPlaybackRate(next) }, rate);
   }
 
   async function playAudioWithRetry(isCurrentOperation?: () => boolean): Promise<boolean> {
@@ -1790,33 +1663,19 @@ export default function HomeScreen() {
     });
   }
 
-  const syncMediaControlMetadata = useCallback((track: Track, duration = 0) => {
+  // A capa e o título vão para a notificação/tela de bloqueio direto na
+  // MediaSession. O Media3 mantém a reprodução enquanto troca só a metadata.
+  const syncMediaControlMetadata = useCallback((track: Track, _duration = 0) => {
     if (Platform.OS === "web") return;
-    const mediaControl = mediaControlRef.current;
-    if (!mediaControl) return;
-    debugMediaControl(`metadata track=${track.id} title=${track.title} artwork=${track.coverUri ? "yes" : "fallback"} duration=${duration || track.duration || 0}`);
-    mediaMetadataQueueRef.current = mediaMetadataQueueRef.current
-      .catch(() => undefined)
-      .then(() => {
-        // A queued cover/title update can outlive a background skip. Compare it
-        // with the track actually installed in ExoPlayer immediately before
-        // publishing, so a late render can never restore old lock-screen data.
-        const current = activeTrackRef.current;
-        if (!current || current.id !== track.id || current.title !== track.title || current.artist !== track.artist || current.coverUri !== track.coverUri) return;
-        return mediaControl.MediaControl.updateMetadata({
-          title: track.title,
-          artist: track.artist,
-          album: "Six Player",
-          oneTrackId: track.id,
-          oneTrackFavorite: favoriteTrackIds.includes(track.id),
-          artwork: { uri: track.coverUri ?? APP_LOGO_URI },
-          duration: duration || track.duration || 0,
-          color: "#28143f",
-          colorized: false,
-        } as Parameters<typeof mediaControl.MediaControl.updateMetadata>[0]);
-      })
-      .catch(() => undefined);
-  }, [favoriteTrackIds]);
+    // Uma capa descoberta depois da troca não pode sobrescrever a faixa atual.
+    const current = activeTrackRef.current;
+    if (!current || current.id !== track.id) return;
+    void audioPlayer.updateMetadata({
+      title: track.title,
+      artist: track.artist,
+      artwork: track.coverUri ?? "",
+    }).catch(() => undefined);
+  }, [audioPlayer]);
 
   useEffect(() => {
     if (!nativeQueueConfiguredRef.current || playbackTransitionRef.current || playIntentRef.current !== null) return;
@@ -1833,32 +1692,20 @@ export default function HomeScreen() {
     syncMediaControlMetadata(current, status?.duration || current.duration || 0);
   }, [status, syncMediaControlMetadata]);
 
-  syncMediaSessionRef.current = () => {
-    const track = activeTrackRef.current;
-    const currentStatus = audioPlayer.currentStatus;
-    const mediaControl = mediaControlRef.current;
-    if (!track || !currentStatus?.isLoaded || !mediaControl) return;
-    const position = currentStatus.currentTime || 0;
-    const playing = currentStatus.playing === true;
-    const duration = currentStatus.duration || track.duration || 0;
-    debugMediaControl(`sync session track=${track.id} playing=${playing} position=${position} duration=${duration}`);
-    if (playbackTransitionRef.current) return;
-    syncMediaControlMetadata(track, duration);
-    mediaPlaybackStateQueueRef.current = mediaPlaybackStateQueueRef.current
-      .catch(() => undefined)
-      .then(() => mediaControl.MediaControl.updatePlaybackState(
-        playing ? mediaControl.PlaybackState.PLAYING : mediaControl.PlaybackState.PAUSED,
-        position,
-        playing ? playbackSpeedRef.current : 0,
-      ))
-      .catch(() => undefined);
-  };
-
   configureNativeQueueRef.current = configureNativeQueue;
-  function configureNativeQueue(track: Track, resolvedUri: string, mode: PlaybackMode) {
+  /**
+   * Monta a fila nativa do Media3. `autoPlay` e `startPosition` permitem
+   * remontar a fila (por exemplo ao trocar o modo de repetição) sem reiniciar
+   * a música nem começar a tocar quando ela estava pausada.
+   */
+  function configureNativeQueue(
+    track: Track,
+    resolvedUri: string,
+    mode: PlaybackMode,
+    options: { autoPlay?: boolean; startPosition?: number } = {},
+  ) {
     if (Platform.OS === "web") return false;
-    const player = audioPlayer as typeof audioPlayer & { setNativeQueue?: (queueJson: string, startIndex: number, repeatMode: number) => void };
-    if (typeof player.setNativeQueue !== "function") return false;
+    if (!audioPlayer.available) return false;
     const sourceTracks = (selectedFolderRef.current?.tracks ?? tracksRef.current).length > 0 ? (selectedFolderRef.current?.tracks ?? tracksRef.current) : [track];
     const playlistTracks = sourceTracks.map((item) => item.id === track.id ? { ...item, uri: resolvedUri } : item).filter((item) => typeof item.uri === "string" && item.uri.length > 0);
     // ExoPlayer REPEAT_MODE_OFF still advances within a multi-item playlist.
@@ -1868,7 +1715,12 @@ export default function HomeScreen() {
     const nativeRepeatMode = mode === "repeat" ? 1 : mode === "auto" ? 2 : 0;
     nativeQueueTracksRef.current = queueTracks;
     nativeQueueConfiguredRef.current = true;
-    player.setNativeQueue(JSON.stringify(queueTracks.map((item) => ({ id: item.id, uri: item.uri, title: item.title, artist: item.artist, album: "Six Player", artwork: item.coverUri ?? "" }))), startIndex, nativeRepeatMode);
+    void audioPlayer.setNativeQueue(
+      JSON.stringify(queueTracks.map((item) => ({ id: item.id, uri: item.uri, title: item.title, artist: item.artist, album: "Six Player", artwork: item.coverUri ?? "" }))),
+      startIndex,
+      nativeRepeatMode,
+      { autoPlay: options.autoPlay !== false, startPosition: options.startPosition ?? 0 },
+    );
     return true;
   }
 
@@ -1911,11 +1763,10 @@ export default function HomeScreen() {
         .catch(() => undefined)
         .then(async () => {
           if (!isCurrentOperation()) return;
-          if (shouldPlay) await setIsAudioActiveAsync(true).catch(() => undefined);
           audioPlayer.pause();
           const previousSnapshot = audioPlayer.currentStatus;
           debugMediaControl(`player replace id=${track.id} uri=${uri}`);
-          const nativeQueue = configureNativeQueue(track, uri, playModeRef.current);
+          const nativeQueue = configureNativeQueue(track, uri, playModeRef.current, { autoPlay: shouldPlay });
           const sourceReady = await waitForReplacedSource({
             replace: () => { if (!nativeQueue) audioPlayer.replace({ uri }); },
             getStatus: () => audioPlayer.currentStatus,
@@ -1959,7 +1810,6 @@ export default function HomeScreen() {
         updatePlayIntent(null);
         if (pausedByUser && audioPlayer.currentStatus?.playing) audioPlayer.pause();
       }
-      syncMediaSessionRef.current();
       debugMediaControl(`track active id=${nextTrack.id} playing=${statusRef.current?.playing ?? false} position=${statusRef.current?.currentTime ?? 0} duration=${audioPlayer.duration || nextTrack.duration || 0}`);
 
       const coverUri = await coverPromise;
@@ -2008,40 +1858,6 @@ export default function HomeScreen() {
     // track for one frame and must not publish its artwork back to Android.
     syncMediaControlMetadata(mediaTrack, currentPlaybackDuration || mediaTrack.duration || 0);
   }, [activeTrack, activeTrack?.id, activeTrack?.title, activeTrack?.artist, activeTrack?.coverUri, currentPlaybackDuration, status?.isLoaded, syncMediaControlMetadata]);
-
-  useEffect(() => {
-    const mediaTrack = activeTrackRef.current;
-    if (!mediaTrack || Platform.OS === "web" || !status?.isLoaded) return;
-    const mediaControl = mediaControlRef.current;
-    if (!mediaControl) return;
-    const playing = status.playing;
-    const position = currentPlaybackTime || 0;
-    debugMediaControl(`playback state track=${mediaTrack.id} state=${playing ? "playing" : "paused"} position=${position} duration=${currentPlaybackDuration}`);
-    const rate = playing ? playbackSpeedRef.current : 0;
-    const previous = lastMediaPositionRef.current;
-    if (previous && previous.trackId === mediaTrack.id && previous.playing === playing && previous.rate === rate && Math.abs(position - previous.position) < 1) return;
-    lastMediaPositionRef.current = { trackId: mediaTrack.id, playing, position, rate };
-    if (playbackTransitionRef.current) return;
-    mediaPlaybackStateQueueRef.current = mediaPlaybackStateQueueRef.current
-      .catch(() => undefined)
-      .then(() => mediaControl.MediaControl.updatePlaybackState(
-        playing ? mediaControl.PlaybackState.PLAYING : mediaControl.PlaybackState.PAUSED,
-        position,
-        rate,
-      ))
-      .catch(() => undefined);
-  }, [activeTrack, activeTrack?.id, currentPlaybackDuration, currentPlaybackTime, playbackSpeed, status?.isLoaded, status?.playing]);
-
-  useEffect(() => {
-    seekFromMediaControlRef.current = (position) => {
-      const duration = statusRef.current?.duration ?? 0;
-      const safePosition = duration > 0 ? Math.min(position, Math.max(0, duration - 0.05)) : position;
-      audioPlayer.seekTo(Math.max(0, safePosition));
-    };
-    return () => {
-      seekFromMediaControlRef.current = () => undefined;
-    };
-  }, [audioPlayer]);
 
   togglePlayRef.current = useCallback(() => {
     if (!activeTrack) return;
@@ -2286,7 +2102,8 @@ export default function HomeScreen() {
     let cancelled = false;
     setLyricsError(null);
     setLyricsLoading(true);
-    void loadLyricsForTrack(lyricsTrack)
+    // "Tentar novamente" ignora o cache: o usuário pediu uma nova consulta.
+    void loadLyricsForTrack(lyricsTrack, { bypassCache: lyricsReloadAttempt > 0 })
       .then((result) => {
         if (cancelled || requestId !== lyricsRequestId.current) return;
         setLyrics(result);
@@ -2423,30 +2240,6 @@ export default function HomeScreen() {
           onRestore={restoreSelection}
           onDeletePermanently={deleteTrashSelection}
         />
-        <Modal visible={backgroundPromptOpen} transparent animationType="fade" onRequestClose={() => void answerBackgroundPrompt(false)}>
-          <View style={styles.permissionBackdrop}>
-            <View style={[styles.permissionCard, { borderColor: wallpaperTheme.accentBorder }]}>
-              <View style={styles.permissionHeader}>
-                <Logo size={34} />
-                <DpiScaledText style={styles.permissionTitle}>Permitir execução contínua do app em segundo plano?</DpiScaledText>
-              </View>
-              <DpiScaledText style={styles.permissionBody}>
-                O Android abrirá a confirmação do sistema para permitir que o Six Player continue tocando com a tela bloqueada. Essa etapa é opcional e será solicitada uma única vez.
-              </DpiScaledText>
-              <DpiScaledText style={styles.permissionHint}>
-                O áudio usa o serviço de mídia do Android. Se você já autorizou essa opção, a confirmação não será aberta novamente.
-              </DpiScaledText>
-              <View style={styles.permissionActions}>
-                <Pressable onPress={() => void answerBackgroundPrompt(false)} style={({ pressed }) => [styles.permissionButton, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel="Negar">
-                  <DpiScaledText style={styles.permissionButtonText}>Negar</DpiScaledText>
-                </Pressable>
-                <Pressable onPress={() => void answerBackgroundPrompt(true)} style={({ pressed }) => [styles.permissionButton, { backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel="Permitir execução em segundo plano">
-                  <DpiScaledText style={[styles.permissionButtonText, { color: wallpaperTheme.accentText }]}>Permitir</DpiScaledText>
-                </Pressable>
-              </View>
-            </View>
-          </View>
-        </Modal>
         {loading ? <ActivityIndicator color="#fff" style={styles.loader} /> : visibleTracks.length === 0 ? (
           <ScrollView
             contentContainerStyle={styles.emptyRefresh}

@@ -1,5 +1,47 @@
 export const LYRICS_FOCUS_RATIO = 0.1;
 
+/**
+ * Opacidades das linhas sobre o wallpaper animado (manchas claras/coloridas).
+ *
+ * O piso é 0.45: abaixo disso o texto branco sumia no fundo claro. O destaque
+ * da linha ativa é feito por opacidade (1) e sombra, sem escala — a escala
+ * 1.03 antiga era recortada pelos limites horizontais do ScrollView no Android.
+ */
+export const LYRICS_OPACITY_ACTIVE = 1;
+export const LYRICS_OPACITY_NEAR = 0.68;
+export const LYRICS_OPACITY_MID = 0.55;
+export const LYRICS_OPACITY_FAR = 0.45;
+/** Letras sem sincronização: nenhuma linha é "ativa", então todas ficam legíveis. */
+export const LYRICS_OPACITY_UNSYNCED = 0.82;
+/** Letras sincronizadas antes do primeiro verso (nenhuma linha ativa ainda). */
+export const LYRICS_OPACITY_IDLE = 0.55;
+/** Nenhuma linha pode ficar mais apagada que isto. */
+export const LYRICS_MIN_LINE_OPACITY = 0.45;
+
+/**
+ * Opacidade alvo de uma linha: 1 na ativa, 0.68 na vizinha, 0.55 a duas linhas
+ * e 0.45 (piso) para as demais.
+ */
+export function getLyricsLineOpacity(index: number, activeIndex: number, synced: boolean): number {
+  if (!synced) return LYRICS_OPACITY_UNSYNCED;
+  if (!Number.isFinite(activeIndex) || activeIndex < 0) return LYRICS_OPACITY_IDLE;
+  const safeIndex = Number.isFinite(index) ? Math.max(0, Math.floor(index)) : 0;
+  const distance = Math.abs(safeIndex - Math.floor(activeIndex));
+  if (distance === 0) return LYRICS_OPACITY_ACTIVE;
+  if (distance === 1) return LYRICS_OPACITY_NEAR;
+  if (distance === 2) return LYRICS_OPACITY_MID;
+  return LYRICS_OPACITY_FAR;
+}
+
+/** Sombra escura atrás do texto para separar as letras do fundo colorido. */
+export const LYRICS_TEXT_SHADOW_COLOR = "rgba(0,0,0,0.55)";
+export const LYRICS_TEXT_SHADOW_RADIUS = 8;
+export const LYRICS_TEXT_SHADOW_OFFSET: { width: number; height: number } = { width: 0, height: 2 };
+
+/** Karaokê: parte já cantada em branco puro, parte ainda por cantar mais opaca. */
+export const LYRICS_KARAOKE_FILLED_COLOR = "#FFFFFF";
+export const LYRICS_KARAOKE_WAITING_COLOR = "rgba(255,255,255,0.62)";
+
 const FIRST_LINE_TRANSITION_MS = 360;
 const PER_LINE_TRANSITION_INCREMENT_MS = 32;
 const MAX_LINE_TRANSITION_MS = 900;

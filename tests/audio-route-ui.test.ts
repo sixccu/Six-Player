@@ -2,26 +2,15 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const playerSource = readFileSync("app/(tabs)/index.tsx", "utf8");
-const pluginSource = readFileSync("plugins/with-one-audio-metadata.cjs", "utf8");
 
 describe("audio route and refinement safeguards", () => {
-  it("uses native route events and pauses only after a connected route is removed", () => {
-    expect(playerSource).toContain('DeviceEventEmitter.addListener("oneAudioRouteChanged"');
-    expect(playerSource).toContain("if (!connected && wasConnected && statusRef.current.playing)");
-    expect(playerSource).toContain("shouldPlayInBackground: true");
-  });
-
-  it("recognizes wired, Bluetooth, and USB headset outputs in the Android module", () => {
-    expect(pluginSource).toContain("AudioDeviceInfo.TYPE_WIRED_HEADPHONES");
-    expect(pluginSource).toContain("AudioDeviceInfo.TYPE_WIRED_HEADSET");
-    expect(pluginSource).toContain("AudioDeviceInfo.TYPE_BLUETOOTH_A2DP");
-    expect(pluginSource).toContain("AudioDeviceInfo.TYPE_BLUETOOTH_SCO");
-    expect(pluginSource).toContain("AudioDeviceInfo.TYPE_USB_HEADSET");
-    expect(pluginSource).toContain('"oneAudioRouteChanged"');
-    expect(pluginSource).toContain("import android.media.AudioDeviceCallback");
-    expect(pluginSource).toContain("private var audioDeviceCallback: AudioDeviceCallback? = null");
-    expect(pluginSource).not.toContain("AudioManager.AudioDeviceCallback");
-    expect(pluginSource).toContain("byte.toInt() and 0xff");
+  it("delegates headphone removal and audio focus to Media3", () => {
+    const serviceSource = readFileSync("modules/six-media3/android/src/main/java/expo/modules/sixmedia3/SixPlaybackService.kt", "utf8");
+    // Fone desconectado pausa a música em vez de tocar no alto-falante; o foco
+    // de áudio é tratado pelo próprio ExoPlayer.
+    expect(serviceSource).toContain("setHandleAudioBecomingNoisy(true)");
+    expect(serviceSource).toContain("handleAudioFocus = */ true");
+    expect(playerSource).not.toContain("oneAudioRouteChanged");
   });
 
   it("keeps the requested visual refinements in the main screen", () => {
