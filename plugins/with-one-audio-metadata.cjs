@@ -437,6 +437,7 @@ function patchMediaControlService(projectRoot) {
     source = withoutTaskRemoval;
     changed = true;
   }
+  if (taskRemovalShutdown !== source) changed = true;
   source = taskRemovalShutdown;
   const stickySource = source.replace(/return START_NOT_STICKY/g, "return START_STICKY");
   if (stickySource !== source) {

@@ -53,7 +53,9 @@ const hasCompleteActionWhitelist =
   !source.includes('"shuffle"');
 const hasBackgroundSafeLifecycle =
   source.includes("return START_STICKY") &&
-  !source.includes("onTaskRemoved") &&
+  source.includes("onTaskRemoved(rootIntent: Intent?)") &&
+  source.includes("sendEventToModule(\"stop\", null)") &&
+  source.includes("STOP_FOREGROUND_REMOVE") &&
   !source.includes("START_NOT_STICKY");
 if (!hasValidActionFallback) missing.push("valid getAvailableActions fallback");
 if (!hasCompleteActionWhitelist) missing.push("complete notification action whitelist");
