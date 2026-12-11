@@ -2,7 +2,7 @@ import { MaterialIcons as NativeMaterialIcons } from "@expo/vector-icons";
 import type { ComponentProps } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, Text as NativeText, View, useWindowDimensions } from "react-native";
 
-const INSTAGRAM_URL = "https://www.instagram.com/onexxe?xtok=MWxjYjB2Z3lmYTE2MA==";
+const INSTAGRAM_URL = "https://www.instagram.com/sixccu?fqnt=eGI1OWxwZHp2MHJx";
 
 function DpiScaledText({ dpiScale, style, ...props }: ComponentProps<typeof NativeText> & { dpiScale: number }) {
   const baseStyle = StyleSheet.flatten(style);
@@ -81,7 +81,7 @@ export function PlayerSettingsPopover({
       <Pressable
         onPress={() => { void Linking.openURL(INSTAGRAM_URL).catch(() => undefined); }}
         accessibilityRole="link"
-        accessibilityLabel="Abrir perfil do Instagram Onexxe"
+        accessibilityLabel="Abrir perfil do Instagram do Six Player"
         style={({ pressed }) => [styles.instagramRow, pressed && styles.pressed]}
       >
         <DpiScaledIcon dpiScale={dpiScale} name="photo-camera" size={20} color={accentColor} />
@@ -90,10 +90,7 @@ export function PlayerSettingsPopover({
       </Pressable>
 
       <View style={styles.separator} />
-      <DpiScaledText dpiScale={dpiScale} style={styles.warning}>
-        ⚠️ O app está recebendo atualizações importantes. Durante esse período, podem ocorrer instabilidades ou erros. Estamos trabalhando para melhorar sua experiência. Agradecemos a compreensão.
-      </DpiScaledText>
-      <DpiScaledText dpiScale={dpiScale} style={styles.version}>Versão {version}</DpiScaledText>
+      <DpiScaledText dpiScale={dpiScale} style={styles.version}>Six Player · Versão {version}</DpiScaledText>
       </ScrollView>
     </View>
   );
@@ -149,11 +146,6 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
     marginVertical: 4,
     backgroundColor: "rgba(255,255,255,0.14)",
-  },
-  warning: {
-    color: "rgba(255,255,255,0.7)",
-    fontSize: 11,
-    marginTop: 2,
   },
   version: {
     color: "rgba(255,255,255,0.42)",

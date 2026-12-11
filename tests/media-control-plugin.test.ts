@@ -40,7 +40,7 @@ describe("media control lifecycle", () => {
     expect(patchSource).toContain("mediaSession.isActive = false");
     expect(patchSource).toContain("mediaSession.isActive = true");
     expect(mediaPatchPluginSource).toContain(".setOngoing(true)");
-    expect(mediaPatchPluginSource).toContain(".setShowCancelButton(false)");
+    expect(mediaPatchPluginSource).toContain(".setShowCancelButton(true)");
     expect(mediaPatchValidatorSource).not.toContain('"addCustomAction(ACTION_DISMISS"');
     expect(mediaPatchPluginSource).toContain('withDangerousMod(config, ["android"');
     expect(mediaPatchPluginSource).toContain('"patch", ["--batch", "--forward", "-p1", "-d", packageRoot]');
@@ -147,10 +147,12 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain('backgroundPlaybackIntentRef.current = false;\n                audioPlayer.pause();');
   });
 
-  it("leaves foreground-service permissions to the media-control plugin", () => {
-    expect(configSource).not.toMatch(/\"FOREGROUND_SERVICE\"/);
-    expect(configSource).not.toMatch(/\"FOREGROUND_SERVICE_MEDIA_PLAYBACK\"/);
-    expect(configSource).not.toMatch(/\"WAKE_LOCK\"/);
+  it("declares the foreground-service permissions needed for background playback", () => {
+    expect(configSource).toMatch(/"FOREGROUND_SERVICE"/);
+    expect(configSource).toMatch(/"FOREGROUND_SERVICE_MEDIA_PLAYBACK"/);
+    expect(configSource).toMatch(/"WAKE_LOCK"/);
+    expect(configSource).toMatch(/"MODIFY_AUDIO_SETTINGS"/);
+    expect(configSource).toMatch(/"REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/);
   });
 
   it("uses upward/downward vertical swipes on the cover for lyrics and collapse", () => {
@@ -241,8 +243,11 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain("for (let start = 0; start < audioAssets.length; start += 8)");
   });
 
-  it("locks device orientation to portrait while supporting landscape-shaped windows", () => {
-    expect(configSource).toContain('orientation: "portrait"');
+  it("locks device orientation to portrait at runtime while supporting landscape-shaped windows", () => {
+    // A orientação é travada em runtime (expo-screen-orientation); o manifesto
+    // não fixa portrait para não criar uma janela física deslocada.
+    expect(configSource).toContain('orientation: "default"');
+    expect(readFileSync(join(process.cwd(), "app", "_layout.tsx"), "utf8")).toContain("lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP)");
     expect(configSource).toContain("requireFullScreen: true");
     expect(configSource).toContain('"UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait"]');
     expect(configSource).not.toContain("UIInterfaceOrientationLandscape");
@@ -250,7 +255,7 @@ describe("media control lifecycle", () => {
     expect(playerSource).not.toContain("BackHandler.exitApp()");
     expect(playerSource).toContain("const isLandscape = layoutWidth > layoutHeight");
     expect(playerSource).toContain("isLandscape ? computeDesktopPlayerLayout : computePlayerLayout");
-    expect(manifestValidatorSource).toContain('attribute(mainActivity, "android:screenOrientation") !== "portrait"');
+    expect(manifestValidatorSource).toContain("ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP)");
     expect(playerSource).toContain("const playerCoverSize = Math.floor(");
     expect(playerSource).toContain("const searchWidth = Math.min(190");
     expect(configSource).toContain('minSdkVersion: 24');

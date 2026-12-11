@@ -6,7 +6,11 @@ export type PlayerLayoutInput = {
   insets: PlayerInsets;
   /** React Native font scale; layout dimensions remain logical dp. */
   fontScale?: number;
-  /** Density-based scale for text and controls; album art is not multiplied by it. */
+  /**
+   * Single UI scale applied to text, icons, control boxes and spacing.
+   * It comes from the measured window (dp), so Android's display-size override
+   * shrinks the controls while the artwork keeps its physical size.
+   */
   dpiScale?: number;
 };
 
@@ -15,6 +19,8 @@ export type PlayerSquare = { x: number; y: number; size: number };
 export type PlayerLayout = {
   width: number;
   height: number;
+  /** UI scale used by the player controls (0.68 – 1.15). */
+  uiScale: number;
   contentLeft: number;
   contentRight: number;
   contentWidth: number;
@@ -47,7 +53,7 @@ export const PLAYER_PROGRESS_HEIGHT = 27;
 export const PLAYER_SEEK_AREA_HEIGHT = 56;
 export const PLAYER_TRANSPORT_HEIGHT = 72;
 export const PLAYER_VOLUME_CONTROL_HEIGHT = 40;
-export const PLAYER_BOTTOM_ACTIONS_HEIGHT = 44;
+export const PLAYER_BOTTOM_ACTIONS_HEIGHT = 52;
 export const PLAYER_BOTTOM_ACTIONS_GAP = 10;
 export const PLAYER_MODE_BUTTONS_HEIGHT = 52;
 export const PLAYER_TRANSPORT_CLEARANCE = 12;
@@ -59,7 +65,14 @@ export const MINI_PLAYER_HEIGHT = 64;
 export const MINI_PLAYER_COVER_SIZE = 48;
 export const MINI_PLAYER_COVER_RADIUS = 8;
 
-const MIN_COVER_SIZE = 64;
+/** Artwork never goes below this logical size; it is the last element to shrink. */
+const MIN_COVER_SIZE = 72;
+/** Piso absoluto: só é usado quando a janela é tão baixa que nada maior cabe. */
+const MIN_COVER_FLOOR = 40;
+/** Largest artwork the phone layout draws, in dp. */
+const MAX_COVER_SIZE = 460;
+const MIN_UI_SCALE = 0.68;
+const MAX_UI_SCALE = 1.15;
 
 // Base player dimensions use logical dp. Density scaling is passed separately
 // to control spacing so album art can keep its own size constraints.
@@ -69,6 +82,10 @@ export function getMiniPlayerHeight(_fontScale = 1) { return MINI_PLAYER_HEIGHT;
 
 function finite(value: number, fallback: number) {
   return Number.isFinite(value) ? value : fallback;
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value));
 }
 
 export type PlayerFrame = { width: number; height: number };
@@ -82,16 +99,37 @@ export function resolvePlayerFrame(measured: PlayerFrame | null, fallback: Playe
   return { width: measuredWidth, height: measuredHeight };
 }
 
-/** Return a bounded control scale from the measured app-window width in dp. */
+/**
+ * Return a bounded control scale from the measured app-window width in dp.
+ * 360 dp is the phone reference; narrower windows (split screen or a raised
+ * Android display-size setting) shrink the controls instead of overflowing.
+ */
 export function getResponsiveLayoutScale(rawWidth: number) {
   const width = Math.max(1, finite(rawWidth, 360));
-  return Math.min(1, Math.max(0.8, width / 360));
+  return clamp(width / 360, MIN_UI_SCALE, 1);
 }
 
-/** Reduce text and icon dp sizes as Android's display-density override rises. */
+/**
+ * Gentle compensation for Android's display-density override.
+ *
+ * React Native already converts px to dp, so density must not be applied
+ * twice: the measured dp window is what shrinks the UI. This function only
+ * stops extreme densities (360 – 1440 dpi) from making text physically huge,
+ * and it never exceeds 1 so the controls never grow past their baseline.
+ */
 export function getResponsiveDpiScale(rawDensity: number) {
   const density = Math.max(1, finite(rawDensity, 2.25));
-  return Math.min(1, Math.max(0.16, Math.pow(2.25 / density, 1.2)));
+  return clamp(2.25 / density, 0.72, 1);
+}
+
+/** Effective UI scale: the smallest of the width, height and density guards. */
+export function resolveUiScale(rawWidth: number, rawHeight: number, rawDensity: number) {
+  const width = Math.max(1, finite(rawWidth, 360));
+  const height = Math.max(1, finite(rawHeight, 760));
+  const widthScale = getResponsiveLayoutScale(width);
+  // Short windows (split screen, small phones) shrink the whole stack too.
+  const heightScale = clamp(height / 720, 0.72, 1);
+  return clamp(Math.min(widthScale, heightScale, getResponsiveDpiScale(rawDensity)), MIN_UI_SCALE, MAX_UI_SCALE);
 }
 
 /** Keep one usable library card in compact/split windows and two on phone widths. */
@@ -113,58 +151,95 @@ function safeInsets(rawInsets: PlayerInsets): PlayerInsets {
   };
 }
 
+type StackMetrics = {
+  meta: number;
+  progress: number;
+  transport: number;
+  volume: number;
+  bottomActions: number;
+  gap: number;
+};
+
+/**
+ * Boxes are laid out bottom-up so one control can never land on top of another,
+ * whatever the window size or display density. Each control is drawn with
+ * `scale` around its own centre, so the returned tops are compensated and the
+ * *visual* box starts exactly where the geometry expects it.
+ */
+function stackFromBottom(height: number, bottomInset: number, scale: number, stack: StackMetrics) {
+  const { meta, progress, transport, volume, bottomActions, gap } = stack;
+  const visualBottom = height - bottomInset - 8 * scale;
+  const bottomActionsVisualTop = visualBottom - bottomActions * scale;
+  const volumeVisualTop = bottomActionsVisualTop - gap * scale - volume * scale;
+  const transportVisualTop = volumeVisualTop - gap * scale - transport * scale;
+  const progressVisualTop = transportVisualTop - progress * scale;
+  const metaVisualTop = progressVisualTop - meta * scale;
+  // Transformações escalam a partir do centro da caixa: recua o topo para
+  // que a borda VISUAL da caixa caia exatamente em visualTop.
+  const centerOffset = (box: number) => -(box * (1 - scale)) / 2;
+  return {
+    bottomActionsTop: bottomActionsVisualTop + centerOffset(bottomActions),
+    bottomActionsVisualTop,
+    volumeTop: volumeVisualTop + centerOffset(volume),
+    volumeVisualTop,
+    transportTop: transportVisualTop + centerOffset(transport),
+    transportVisualTop,
+    progressTop: progressVisualTop,
+    progressVisualTop,
+    metaTop: metaVisualTop,
+    metaVisualTop,
+  };
+}
+
 /** Vertical player proportions guided by the supplied screenshot; layout stays safe in compact windows. */
 export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets: rawInsets, fontScale: rawFontScale, dpiScale: rawDpiScale }: PlayerLayoutInput): PlayerLayout {
   const width = Math.max(1, finite(rawWidth, 1));
   const height = Math.max(1, finite(rawHeight, 1));
   const fontScale = finite(rawFontScale ?? 1, 1);
-  const dpiScale = Math.min(1, Math.max(0.16, finite(rawDpiScale ?? 1, 1)));
   const insets = safeInsets(rawInsets);
+  const requestedScale = finite(rawDpiScale ?? 1, 1);
+  const usableHeightRaw = Math.max(1, height - insets.top - insets.bottom);
+  // Janelas curtas (tela dividida, telas pequenas) comprimem os controles para
+  // a capa, o título e o transporte continuarem cabendo sem sobreposição.
+  const scale = clamp(Math.min(requestedScale, usableHeightRaw / 620), 0.6, MAX_UI_SCALE);
   const metaHeight = getPlayerMetaHeight(fontScale);
   const headerHeight = getPlayerHeaderHeight(fontScale);
   const miniPlayerHeight = getMiniPlayerHeight(fontScale);
-  const contentLeft = insets.left + 20;
-  const contentRight = insets.right + 20;
-  const contentWidth = Math.max(160, width - contentLeft - contentRight);
-  const usableHeight = Math.max(1, height - insets.top - insets.bottom);
-  const coverY = insets.top + usableHeight * 0.14;
-  const compactLayout = usableHeight < 600;
-  const compactStackHeight = 8 + metaHeight + 4 + PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE;
-  const controlsBelowTransportHeight = PLAYER_TRANSPORT_HEIGHT + 8 + PLAYER_VOLUME_CONTROL_HEIGHT + 12;
-  const compactControlsScale = compactLayout
-    ? Math.min(1, Math.max(0.45, (height - insets.bottom - coverY - MIN_COVER_SIZE - (PLAYER_MODE_BUTTONS_HEIGHT + 12) * dpiScale) / ((compactStackHeight + controlsBelowTransportHeight) * dpiScale)))
-    : 1;
-  const bottomActionsTop = height - insets.bottom - (PLAYER_MODE_BUTTONS_HEIGHT + 12) * dpiScale;
-  const targetTransportTop = insets.top + usableHeight * (compactLayout ? 0.68 : 0.8);
-  const safeTransportTop = bottomActionsTop - controlsBelowTransportHeight * compactControlsScale * dpiScale;
-  const fixedAfterCover = (compactLayout
-    ? compactStackHeight
-    : 16 + PLAYER_BOTTOM_ACTIONS_HEIGHT + 8 + metaHeight + 10 + PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE) * compactControlsScale * dpiScale;
-  const minimumTransportTop = coverY + MIN_COVER_SIZE + fixedAfterCover;
-  const baseTransportTop = Math.max(minimumTransportTop, Math.min(targetTransportTop, safeTransportTop));
-  const maxCoverForStack = Math.max(MIN_COVER_SIZE, baseTransportTop - coverY - fixedAfterCover);
-  const desiredCover = Math.min(contentWidth * 0.98, usableHeight * 0.52, 440);
-  const coverSize = Math.floor(Math.max(MIN_COVER_SIZE, Math.min(desiredCover, maxCoverForStack)));
+  const contentLeft = insets.left + 20 * scale;
+  const contentRight = insets.right + 20 * scale;
+  const contentWidth = Math.max(120, width - contentLeft - contentRight);
+  const usableHeight = usableHeightRaw;
+  const compactLayout = usableHeight < 620;
+  // Toda a compressão vem de `scale`; não há segunda escala nos controles.
+  const compactControlsScale = 1;
+  const stack = stackFromBottom(height, insets.bottom, scale, {
+    meta: metaHeight,
+    progress: PLAYER_SEEK_AREA_HEIGHT,
+    transport: PLAYER_TRANSPORT_HEIGHT,
+    volume: PLAYER_VOLUME_CONTROL_HEIGHT,
+    bottomActions: PLAYER_BOTTOM_ACTIONS_HEIGHT,
+    gap: compactLayout ? 4 : 8,
+  });
+
+  const coverY = insets.top + usableHeight * (compactLayout ? 0.05 : 0.1);
+  // The artwork is sized from the width, so its physical size stays the same
+  // when Android raises the density (the dp window shrinks proportionally).
+  const desiredCover = Math.min(contentWidth * 0.92, usableHeight * 0.44, MAX_COVER_SIZE);
+  // Altura reservada para a linha de ações (favorito/mais opções) + título.
+  const metaSlotHeight = (12 + 44 + metaHeight) * scale;
+  const roomForTopMeta = stack.progressVisualTop - coverY - metaSlotHeight;
+  const useTopMeta = roomForTopMeta >= MIN_COVER_SIZE;
+  const artworkRoom = Math.max(MIN_COVER_FLOOR, (useTopMeta ? roomForTopMeta : stack.metaVisualTop - coverY - 10 * scale));
+  const coverSize = Math.floor(Math.max(Math.min(MIN_COVER_SIZE, artworkRoom), Math.min(desiredCover, artworkRoom)));
   const coverX = contentLeft + (contentWidth - coverSize) / 2;
-  const utilityActionsTop = coverY + coverSize + 16 * dpiScale;
-  // Density changes reduce control spacing, but the artwork keeps its own dimensions.
-  const metaTop = compactLayout ? coverY + coverSize + 8 * compactControlsScale * dpiScale : utilityActionsTop + (PLAYER_BOTTOM_ACTIONS_HEIGHT + 8) * dpiScale;
-  const progressTop = compactLayout
-    ? metaTop + (metaHeight + 4) * compactControlsScale * dpiScale
-    : metaTop + (metaHeight + 10) * dpiScale;
-  let transportTop = baseTransportTop;
-  if (compactLayout) {
-    const minimumTransportTop = progressTop + (PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE) * compactControlsScale * dpiScale;
-    const maximumTransportTop = bottomActionsTop - controlsBelowTransportHeight * compactControlsScale * dpiScale;
-    const compactTargetTransportTop = insets.top + usableHeight * 0.68;
-    transportTop = maximumTransportTop < minimumTransportTop
-      ? maximumTransportTop
-      : Math.min(maximumTransportTop, Math.max(minimumTransportTop, compactTargetTransportTop));
-  }
-  const volumeTop = transportTop + (PLAYER_TRANSPORT_HEIGHT + 8) * compactControlsScale * dpiScale;
+  // Em telas altas o título fica logo abaixo da capa (como no Apple Music);
+  // em janelas curtas ele divide a linha com as ações para nada colidir.
+  const utilityActionsTop = useTopMeta ? coverY + coverSize + 12 * scale : stack.metaVisualTop;
+  const metaTop = useTopMeta ? utilityActionsTop + 44 * scale : stack.metaTop;
+
   const headerTop = insets.top + 4 + PLAYER_PANEL_HEADER_OFFSET;
   const headerCover = {
-    x: contentLeft + 28 - PLAYER_PANEL_COVER_SIZE / 2,
+    x: contentLeft + 28 * scale - PLAYER_PANEL_COVER_SIZE / 2,
     y: headerTop + headerHeight / 2 - PLAYER_PANEL_COVER_SIZE / 2,
     size: PLAYER_PANEL_COVER_SIZE,
   };
@@ -180,6 +255,7 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
   return {
     width,
     height,
+    uiScale: scale,
     contentLeft,
     contentRight,
     contentWidth,
@@ -188,12 +264,12 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
     metaTop,
     utilityActionsTop,
     progressGap: 0,
-    progressTop,
-    progressTrackLeft: contentLeft + 24,
+    progressTop: stack.progressTop,
+    progressTrackLeft: contentLeft + 24 * scale,
     panelLeft: contentLeft,
-    transportTop,
-    volumeTop,
-    bottomActionsTop,
+    transportTop: stack.transportTop,
+    volumeTop: stack.volumeTop,
+    bottomActionsTop: stack.bottomActionsTop,
     headerTop,
     headerCover,
     panelTop,
@@ -202,7 +278,7 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
     miniTop,
     miniPlayerHeight,
     miniCover,
-    compressed: coverSize + 1 < desiredCover || transportTop >= safeTransportTop,
+    compressed: coverSize + 1 < desiredCover || compactLayout,
     compactControlsScale,
   };
 }
@@ -212,29 +288,36 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
   const width = Math.max(1, finite(rawWidth, 1));
   const height = Math.max(1, finite(rawHeight, 1));
   const fontScale = finite(rawFontScale ?? 1, 1);
-  const dpiScale = Math.min(1, Math.max(0.16, finite(rawDpiScale ?? 1, 1)));
+  const requestedScale = clamp(finite(rawDpiScale ?? 1, 1), MIN_UI_SCALE, MAX_UI_SCALE);
   const insets = safeInsets(rawInsets);
-  const base = computePlayerLayout({ width, height, insets, fontScale, dpiScale });
-  const contentLeft = insets.left + 24;
-  const contentRight = insets.right + 24;
+  const usableHeightRaw = Math.max(1, height - insets.top - insets.bottom);
+  // Janelas baixas (split screen deitado) comprimem a pilha de controles para
+  // a capa continuar visível, em vez de espremer o transporte.
+  const scale = clamp(Math.min(requestedScale, usableHeightRaw / 560), 0.6, MAX_UI_SCALE);
+  const base = computePlayerLayout({ width, height, insets, fontScale, dpiScale: scale });
+  const contentLeft = insets.left + 24 * scale;
+  const contentRight = insets.right + 24 * scale;
   const contentWidth = Math.max(120, width - contentLeft - contentRight);
   const panelWidth = Math.min(420, Math.max(180, contentWidth * 0.45));
   const panelLeft = Math.max(contentLeft + 190, width - contentRight - panelWidth);
   const playerPaneWidth = Math.max(160, panelLeft - contentLeft - 16);
-  const usableHeight = Math.max(1, height - insets.top - insets.bottom);
-  const compactControlsScale = Math.max(0.45, Math.min(1, usableHeight / 680));
-  const bottomActionsTop = height - insets.bottom - (PLAYER_MODE_BUTTONS_HEIGHT + 12) * dpiScale;
-  const transportTop = bottomActionsTop - (PLAYER_TRANSPORT_HEIGHT + 8 + PLAYER_VOLUME_CONTROL_HEIGHT + 12) * compactControlsScale * dpiScale;
-  const progressTop = transportTop - (PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE) * compactControlsScale * dpiScale;
-  const volumeTop = transportTop + (PLAYER_TRANSPORT_HEIGHT + 8) * compactControlsScale * dpiScale;
-  const coverY = insets.top + 12;
-  const desiredCover = Math.min(height * 0.46, playerPaneWidth * 0.48, 280);
+  const usableHeight = usableHeightRaw;
+  const compactControlsScale = 1;
+  const stack = stackFromBottom(height, insets.bottom, scale, {
+    meta: 36,
+    progress: PLAYER_SEEK_AREA_HEIGHT,
+    transport: PLAYER_TRANSPORT_HEIGHT,
+    volume: PLAYER_VOLUME_CONTROL_HEIGHT,
+    bottomActions: PLAYER_BOTTOM_ACTIONS_HEIGHT,
+    gap: 6,
+  });
+  const coverY = insets.top + 12 * scale;
+  // Reserva a linha de título (2 linhas) entre a capa e a barra de progresso.
   const landscapeMetaHeight = 36;
-  const maxCoverForStack = Math.max(MIN_COVER_SIZE, progressTop - coverY - (landscapeMetaHeight + 14) * dpiScale);
-  const coverSize = Math.floor(Math.max(MIN_COVER_SIZE, Math.min(desiredCover, maxCoverForStack)));
+  const artworkRoom = Math.max(0, stack.progressVisualTop - coverY - (6 + landscapeMetaHeight) * scale);
+  const desiredCover = Math.min(height * 0.42, playerPaneWidth * 0.62, 300);
+  const coverSize = Math.floor(Math.min(desiredCover, artworkRoom));
   const coverX = contentLeft + (playerPaneWidth - coverSize) / 2;
-  const utilityActionsTop = progressTop + 12 * dpiScale;
-  const metaTop = coverY + coverSize + 6 * dpiScale;
   const headerTop = insets.top + 4 + PLAYER_PANEL_HEADER_OFFSET;
   const headerHeight = Math.max(72, getPlayerHeaderHeight(fontScale));
   const panelTop = headerTop + headerHeight + 10;
@@ -244,20 +327,21 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
     ...base,
     width,
     height,
+    uiScale: scale,
     contentLeft,
     contentRight,
     contentWidth,
     cover: { x: coverX, y: coverY, size: coverSize },
     coverRadius: PLAYER_COVER_RADIUS,
-    metaTop,
-    utilityActionsTop,
+    metaTop: Math.min(coverY + coverSize + 6 * scale, stack.progressVisualTop - landscapeMetaHeight * scale),
+    utilityActionsTop: stack.progressVisualTop + 12 * scale,
     progressGap: 0,
-    progressTop,
+    progressTop: stack.progressTop,
     progressTrackLeft: coverX,
     panelLeft,
-    transportTop,
-    volumeTop,
-    bottomActionsTop,
+    transportTop: stack.transportTop,
+    volumeTop: stack.volumeTop,
+    bottomActionsTop: stack.bottomActionsTop,
     headerTop,
     headerCover: {
       x: width - contentRight - PLAYER_PANEL_COVER_SIZE,

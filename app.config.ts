@@ -28,7 +28,7 @@ const schemeFromBundleId = `manus${timestamp}`;
 
 const env = {
   // App branding - update these values directly (do not use env vars)
-  appName: "one",
+  appName: "Six Player",
   appSlug: "one-music-player",
   // S3 URL of the app logo - set this to the URL returned by generate_image when creating custom logo
   // Leave empty to use the default icon from assets/images/icon.png
@@ -42,11 +42,18 @@ const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
   owner: "onexxem",
-  version: "1.0.0",
-  orientation: "portrait",
+  version: "1.1.0",
+  // Cada release precisa de um versionCode maior para o Android aceitar a atualização.
+  // A Activity é totalmente redimensionável e o retrato é travado em tempo de
+  // execução (expo-screen-orientation). Travar no manifesto fazia o Android
+  // letterboxar o app ("metade da tela cinza") quando a densidade mudava.
+  orientation: "default",
   icon: "./assets/images/icon.png",
   scheme: env.scheme,
-  userInterfaceStyle: "automatic",
+  // Fundo escuro em toda a janela: qualquer área não coberta pela UI fica
+  // preta em vez de cinza.
+  userInterfaceStyle: "dark",
+  backgroundColor: "#000000",
   newArchEnabled: true,
   ios: {
     supportsTablet: true,
@@ -58,6 +65,7 @@ const config: ExpoConfig = {
       }
   },
   android: {
+    versionCode: 2,
     adaptiveIcon: {
       backgroundColor: "#000000",
       foregroundImage: "./assets/images/android-icon-foreground.png",
@@ -71,6 +79,14 @@ const config: ExpoConfig = {
     blockedPermissions: ["android.permission.RECORD_AUDIO"],
     permissions: [
       "POST_NOTIFICATIONS",
+      // Reprodução em segundo plano: serviço de mídia em primeiro plano,
+      // wake lock e a permissão que mostra o diálogo "permitir execução
+      // contínua em segundo plano" para o usuário.
+      "FOREGROUND_SERVICE",
+      "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+      "WAKE_LOCK",
+      "MODIFY_AUDIO_SETTINGS",
+      "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
     ],
     intentFilters: [
       {
@@ -100,7 +116,7 @@ const config: ExpoConfig = {
     [
       "expo-image-picker",
       {
-        photosPermission: "Permitir que One use a imagem que você escolher como wallpaper.",
+        photosPermission: "Permitir que o Six Player use a imagem que você escolher como wallpaper.",
         cameraPermission: false,
         microphonePermission: false,
       },

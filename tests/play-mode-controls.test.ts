@@ -17,16 +17,16 @@ describe("play mode controls", () => {
     expect(getTrackEndAction("off", true)).toBe("stop");
     expect(getTrackEndAction("off", false)).toBe("stop");
     expect(getTrackEndAction("auto", true)).toBe("next");
-    expect(getTrackEndAction("auto", false)).toBe("stop");
+    // "auto" toca a playlist inteira em loop: a última faixa volta para a primeira.
+    expect(getTrackEndAction("auto", false)).toBe("next");
     expect(getTrackEndAction("repeat", true)).toBe("repeat");
     expect(getTrackEndAction("repeat", false)).toBe("repeat");
-    expect(playerSource).toContain("getTrackEndAction(playMode, hasNextTrack)");
+    expect(playerSource).toContain("getTrackEndAction(playMode)");
     expect(playerSource).toContain('<DpiScaledIcon name="repeat" size={19}');
     expect(playerSource).toContain('{playMode === "repeat" && <DpiScaledText style={[styles.repeatOneBadge');
     expect(playerSource).toContain(">1</DpiScaledText>");
     expect(playerSource).toContain("setPlayMode(cyclePlaybackMode)");
-    expect(playerSource).toContain('accessibilityLabel={playMode === "off" ? "Repetição desligada" : playMode === "auto" ? "Reproduzir próxima faixa da playlist" : "Repetir faixa atual"}');
-    expect(playerSource).toContain("selectedFolderRef.current?.tracks.length ? selectedFolderRef.current.tracks : tracks");
+    expect(playerSource).toContain("accessibilityLabel={getPlaybackModeLabel(playMode)}");
     expect(playerSource.indexOf("setPlayMode(cyclePlaybackMode)")).toBeLessThan(playerSource.indexOf('accessibilityLabel="Favoritar faixa"'));
   });
 
@@ -35,7 +35,7 @@ describe("play mode controls", () => {
     expect(cyclePlaybackMode("auto")).toBe("repeat");
     expect(cyclePlaybackMode("repeat")).toBe("off");
     expect(getTrackEndAction(cyclePlaybackMode("off"), true)).toBe("next");
-    expect(getTrackEndAction(cyclePlaybackMode("off"), false)).toBe("stop");
+    expect(getTrackEndAction(cyclePlaybackMode("off"), false)).toBe("next");
     expect(getTrackEndAction(cyclePlaybackMode("auto"), true)).toBe("repeat");
   });
 

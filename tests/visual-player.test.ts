@@ -161,7 +161,7 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("targetOpacity");
     expect(lyricsSource).toContain("useLayoutEffect(() => {");
     expect(lyricsSource).not.toContain("setInterval");
-    expect(lyricsSource).toContain("<DpiScaledText dpiScale={dpiScale} textBreakStrategy=\"simple\" style={[styles.line, compact && styles.compactLine, isActive && styles.activeLine]}>{line.text}</DpiScaledText>");
+    expect(lyricsSource).toContain('<DpiScaledText dpiScale={dpiScale} textBreakStrategy="simple" style={[styles.line, compact && styles.compactLine]}>{line.text}</DpiScaledText>');
     expect(lyricsSource).toContain("ReanimatedAnimated.View style={[styles.lineMotion, opacityStyle]}");
     expect(lyricsSource).not.toContain("getNextLyricTimestamp");
     expect(lyricsSource).not.toContain("LineSweepText");
@@ -169,9 +169,9 @@ describe("player visual motion", () => {
     expect(lyricsSource).not.toContain("interpolateColor");
     expect(lyricsSource).not.toContain("lineProgressTrack");
     expect(lyricsSource).not.toContain("lineProgressFill");
-    expect(lyricsSource).toContain("opacity.value = withDelay(stagger, withTiming(targetOpacity");
+    expect(lyricsSource).toContain("opacity.value = withDelay(cascadeDelay, withTiming(targetOpacity");
     expect(lyricsSource).not.toContain("Animated.timing");
-    expect(lyricsSource).toContain("verticalOffset.value = withDelay(stagger, withTiming(isActive");
+    expect(lyricsSource).toContain("verticalOffset.value = withDelay(cascadeDelay, withTiming(0");
     expect(lyricsSource).toContain("translateY: verticalOffset.value");
     expect(lyricsSource).toContain("getLyricsEdgePadding(measuredViewportHeight)");
     expect(lyricsSource).toContain("getLyricsBottomPadding(measuredViewportHeight, 88)");
@@ -205,7 +205,7 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("includeFontPadding: false");
     expect(lyricsSource).toContain('textBreakStrategy="simple"');
     expect(lyricsSource).toContain("lineHeight: 32");
-    expect(lyricsSource).toContain("activeLine: { fontSize: 29, lineHeight: 38");
+    expect(lyricsSource).toContain("scale.value = withDelay(cascadeDelay, withTiming(targetScale");
   });
   it("keeps touch playback and cover gestures while hiding obsolete power settings", () => {
     expect(playerSource).toContain("sourceTransitionQueueRef");
@@ -234,9 +234,9 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('setLandscapePanel("lyrics")');
     expect(playerSource).toContain('setLandscapePanel("playlist")');
     expect(settingsSource).not.toContain("Modo desktop");
-    expect(settingsSource).toContain("https://www.instagram.com/onexxe?xtok=MWxjYjB2Z3lmYTE2MA==");
-    expect(settingsSource).toContain("⚠️ O app está recebendo atualizações importantes.");
-    expect(settingsSource).toContain("Versão {version}");
+    expect(settingsSource).toContain("https://www.instagram.com/sixccu?fqnt=eGI1OWxwZHp2MHJx");
+    expect(settingsSource).not.toContain("atualizações importantes");
+    expect(settingsSource).toContain("Six Player · Versão {version}");
     expect(playerSource).toContain("updateInterval: 100");
     expect(playerSource).toContain("miniPlayer");
     expect(playerSource).not.toContain('id: "player", title: "Player"');
@@ -273,10 +273,11 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('accessibilityLabel="Opções de saída de áudio"');
     expect(playerSource).toContain('accessibilityLabel="Acessar playlist"');
     expect(playerSource).toContain("function QueueGlyph");
-    expect(playerSource).toContain('name="cast" size={22} color="#fff"');
+    expect(playerSource).toContain('<DpiScaledIcon name="cast" size={24} color="#fff" />');
     expect(playerSource).toContain("DpiScaleContext.Provider");
     expect(playerSource).toContain("top: Math.max(8, insets.top + 4)");
-    expect(playerSource).not.toContain("measureInWindow");
+    // O slider de volume mede a trilha na tela para acertar o arrasto.
+    expect(playerSource).toContain("measureInWindow");
     expect(playerSource).toContain("bottom: 0");
     expect(playerSource).toContain("onMoveShouldSetPanResponderCapture: (_, gesture) => isExpandedRef.current && !isPlayerPanelTouch(touchStartYRef.current) && gesture.dy > 8");
     expect(playerSource).toContain("onStartShouldSetPanResponder: (event) => isExpandedRef.current && !isPlayerPanelTouch(event.nativeEvent.pageY)");

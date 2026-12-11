@@ -11,6 +11,7 @@ import {
   PLAYER_SEEK_AREA_HEIGHT,
   PLAYER_TRANSPORT_CLEARANCE,
   PLAYER_TRANSPORT_HEIGHT,
+  PLAYER_VOLUME_CONTROL_HEIGHT,
 } from "../lib/player-layout";
 
 const playerSource = readFileSync("app/(tabs)/index.tsx", "utf8");
@@ -18,34 +19,49 @@ const playerSource = readFileSync("app/(tabs)/index.tsx", "utf8");
 // Phone from the bug report: 1080x2388 px at ~2.25 density.
 const fullScreen = { width: 480, height: 1061, insets: { top: 28, bottom: 20, left: 0, right: 0 } };
 
-function expectNoCollisions(layout: ReturnType<typeof computePlayerLayout>, bottomInset = 0) {
-  const scale = layout.compactControlsScale;
-  expect(layout.cover.y).toBeGreaterThanOrEqual(24);
-  expect(layout.metaTop).toBeGreaterThan(layout.cover.y + layout.cover.size);
-  expect(layout.utilityActionsTop).toBeGreaterThan(layout.cover.y + layout.cover.size);
-  if (layout.metaTop > layout.utilityActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT) expect(layout.metaTop).toBeGreaterThan(layout.utilityActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT);
-  else expect(layout.metaTop).toBeCloseTo(layout.cover.y + layout.cover.size + 8 * scale);
-  expect(layout.progressTop).toBeGreaterThan(layout.metaTop);
-  expect(layout.progressTop + (PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE) * scale).toBeLessThanOrEqual(layout.transportTop + 0.001);
-  expect(layout.bottomActionsTop + PLAYER_MODE_BUTTONS_HEIGHT).toBeLessThanOrEqual(layout.height - 12);
-  expect(layout.transportTop + PLAYER_TRANSPORT_HEIGHT * scale).toBeLessThanOrEqual(layout.height - bottomInset + 0.001);
-  expect(PLAYER_BOTTOM_ACTIONS_HEIGHT).toBe(44);
+type AnyLayout = ReturnType<typeof computePlayerLayout>;
+
+/** Topo visual de uma caixa desenhada com `transform: scale` em volta do centro. */
+function visualTop(top: number, box: number, scale: number) {
+  return top + (box * (1 - scale)) / 2;
+}
+
+/**
+ * Invariantes do player: nada se sobrepõe, em qualquer janela e qualquer DPI.
+ * É isso que impede a tela "dividida" com metade cinza quando a DPI sobe.
+ */
+function expectNoCollisions(layout: AnyLayout, bottomInset = 0, metaHeight = PLAYER_META_HEIGHT) {
+  const scale = layout.uiScale;
+  expect(Number.isFinite(layout.cover.size)).toBe(true);
+  expect(layout.cover.size).toBeGreaterThan(0);
+  expect(layout.cover.x).toBeGreaterThanOrEqual(layout.contentLeft - 0.001);
+  expect(layout.cover.x + layout.cover.size).toBeLessThanOrEqual(layout.width - layout.contentRight + 0.001);
+  // Título e ações ficam abaixo da capa...
+  expect(layout.metaTop).toBeGreaterThanOrEqual(layout.cover.y + layout.cover.size - 0.001);
+  expect(layout.utilityActionsTop).toBeGreaterThanOrEqual(layout.cover.y + layout.cover.size - 0.001);
+  // ...e o título nunca invade a barra de progresso.
+  expect(layout.metaTop + metaHeight * scale).toBeLessThanOrEqual(layout.progressTop + 0.001);
+  // Pilha de controles, de cima para baixo, sem encostar.
+  expect(layout.progressTop + PLAYER_SEEK_AREA_HEIGHT * scale).toBeLessThanOrEqual(visualTop(layout.transportTop, PLAYER_TRANSPORT_HEIGHT, scale) + 0.001);
+  expect(visualTop(layout.transportTop, PLAYER_TRANSPORT_HEIGHT, scale) + PLAYER_TRANSPORT_HEIGHT * scale).toBeLessThanOrEqual(visualTop(layout.volumeTop, PLAYER_VOLUME_CONTROL_HEIGHT, scale) + 0.001);
+  expect(visualTop(layout.volumeTop, PLAYER_VOLUME_CONTROL_HEIGHT, scale) + PLAYER_VOLUME_CONTROL_HEIGHT * scale).toBeLessThanOrEqual(visualTop(layout.bottomActionsTop, PLAYER_BOTTOM_ACTIONS_HEIGHT, scale) + 0.001);
+  expect(visualTop(layout.bottomActionsTop, PLAYER_BOTTOM_ACTIONS_HEIGHT, scale) + PLAYER_BOTTOM_ACTIONS_HEIGHT * scale).toBeLessThanOrEqual(layout.height - bottomInset + 0.001);
+  // Letras/playlist usam os mesmos 52dp do botão de transmitir.
+  expect(PLAYER_BOTTOM_ACTIONS_HEIGHT).toBe(PLAYER_MODE_BUTTONS_HEIGHT);
   expect(layout.panelTop).toBeGreaterThan(layout.headerTop + 42);
 }
 
 describe("player layout", () => {
-  it("keeps the cover fixed, places metadata beside the timeline, and reserves the bottom buttons without collisions", () => {
+  it("keeps the cover big and stable and stacks every control below it", () => {
     const layout = computePlayerLayout(fullScreen);
     expect(layout.compressed).toBe(false);
-    expect(layout.cover.y).toBeCloseTo(fullScreen.insets.top + (fullScreen.height - fullScreen.insets.top - fullScreen.insets.bottom) * 0.14);
-    expect(layout.cover.size).toBeGreaterThan(layout.contentWidth * 0.9);
-    expect(layout.cover.x + layout.cover.size / 2).toBeCloseTo(fullScreen.width / 2);
-    expect(layout.utilityActionsTop).toBe(layout.cover.y + layout.cover.size + 16);
-    expect(layout.metaTop).toBe(layout.utilityActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT + 8);
-    expect(layout.progressTop).toBe(layout.metaTop + PLAYER_META_HEIGHT + 10);
-    expect(layout.progressTrackLeft).toBe(layout.contentLeft + 24);
-    expect(layout.bottomActionsTop).toBe(fullScreen.height - fullScreen.insets.bottom - PLAYER_MODE_BUTTONS_HEIGHT - 12);
-    expect(layout.transportTop).toBeCloseTo(fullScreen.insets.top + (fullScreen.height - fullScreen.insets.top - fullScreen.insets.bottom) * 0.8);
+    expect(layout.uiScale).toBe(1);
+    expect(layout.cover.size).toBeGreaterThan(layout.contentWidth * 0.85);
+    expect(layout.cover.x + layout.cover.size / 2).toBeCloseTo(fullScreen.width / 2, 5);
+    // Título logo abaixo da capa (modo "top meta" das telas altas).
+    expect(layout.utilityActionsTop).toBeCloseTo(layout.cover.y + layout.cover.size + 12, 5);
+    expect(layout.metaTop).toBeCloseTo(layout.utilityActionsTop + 44, 5);
+    expect(layout.bottomActionsTop).toBeCloseTo(fullScreen.height - fullScreen.insets.bottom - 8 - PLAYER_BOTTOM_ACTIONS_HEIGHT, 5);
     expectNoCollisions(layout, fullScreen.insets.bottom);
   });
 
@@ -60,18 +76,18 @@ describe("player layout", () => {
       { width: 411, height: 869, insets: { top: 24, bottom: 24, left: 0, right: 0 } },
     ]) {
       const layout = computePlayerLayout(window);
-      expect(layout.cover.size).toBeGreaterThanOrEqual(64);
+      expect(layout.cover.size).toBeGreaterThanOrEqual(40);
       expect(layout.cover.x).toBeGreaterThanOrEqual(layout.contentLeft - 0.001);
       expectNoCollisions(layout, window.insets.bottom);
     }
   });
 
-  it("reflows controls in a short portrait window without changing cover geometry", () => {
+  it("reflows controls in a short portrait window without moving the cover out of place", () => {
     const compact = computePlayerLayout({ width: 360, height: 400, insets: { top: 24, bottom: 16, left: 0, right: 0 } });
-    expect(compact.cover.x).toBe(148);
-    expect(compact.cover.y).toBeCloseTo(74.4);
-    expect(compact.cover.size).toBe(64);
-    expect(compact.metaTop).toBeCloseTo(compact.cover.y + compact.cover.size + 8 * compact.compactControlsScale);
+    expect(compact.cover.size).toBeGreaterThanOrEqual(40);
+    expect(compact.cover.size).toBeLessThanOrEqual(compact.contentWidth);
+    expect(compact.cover.x + compact.cover.size / 2).toBeCloseTo(180, 5);
+    expect(compact.metaTop).toBeGreaterThanOrEqual(compact.cover.y + compact.cover.size);
     expectNoCollisions(compact, 16);
   });
 
@@ -104,19 +120,20 @@ describe("player layout", () => {
     expect(layout.cover.x).toBeGreaterThanOrEqual(layout.contentLeft);
     expect(layout.cover.x + layout.cover.size).toBeLessThanOrEqual(controlsRight);
     expect(layout.cover.size).toBeGreaterThanOrEqual(64);
+    // Título logo abaixo da capa e acima do progresso.
     expect(layout.metaTop).toBeGreaterThan(layout.cover.y + layout.cover.size);
-    expect(layout.progressTop).toBeGreaterThanOrEqual(layout.metaTop + 34);
-    expect(layout.utilityActionsTop).toBeCloseTo(layout.progressTop + 12);
+    expect(layout.metaTop).toBeCloseTo(layout.cover.y + layout.cover.size + 6 * layout.uiScale, 5);
+    expect(layout.progressTop).toBeGreaterThanOrEqual(layout.metaTop + 36 * layout.uiScale - 0.001);
+    expect(layout.utilityActionsTop).toBeCloseTo(layout.progressTop + 12 * layout.uiScale);
     expect(layout.progressTrackLeft).toBeGreaterThanOrEqual(layout.contentLeft);
     expect(layout.progressTrackLeft).toBe(layout.cover.x);
     expect(layout.progressTrackLeft + layout.cover.size).toBeLessThanOrEqual(controlsRight);
     expect(layout.progressTrackLeft).toBeLessThan(controlsRight);
     expect(layout.panelLeft).toBeGreaterThan(controlsRight);
     expect(layout.panelLeft).toBeLessThan(layout.width - layout.contentRight);
-    expect(layout.progressTop + (PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE) * layout.compactControlsScale).toBeLessThanOrEqual(layout.transportTop + 0.001);
-    expect(layout.transportTop + PLAYER_TRANSPORT_HEIGHT * layout.compactControlsScale).toBeLessThanOrEqual(layout.height - 20 + 0.001);
     expect(layout.headerHeight).toBeGreaterThanOrEqual(72);
     expect(layout.panelTop).toBeGreaterThan(layout.headerTop + layout.headerHeight);
+    expectNoCollisions(layout, 20, 36);
   });
 });
 

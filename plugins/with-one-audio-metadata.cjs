@@ -564,8 +564,8 @@ function patchMediaControlService(projectRoot) {
   apply(
     '      .setContentTitle(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_TITLE) ?: "Unknown")\n'
       + '      .setContentText(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_ARTIST) ?: "Unknown Artist")\n',
-    '      .setContentTitle(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE) ?: mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_TITLE) ?: "Unknown")\n'
-      + '      .setContentText(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE) ?: mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_ARTIST) ?: "Unknown Artist")\n',
+    '      .setContentTitle(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE)?.takeIf { it.isNotBlank() } ?: mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() } ?: "Six Player")\n'
+      + '      .setContentText(mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE)?.takeIf { it.isNotBlank() } ?: mediaMetadata?.getString(MediaMetadataCompat.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() } ?: "Pronto para tocar")\n',
   );
   apply(
     '            android.R.drawable.ic_media_pause,\n            "Stop",\n',

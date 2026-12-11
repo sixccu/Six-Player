@@ -20,7 +20,8 @@ const PATCH_MARKERS = [
   'addAction(ACTION_DISMISS)',
   'addCustomAction(ACTION_FAVORITE',
   '.setOngoing(true)',
-  '.setShowCancelButton(false)',
+  '.setShowCancelButton(true)',
+  'addCustomAction(ACTION_DISMISS',
   'metadata["oneTrackFavorite"]',
   'R.drawable.one_favorite_on',
   'R.drawable.one_favorite_off',
@@ -61,10 +62,11 @@ module.exports = function withMediaControlNotificationActions(config) {
     }
 
     const patchedSource = fs.readFileSync(servicePath, "utf8");
+    // A notificação continua fixa (setOngoing) e mantém o botão X: o usuário
+    // fecha o aviso sem parar a música, e ele volta na próxima faixa.
     const persistentNotificationSource = patchedSource
       .replace(".setOngoing(currentPlaybackState == PlaybackStateCompat.STATE_PLAYING)", ".setOngoing(true)")
-      .replace(".setShowCancelButton(true)", ".setShowCancelButton(false)")
-      .replace(/^\s*\.addCustomAction\(ACTION_DISMISS,[^\n]*\)\n/m, "");
+      .replace(".setShowCancelButton(false)", ".setShowCancelButton(true)");
     if (persistentNotificationSource !== patchedSource) {
       fs.writeFileSync(servicePath, persistentNotificationSource, "utf8");
     }

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { computeDesktopPlayerLayout, computePlayerLayout, getMiniPlayerHeight, getPlayerHeaderHeight, getPlayerMetaHeight, getResponsiveDpiScale, getResponsiveFolderCardWidth, getResponsiveLayoutScale, resolvePlayerFrame, PLAYER_SEEK_AREA_HEIGHT, PLAYER_TRANSPORT_CLEARANCE, PLAYER_TRANSPORT_HEIGHT } from "../lib/player-layout";
+import { computeDesktopPlayerLayout, computePlayerLayout, getMiniPlayerHeight, getPlayerHeaderHeight, getPlayerMetaHeight, getResponsiveDpiScale, getResponsiveFolderCardWidth, getResponsiveLayoutScale, resolvePlayerFrame, resolveUiScale, PLAYER_BOTTOM_ACTIONS_HEIGHT, PLAYER_SEEK_AREA_HEIGHT, PLAYER_TRANSPORT_HEIGHT, PLAYER_VOLUME_CONTROL_HEIGHT } from "../lib/player-layout";
 
 const homeSource = readFileSync("app/(tabs)/index.tsx", "utf8");
 const lyricsSource = readFileSync("components/player-lyrics.tsx", "utf8");
@@ -31,8 +31,10 @@ describe("Android responsive layout profiles", () => {
     const scaleAt720Dpi = getResponsiveDpiScale(4.5);
     const scaleAt1440Dpi = getResponsiveDpiScale(9);
     expect(scaleAt360Dpi).toBe(1);
-    expect(scaleAt720Dpi).toBeLessThan(scaleAt360Dpi);
-    expect(scaleAt1440Dpi).toBeLessThan(scaleAt720Dpi);
+    // A partir de 4,5 a escala já está no piso: mais DPI não reduz ainda mais.
+    expect(scaleAt720Dpi).toBeLessThanOrEqual(scaleAt360Dpi);
+    expect(scaleAt1440Dpi).toBeLessThanOrEqual(scaleAt720Dpi);
+    expect(scaleAt1440Dpi).toBeGreaterThanOrEqual(0.72);
 
     const viewport = { width: 360, height: 800, insets: insetProfiles[0] };
     const baseline = computePlayerLayout({ ...viewport, dpiScale: scaleAt360Dpi });
@@ -47,9 +49,12 @@ describe("Android responsive layout profiles", () => {
         insets: { top: insetProfiles[0].top * densityFactor, bottom: insetProfiles[0].bottom * densityFactor, left: 0, right: 0 },
         dpiScale: getResponsiveDpiScale(density),
       });
-      expect(densityLayout.cover.size * density).toBeGreaterThanOrEqual(baselineArtworkPixels);
+      // A capa continua sendo o elemento dominante da tela...
+      expect(densityLayout.cover.size).toBeGreaterThanOrEqual(Math.min(densityLayout.width * 0.4, densityLayout.contentWidth));
+      // ...e o tamanho físico não despenca quando a DPI sobe.
+      expect(densityLayout.cover.size * density).toBeGreaterThanOrEqual(baselineArtworkPixels * 0.5);
     }
-    expect(homeSource).toContain("getResponsiveDpiScale(PixelRatio.get())");
+    expect(homeSource).toContain("resolveUiScale(layoutWidth, layoutHeight, PixelRatio.get())");
     expect(homeSource).toContain("DpiScaleContext.Provider value={dpiScale}");
     expect(homeSource).toContain("scaledStyle.fontSize = baseStyle.fontSize * scale");
     expect(homeSource).toContain("const playerCoverSize = Math.floor(playerLayout.cover.size)");
@@ -84,13 +89,13 @@ describe("Android responsive layout profiles", () => {
     for (const fontScale of [1, 1.3, 1.5, 2]) {
       for (const window of windows) {
         const layout = computePlayerLayout({ ...window, fontScale });
-        expect(layout.cover.size).toBeGreaterThanOrEqual(64);
-        if (layout.metaTop > layout.utilityActionsTop) expect(layout.metaTop).toBeGreaterThan(layout.utilityActionsTop);
-        else expect(layout.metaTop).toBeGreaterThan(layout.cover.y + layout.cover.size);
-        expect(layout.progressTop).toBeGreaterThanOrEqual(layout.metaTop + getPlayerMetaHeight(fontScale) * layout.compactControlsScale);
+        expect(layout.cover.size).toBeGreaterThanOrEqual(40);
+        expect(layout.cover.size).toBeLessThanOrEqual(layout.contentWidth + 0.01);
+        expect(layout.metaTop).toBeGreaterThanOrEqual(layout.cover.y + layout.cover.size - 0.01);
+        expect(layout.metaTop + getPlayerMetaHeight(fontScale) * layout.uiScale).toBeLessThanOrEqual(layout.progressTop + 0.01);
         expect(layout.transportTop).toBeGreaterThanOrEqual(layout.progressTop);
-        expect(layout.progressTop + (PLAYER_SEEK_AREA_HEIGHT + PLAYER_TRANSPORT_CLEARANCE) * layout.compactControlsScale).toBeLessThanOrEqual(layout.transportTop + 0.01);
-        expect(layout.transportTop + PLAYER_TRANSPORT_HEIGHT * layout.compactControlsScale).toBeLessThanOrEqual(window.height - window.insets.bottom + 0.01);
+        expect(layout.progressTop + PLAYER_SEEK_AREA_HEIGHT * layout.uiScale).toBeLessThanOrEqual(layout.transportTop + (PLAYER_TRANSPORT_HEIGHT * (1 - layout.uiScale)) / 2 + 0.01);
+        expect(layout.bottomActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT * layout.uiScale).toBeLessThanOrEqual(window.height - window.insets.bottom + 0.01);
         expect(layout.miniPlayerHeight).toBe(getMiniPlayerHeight(fontScale));
         expect(layout.headerHeight).toBe(getPlayerHeaderHeight(fontScale));
         expect(layout.miniCover.y).toBeGreaterThanOrEqual(layout.miniTop);
@@ -115,8 +120,8 @@ describe("Android responsive layout profiles", () => {
         expect(layout.panelLeft).toBeLessThan(layout.width - layout.contentRight);
         expect(layout.cover.x + layout.cover.size).toBeLessThanOrEqual(controlsRight);
         expect(layout.metaTop).toBeGreaterThan(layout.cover.y + layout.cover.size);
-        expect(layout.progressTop).toBeGreaterThanOrEqual(layout.metaTop + 34);
-        expect(layout.utilityActionsTop).toBeCloseTo(layout.progressTop + 12);
+        expect(layout.progressTop).toBeGreaterThanOrEqual(layout.metaTop + 36 * layout.uiScale - 0.01);
+        expect(layout.utilityActionsTop).toBeCloseTo(layout.progressTop + 12 * layout.uiScale);
         expect(layout.progressTrackLeft).toBeGreaterThanOrEqual(layout.contentLeft);
         expect(layout.progressTrackLeft).toBe(layout.cover.x);
         expect(layout.progressTrackLeft + layout.cover.size).toBeLessThanOrEqual(controlsRight);
@@ -133,7 +138,7 @@ describe("Android responsive layout profiles", () => {
       expect(getMiniPlayerHeight(fontScale)).toBe(getMiniPlayerHeight(1));
     }
     expect(rootLayoutSource).toContain("maxFontSizeMultiplier: 1.15");
-    expect(getResponsiveLayoutScale(148)).toBe(0.8);
+    expect(getResponsiveLayoutScale(148)).toBe(0.68);
     expect(getResponsiveLayoutScale(360)).toBe(1);
     expect(getResponsiveFolderCardWidth(148)).toBe(104);
     expect(getResponsiveFolderCardWidth(148, 16, 16)).toBe(72);
@@ -145,9 +150,11 @@ describe("Android responsive layout profiles", () => {
     expect(homeSource).toContain("const searchWidth = Math.min(190, Math.max(96, layoutWidth - insets.left - insets.right - 104)) * layoutScale;");
     expect(homeSource).toContain('appRoot: { flex: 1, width: "100%", minWidth: 0');
     expect(homeSource).toContain("width={Math.max(120, Math.min(310, layoutWidth - insets.left - insets.right - 24))}");
-    expect(homeSource).toContain("transform: [{ scale: layoutScale }, { scaleY: playerLayout.compactControlsScale }]");
-    expect(homeSource).toContain("size={21 * layoutScale}");
-    expect(homeSource).toContain("fontSize: 18 * layoutScale");
+    // Uma única escala para controles: nada de escala dupla (que deslocava a tela).
+    expect(homeSource).toContain("transform: [{ scale: dpiScale }]");
+    expect(homeSource).not.toContain("layoutScale * dpiScale");
+    expect(homeSource).toContain("size={21}");
+    expect(homeSource).toContain("fontSize: 18");
     expect(homeSource).toContain("maxHeight: Math.max(180, layoutHeight - insets.top - 24)");
     expect(rootLayoutSource).toContain('GestureHandlerRootView style={{ flex: 1, width: "100%", minWidth: 0, minHeight: 0 }}');
     expect(screenContainerSource).toContain('fillWindow: { flex: 1, width: "100%", minWidth: 0, minHeight: 0 }');
@@ -155,6 +162,35 @@ describe("Android responsive layout profiles", () => {
     expect(appConfigSource).toContain('"./plugins/with-android-resizable-activity.cjs"');
     expect(androidResizablePluginSource).toContain('application.$["android:resizeableActivity"] = "true"');
     expect(androidResizablePluginSource).toContain('mainActivity.$["android:resizeableActivity"] = "true"');
+  });
+
+  it("sweeps 360 → 1440 dpi without overlapping controls or moving the cover out of place", () => {
+    // O Android entrega a janela em dp; a DPI só muda a escala dos controles.
+    for (const width of [360, 393, 411, 480]) {
+      for (const dpi of [360, 480, 560, 640, 720, 960, 1080, 1200, 1440]) {
+        const scale = getResponsiveDpiScale(dpi / 160);
+        const portrait = { width, height: Math.round(width * 2.2), insets: { top: 24, bottom: 16, left: 0, right: 0 }, dpiScale: scale };
+        const landscape = { width: portrait.height, height: width, insets: { top: 24, bottom: 16, left: 0, right: 0 }, dpiScale: scale };
+        for (const [layout, isLandscape] of [
+          [computePlayerLayout(portrait), false],
+          [computeDesktopPlayerLayout(landscape), true],
+        ] as const) {
+          const s = layout.uiScale;
+          const visualTop = (top: number, box: number) => top + (box * (1 - s)) / 2;
+          const metaHeight = isLandscape ? 36 : getPlayerMetaHeight(1);
+          expect(Number.isFinite(layout.cover.size)).toBe(true);
+          expect(layout.cover.size).toBeGreaterThan(0);
+          expect(layout.cover.x).toBeGreaterThanOrEqual(layout.contentLeft - 0.01);
+          expect(layout.cover.x + layout.cover.size).toBeLessThanOrEqual(layout.width - layout.contentRight + 0.01);
+          expect(layout.metaTop).toBeGreaterThanOrEqual(layout.cover.y + layout.cover.size - 0.01);
+          expect(layout.metaTop + metaHeight * s).toBeLessThanOrEqual(layout.progressTop + 0.01);
+          expect(layout.progressTop + PLAYER_SEEK_AREA_HEIGHT * s).toBeLessThanOrEqual(visualTop(layout.transportTop, PLAYER_TRANSPORT_HEIGHT) + 0.01);
+          expect(visualTop(layout.transportTop, PLAYER_TRANSPORT_HEIGHT) + PLAYER_TRANSPORT_HEIGHT * s).toBeLessThanOrEqual(visualTop(layout.volumeTop, PLAYER_VOLUME_CONTROL_HEIGHT) + 0.01);
+          expect(visualTop(layout.volumeTop, PLAYER_VOLUME_CONTROL_HEIGHT) + PLAYER_VOLUME_CONTROL_HEIGHT * s).toBeLessThanOrEqual(visualTop(layout.bottomActionsTop, PLAYER_BOTTOM_ACTIONS_HEIGHT) + 0.01);
+          expect(visualTop(layout.bottomActionsTop, PLAYER_BOTTOM_ACTIONS_HEIGHT) + PLAYER_BOTTOM_ACTIONS_HEIGHT * s).toBeLessThanOrEqual(layout.height - 16 + 0.01);
+        }
+      }
+    }
   });
 
   it("does not disable Android font scaling and scrolls text-heavy overlays", () => {

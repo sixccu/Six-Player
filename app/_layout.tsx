@@ -4,6 +4,7 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Animated, Easing, Platform, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import * as ScreenOrientation from "expo-screen-orientation";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -93,6 +94,14 @@ export default function RootLayout() {
   // Initialize Manus runtime for cookie injection from parent container
   useEffect(() => {
     initManusRuntime();
+  }, []);
+
+  // Retrato travado em tempo de execução. A Activity continua totalmente
+  // redimensionável no manifesto, o que evita o letterbox do Android (a
+  // "metade da tela cinza") quando a densidade/tamanho de exibição muda.
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => undefined);
   }, []);
 
   const handleSafeAreaUpdate = useCallback((metrics: Metrics) => {

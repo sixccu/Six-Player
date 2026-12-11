@@ -6,6 +6,10 @@ on:
     branches: ["main"]
 permissions:
   contents: read
+# Um build novo cancela o anterior da mesma branch: menos fila, resultado mais rápido.
+concurrency:
+  group: build-android-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build-apk:
     name: Build release APK
@@ -28,6 +32,12 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          # Reaproveita ~/.gradle entre execuções: o build cai de ~20 min para poucos minutos.
+          cache: gradle
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
