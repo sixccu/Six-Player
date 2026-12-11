@@ -198,7 +198,7 @@ function stackFromBottom(height: number, bottomInset: number, scale: number, sta
   const transportVisualTop = volumeVisualTop - transportToVolume * scale - transport * scale;
   const progressVisualTop = transportVisualTop - progressToTransport * scale - progress * scale;
   // O rótulo fica na folga entre o tempo e o transporte, logo abaixo do tempo.
-  const equalizerVisualTop = progressVisualTop + (progress - 18) * scale + equalizer * scale;
+  const equalizerVisualTop = progressVisualTop + (progress - 26) * scale + equalizer * scale;
   const metaVisualTop = progressVisualTop - meta * scale;
   // Transformações escalam a partir do centro da caixa: recua o topo para
   // que a borda VISUAL da caixa caia exatamente em visualTop.

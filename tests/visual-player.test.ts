@@ -80,7 +80,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('onPress={() => setPlayMode(cyclePlaybackMode)} hitSlop={8}');
     // Lyrics and Playlist share one header that receives the shrinking cover.
     expect(playerSource).toContain("const panelMode = !isLandscape && (showLyrics || Boolean(playerListMode))");
-    expect(playerSource).toContain("styles.playerPanelHeaderBar, { opacity: panelMode ? lyricsControlsOpacity : panelReveal, top: playerLayout.headerTop");
+    expect(playerSource).toContain("styles.playerPanelHeaderBar, { opacity: panelMode ? 1 : panelReveal, top: playerLayout.headerTop");
     expect(playerSource).not.toContain("setPlayerListHeaderLayout");
     expect(playerSource).toContain('playerUtilityButton: { width: 40, height: 42');
     expect(playerSource).not.toContain('playerTextNavigationLabel}>Playlist</Text>');

@@ -65,7 +65,7 @@ const config: ExpoConfig = {
       }
   },
   android: {
-    versionCode: 2,
+    versionCode: 3,
     adaptiveIcon: {
       backgroundColor: "#000000",
       foregroundImage: "./assets/images/android-icon-foreground.png",
@@ -169,6 +169,8 @@ const config: ExpoConfig = {
           buildArchs: ["arm64-v8a"],
           minSdkVersion: 24,
           kotlinVersion: "2.2.20",
+          enableMinifyInReleaseBuilds: true,
+          enableShrinkResourcesInReleaseBuilds: true,
         },
       },
     ],

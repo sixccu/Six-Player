@@ -23,7 +23,7 @@ describe("round three fixes", () => {
     expect(player).toContain("opacity: panelMode ? lyricsControlsOpacity : 1");
     expect(player).toContain("<Animated.View onTouchStart={beginLyricsControlTouch}");
     expect(player).toContain("pointerEvents={panelUiVisible ? \"auto\" : \"none\"}");
-    expect(player).toContain("const EQUALIZER_SYMBOL = USER_LOGO;");
+    expect(player).toContain("const EQUALIZER_SYMBOL = require(\"../../assets/images/equalizer-symbol-white.png\");");
     expect(player).not.toContain("playerPanelBody: { position: \"absolute\", overflow: \"hidden\" }");
     expect(player).toContain("onTouchStart={beginLyricsControlTouch}");
     expect(player).toContain("setTimeout(() => {");

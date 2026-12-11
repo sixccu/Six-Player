@@ -87,7 +87,7 @@ function DpiScaledIcon({ size = 24, ...props }: ComponentProps<typeof MaterialIc
 }
 
 const USER_LOGO = require("../../assets/images/icon.png");
-const EQUALIZER_SYMBOL = USER_LOGO;
+const EQUALIZER_SYMBOL = require("../../assets/images/equalizer-symbol-white.png");
 const APP_LOGO_ASSET = Asset.fromModule(USER_LOGO);
 const APP_LOGO_URI = APP_LOGO_ASSET.localUri ?? APP_LOGO_ASSET.uri;
 
@@ -2544,7 +2544,7 @@ export default function HomeScreen() {
               style={{ position: "absolute", top: Math.max(8, insets.top + 4), left: (layoutWidth - 38) / 2, width: 38, height: 5, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.58)", zIndex: 12 }}
             />
           )}
-          <Animated.View pointerEvents={panelUiVisible ? "auto" : "none"} style={[styles.playerPanelHeaderBar, { opacity: panelMode ? lyricsControlsOpacity : panelReveal, top: playerLayout.headerTop, height: playerLayout.headerHeight, left: desktopPanelLeft, right: desktopPanelRight, flexDirection: isLandscape ? "column" : "row", alignItems: isLandscape ? "stretch" : "center", justifyContent: isLandscape ? "center" : "flex-start", gap: isLandscape ? 3 : 6 }]}>
+          <Animated.View pointerEvents={panelUiVisible ? "auto" : "none"} style={[styles.playerPanelHeaderBar, { opacity: panelMode ? 1 : panelReveal, top: playerLayout.headerTop, height: playerLayout.headerHeight, left: desktopPanelLeft, right: desktopPanelRight, flexDirection: isLandscape ? "column" : "row", alignItems: isLandscape ? "stretch" : "center", justifyContent: isLandscape ? "center" : "flex-start", gap: isLandscape ? 3 : 6 }]}>
             {!isLandscape && <View style={[styles.playerPanelHeaderCoverSlot, { height: playerLayout.headerHeight }]} />}
             {!isLandscape && <View style={styles.playerPanelHeaderText}>
               <DpiScaledText numberOfLines={1} style={styles.playerPanelHeaderTitle}>{activeTrack.title}</DpiScaledText>
@@ -2633,7 +2633,7 @@ export default function HomeScreen() {
             {progressControl}
           </Animated.View>}
           {!isLandscape && (
-            <Animated.View pointerEvents="none" style={{ position: "absolute", top: playerLayout.equalizerTop - 3 * dpiScale, left: playerLayout.contentLeft, right: playerLayout.contentRight, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 * dpiScale, opacity: panelMode ? lyricsControlsOpacity : 1, transform: [{ scale: dpiScale }], zIndex: 6 }}>
+            <Animated.View pointerEvents="none" style={{ position: "absolute", top: playerLayout.equalizerTop - 2 * dpiScale, left: playerLayout.contentLeft, right: playerLayout.contentRight, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 * dpiScale, opacity: panelMode ? lyricsControlsOpacity : 1, transform: [{ scale: dpiScale }], zIndex: 6 }}>
               <Image source={EQUALIZER_SYMBOL} style={{ width: 11, height: 11, opacity: 0.58 }} resizeMode="contain" />
               <DpiScaledText style={styles.equalizerLabel}>Six equalizer</DpiScaledText>
             </Animated.View>
