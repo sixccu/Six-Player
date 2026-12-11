@@ -21,6 +21,8 @@ describe("round three fixes", () => {
   it("hides panel controls after inactivity and reveals them on touch", () => {
     expect(player).toContain("lyricsControlsOpacity");
     expect(player).toContain("opacity: panelMode ? lyricsControlsOpacity : 1");
+    expect(player).toContain("<Animated.View onTouchStart={beginLyricsControlTouch}");
+    expect(player).not.toContain("playerPanelBody: { position: \"absolute\", overflow: \"hidden\" }");
     expect(player).toContain("onTouchStart={beginLyricsControlTouch}");
     expect(player).toContain("setTimeout(() => {");
   });
