@@ -62,7 +62,7 @@ import { loadLyricsForTrack, type LyricsResult } from "@/lib/lyrics";
 import { ensureNativePlaybackStarted } from "@/lib/audio-autoplay";
 import { waitForReplacedSource } from "@/lib/player-transition";
 import { getNextQueueIndex } from "@/lib/playback-controls";
-import { cyclePlaybackMode, getPlaybackModeLabel, getTrackEndAction } from "@/lib/playback-modes";
+import { cyclePlaybackMode, getPlaybackModeLabel } from "@/lib/playback-modes";
 import { isAudioCacheForUri } from "@/lib/audio-metadata";
 import { computeDesktopPlayerLayout, computePlayerLayout, getResponsiveFolderCardWidth, getResponsiveLayoutScale, MINI_PLAYER_COVER_RADIUS, PLAYER_COVER_RADIUS, resolvePlayerFrame, resolveUiScale } from "@/lib/player-layout";
 import { createTrashedEntry, parseStoredTrash, pruneTrash, type TrashedEntry } from "@/lib/trash";
@@ -737,6 +737,8 @@ export default function HomeScreen() {
   const [playerListMode, setPlayerListMode] = useState<"playlist" | "tracks" | null>(null);
   const playModeRef = useRef<PlaybackMode>("off");
   playModeRef.current = playMode;
+  const nativeQueueTracksRef = useRef<Track[]>([]);
+  const nativeQueueConfiguredRef = useRef(false);
   const [landscapePanel, setLandscapePanel] = useState<"lyrics" | "playlist">("lyrics");
   const panelMode = !isLandscape && (showLyrics || Boolean(playerListMode));
   const landscapePanelVisible = isLandscape && isExpanded;
@@ -753,7 +755,6 @@ export default function HomeScreen() {
   const [playIntent, setPlayIntent] = useState<boolean | null>(null);
   const playIntentRef = useRef<boolean | null>(null);
   const userPausedOperationRef = useRef(0);
-  const trackStartedAtRef = useRef(0);
   const updatePlayIntent = useCallback((value: boolean | null) => {
     playIntentRef.current = value;
     setPlayIntent(value);
@@ -1278,6 +1279,11 @@ export default function HomeScreen() {
   }, [audioPlayer, savePlaybackResume]);
 
   useEffect(() => {
+    const current = activeTrackRef.current;
+    if (current?.uri && nativeQueueConfiguredRef.current) configureNativeQueue(current, current.uri, playMode);
+  }, [playMode]);
+
+  useEffect(() => {
     if (!resumeStateLoaded || restoredPlaybackRef.current || tracks.length === 0) return;
     const resumeTrackId = playbackResumeRef.current?.trackId;
     const resumeTrack = resumeTrackId && !trashIdsRef.current.has(resumeTrackId)
@@ -1288,33 +1294,6 @@ export default function HomeScreen() {
     void playTrackRef.current(resumeTrack, { openPlayer: false, autoPlay: false, resumePosition: true });
   }, [resumeStateLoaded, tracks]);
 
-  useEffect(() => {
-    if (!activeTrack || !currentPlaybackDuration) return;
-    // Ignore stale status while a track change is still settling: the previous
-    // song's position/didJustFinish could otherwise pause or skip again.
-    if (playbackTransitionRef.current || playIntentRef.current !== null) return;
-    if (audioSourceTrackRef.current && audioSourceTrackRef.current.id !== activeTrack.id) return;
-    if (Date.now() - trackStartedAtRef.current < 1500) return;
-    const liveDuration = audioPlayer.duration || currentPlaybackDuration;
-    const liveTime = audioPlayer.currentTime ?? currentPlaybackTime;
-    // didJustFinish is emitted by ExoPlayer even when the app is backgrounded;
-    // the position fallback keeps this compatible with older expo-audio builds.
-    const trackFinished = status?.didJustFinish === true || (currentPlaybackTime >= currentPlaybackDuration - 0.25 && liveTime >= liveDuration - 0.25);
-    if (trackFinished && !endHandled.current) {
-      endHandled.current = true;
-      // "auto" continua a playlist inteira em loop infinito: a última faixa
-      // volta para a primeira (o skip já fecha o ciclo pelo módulo do índice).
-      const endAction = getTrackEndAction(playMode);
-      if (endAction === "repeat") {
-        void playTrackRef.current(activeTrack, { openPlayer: false, autoPlay: true });
-      } else if (endAction === "next") {
-        void skipRef.current(1, false);
-      } else {
-        audioPlayer.pause();
-      }
-    }
-    if (!trackFinished && currentPlaybackTime < currentPlaybackDuration - 1) endHandled.current = false;
-  }, [currentPlaybackTime, currentPlaybackDuration, status?.didJustFinish, activeTrack, playMode, tracks, audioPlayer]);
 
   async function preloadCovers(items: Track[]) {
     const scanId = ++coverScanId.current;
@@ -1837,6 +1816,21 @@ export default function HomeScreen() {
       .catch(() => undefined);
   }, [favoriteTrackIds]);
 
+  useEffect(() => {
+    if (!nativeQueueConfiguredRef.current || playbackTransitionRef.current || playIntentRef.current !== null) return;
+    const nativeStatus = status as (typeof status & { mediaItemIndex?: number; mediaItemUri?: string }) | null;
+    const index = Number(nativeStatus?.mediaItemIndex);
+    const nextTrack = Number.isInteger(index) && index >= 0 ? nativeQueueTracksRef.current[index] : undefined;
+    if (!nextTrack || activeTrackRef.current?.id === nextTrack.id) return;
+    const current = { ...nextTrack, uri: nativeStatus?.mediaItemUri || nextTrack.uri };
+    activeTrackRef.current = current;
+    audioSourceTrackRef.current = current;
+    requestedTrackRef.current = current;
+    endHandled.current = false;
+    setActiveTrack(current);
+    syncMediaControlMetadata(current, status?.duration || current.duration || 0);
+  }, [status, syncMediaControlMetadata]);
+
   syncMediaSessionRef.current = () => {
     const track = activeTrackRef.current;
     const currentStatus = audioPlayer.currentStatus;
@@ -1857,6 +1851,20 @@ export default function HomeScreen() {
       ))
       .catch(() => undefined);
   };
+
+  function configureNativeQueue(track: Track, resolvedUri: string, mode: PlaybackMode) {
+    if (Platform.OS === "web") return false;
+    const player = audioPlayer as typeof audioPlayer & { setNativeQueue?: (queueJson: string, startIndex: number, repeatMode: number) => void };
+    if (typeof player.setNativeQueue !== "function") return false;
+    const sourceTracks = (selectedFolderRef.current?.tracks ?? tracksRef.current).length > 0 ? (selectedFolderRef.current?.tracks ?? tracksRef.current) : [track];
+    const queueTracks = sourceTracks.map((item) => item.id === track.id ? { ...item, uri: resolvedUri } : item).filter((item) => typeof item.uri === "string" && item.uri.length > 0);
+    const startIndex = Math.max(0, queueTracks.findIndex((item) => item.id === track.id));
+    const nativeRepeatMode = mode === "repeat" ? 1 : mode === "auto" ? 2 : 0;
+    nativeQueueTracksRef.current = queueTracks;
+    nativeQueueConfiguredRef.current = true;
+    player.setNativeQueue(JSON.stringify(queueTracks.map((item) => ({ id: item.id, uri: item.uri, title: item.title, artist: item.artist, album: "Six Player", artwork: item.coverUri ?? "" }))), startIndex, nativeRepeatMode);
+    return true;
+  }
 
   async function playTrack(track: Track, options: PlayTrackOptions = {}) {
     debugMediaControl(`track change requested id=${track.id} title=${track.title} autoPlay=${options.autoPlay !== false} openPlayer=${options.openPlayer !== false}`);
@@ -1901,8 +1909,9 @@ export default function HomeScreen() {
           audioPlayer.pause();
           const previousSnapshot = audioPlayer.currentStatus;
           debugMediaControl(`player replace id=${track.id} uri=${uri}`);
+          const nativeQueue = configureNativeQueue(track, uri, playModeRef.current);
           const sourceReady = await waitForReplacedSource({
-            replace: () => audioPlayer.replace({ uri }),
+            replace: () => { if (!nativeQueue) audioPlayer.replace({ uri }); },
             getStatus: () => audioPlayer.currentStatus,
             subscribe: (listener) => audioPlayer.addListener("playbackStatusUpdate", listener),
             isCurrent: isCurrentOperation,
@@ -1933,7 +1942,6 @@ export default function HomeScreen() {
       // confirm. Notification controls must stop showing the previous track
       // even if Android takes a moment to acknowledge the native play command.
       playbackTransitionRef.current = false;
-      trackStartedAtRef.current = Date.now();
       setActiveTrack(nextTrack);
       syncMediaControlMetadata(nextTrack, audioPlayer.duration || nextTrack.duration || 0);
       const autoPlayAllowed = () => isCurrentOperation() && userPausedOperationRef.current !== operationId;
@@ -2134,38 +2142,6 @@ export default function HomeScreen() {
   playTrackRef.current = playTrack;
   skipRef.current = skip;
 
-  // Em segundo plano o expo-audio pode parar de emitir atualizações de status;
-  // este relógio de 1 s garante que a próxima faixa comece sozinha mesmo com a
-  // tela bloqueada (antes ele parava na segunda música).
-  const finishTrackRef = useRef<() => void>(() => undefined);
-  finishTrackRef.current = () => {
-    const track = activeTrackRef.current;
-    if (!track) return;
-    if (playbackTransitionRef.current || playIntentRef.current !== null) return;
-    if (audioSourceTrackRef.current && audioSourceTrackRef.current.id !== track.id) return;
-    if (Date.now() - trackStartedAtRef.current < 1500) return;
-    const duration = audioPlayer.duration || statusRef.current?.duration || 0;
-    const time = audioPlayer.currentTime ?? statusRef.current?.currentTime ?? 0;
-    const finished = statusRef.current?.didJustFinish === true || (duration > 0 && time >= duration - 0.35);
-    if (!finished) {
-      if (duration > 0 && time < duration - 1) endHandled.current = false;
-      return;
-    }
-    if (endHandled.current) return;
-    endHandled.current = true;
-    const endAction = getTrackEndAction(playModeRef.current);
-    if (endAction === "repeat") {
-      void playTrackRef.current(track, { openPlayer: false, autoPlay: true });
-    } else if (endAction === "next") {
-      void skipRef.current(1, false);
-    } else {
-      audioPlayer.pause();
-    }
-  };
-  useEffect(() => {
-    const interval = setInterval(() => finishTrackRef.current(), 1000);
-    return () => clearInterval(interval);
-  }, []);
 
   const activeCover = useMemo(
     () => activeTrack?.coverUri ? { uri: activeTrack.coverUri } : USER_LOGO,

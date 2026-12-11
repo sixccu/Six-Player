@@ -146,13 +146,11 @@ describe("track change playback state", () => {
     expect(playerSource).not.toContain("playing={Boolean(status?.playing)}");
   });
 
-  it("ignores stale end-of-track status right after a skip", () => {
-    expect(playerSource).toContain("if (playbackTransitionRef.current || playIntentRef.current !== null) return;");
-    expect(playerSource).toContain("if (Date.now() - trackStartedAtRef.current < 1500) return;");
-    const active = playerSource.indexOf("trackStartedAtRef.current = Date.now();");
-    const setActive = playerSource.indexOf("setActiveTrack(nextTrack);", active);
-    expect(active).toBeGreaterThan(-1);
-    expect(setActive).toBeGreaterThan(active);
+  it("ignores stale React status while native Media3 transitions are in flight", () => {
+    expect(playerSource).toContain("if (!nativeQueueConfiguredRef.current || playbackTransitionRef.current || playIntentRef.current !== null) return;");
+    expect(playerSource).toContain("mediaItemIndex?: number");
+    expect(playerSource).toContain("const nextTrack = Number.isInteger(index) && index >= 0 ? nativeQueueTracksRef.current[index] : undefined;");
+    expect(playerSource).not.toContain("finishTrackRef");
   });
 
   it("scales the main artwork only from stable playback intent, not track-change animation", () => {

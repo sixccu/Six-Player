@@ -370,18 +370,71 @@ class OneAudioMetadataPackage : ReactPackage {
 `;
 
 function patchExpoAudioPlayer(projectRoot) {
-  const playerPath = path.join(
-    projectRoot,
-    "node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlayer.kt",
-  );
-  if (!fs.existsSync(playerPath)) return;
-  let source = fs.readFileSync(playerPath, "utf8");
-  const oldValue = "    .setAudioAttributes(AudioAttributes.DEFAULT, false)\n";
-  const newValue = oldValue + "    .setWakeMode(C.WAKE_MODE_LOCAL)\n";
-  if (!source.includes(newValue) && source.includes(oldValue)) {
-    source = source.replace(oldValue, newValue);
-    fs.writeFileSync(playerPath, source);
+  const playerPath = path.join(projectRoot, "node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlayer.kt");
+  const modulePath = path.join(projectRoot, "node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt");
+  if (!fs.existsSync(playerPath) || !fs.existsSync(modulePath)) return;
+  let player = fs.readFileSync(playerPath, "utf8");
+  let module = fs.readFileSync(modulePath, "utf8");
+  const patch = (source, oldValue, newValue) => source.includes(newValue) ? source : source.includes(oldValue) ? source.replace(oldValue, newValue) : source;
+  player = patch(player, 'import android.content.Context\n', 'import android.content.Context\nimport android.content.Intent\n');
+  player = patch(player, '    .setAudioAttributes(AudioAttributes.DEFAULT, false)\n', '    .setAudioAttributes(AudioAttributes.DEFAULT, false)\n    .setWakeMode(C.WAKE_MODE_LOCAL)\n');
+  player = patch(player, '  fun setMediaSource(source: MediaSource) {\n    ref.setMediaSource(source)\n    ref.prepare()\n    startUpdating()\n  }\n', `  fun setMediaSource(source: MediaSource) {
+    ref.setMediaSource(source)
+    ref.repeatMode = Player.REPEAT_MODE_OFF
+    ref.prepare()
+    startUpdating()
   }
+
+  /** Queue owned by the same ExoPlayer instance as expo-audio. */
+  fun setNativeQueue(queueJson: String, startIndex: Int, repeatMode: Int) {
+    val queue = org.json.JSONArray(queueJson)
+    val items = mutableListOf<MediaItem>()
+    for (index in 0 until queue.length()) {
+      val entry = queue.optJSONObject(index) ?: continue
+      val uri = entry.optString("uri", "")
+      if (uri.isBlank()) continue
+      val metadata = androidx.media3.common.MediaMetadata.Builder()
+        .setTitle(entry.optString("title", "Six Player"))
+        .setArtist(entry.optString("artist", ""))
+        .setAlbumTitle(entry.optString("album", "Six Player"))
+        .apply {
+          val artwork = entry.optString("artwork", "")
+          if (artwork.isNotBlank()) setArtworkUri(android.net.Uri.parse(artwork))
+        }
+        .build()
+      items.add(MediaItem.Builder().setMediaId(entry.optString("id", index.toString())).setUri(uri).setMediaMetadata(metadata).build())
+    }
+    if (items.isEmpty()) return
+    ref.setMediaItems(items, startIndex.coerceIn(0, items.lastIndex), 0L)
+    ref.repeatMode = when (repeatMode) { 1 -> Player.REPEAT_MODE_ONE; 2 -> Player.REPEAT_MODE_ALL; else -> Player.REPEAT_MODE_OFF }
+    ref.prepare()
+    startUpdating()
+  }
+`);
+  player = patch(player, '      "didJustFinish" to (ref.playbackState == Player.STATE_ENDED),\n', '      "didJustFinish" to (ref.playbackState == Player.STATE_ENDED),\n      "mediaItemIndex" to ref.currentMediaItemIndex,\n      "mediaItemUri" to (ref.currentMediaItem?.localConfiguration?.uri?.toString() ?: ""),\n');
+  player = patch(player, '    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {\n      playerScope.launch {\n', `    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+      val itemMetadata = mediaItem?.mediaMetadata
+      if (itemMetadata != null) {
+        context.sendBroadcast(Intent("com.app.onemusicplayer.NATIVE_QUEUE_METADATA").apply {
+          setPackage(context.packageName)
+          putExtra("title", itemMetadata.title?.toString() ?: "Six Player")
+          putExtra("artist", itemMetadata.artist?.toString() ?: "")
+          putExtra("album", itemMetadata.albumTitle?.toString() ?: "Six Player")
+          putExtra("oneTrackId", mediaItem.mediaId)
+          putExtra("artworkUri", itemMetadata.artworkUri?.toString() ?: "")
+          putExtra("duration", if (ref.duration == C.TIME_UNSET) 0.0 else ref.duration / 1000.0)
+        })
+      }
+      playerScope.launch {
+`);
+  module = patch(module, '      Function("replace") { player: AudioPlayer, source: AudioSource ->\n', `      Function("setNativeQueue") { player: AudioPlayer, queueJson: String, startIndex: Int, repeatMode: Int ->
+        runOnMain { player.setNativeQueue(queueJson, startIndex, repeatMode) }
+      }
+
+      Function("replace") { player: AudioPlayer, source: AudioSource ->
+`);
+  fs.writeFileSync(playerPath, player);
+  fs.writeFileSync(modulePath, module);
 }
 
 function patchMediaControlService(projectRoot) {
@@ -393,12 +446,38 @@ function patchMediaControlService(projectRoot) {
 
   let source = fs.readFileSync(servicePath, "utf8");
   let changed = false;
+  const normalizedSource = source.replace(
+    /(import android\.content\.IntentFilter\n[\s\S]*?)import android\.content\.IntentFilter\n/,
+    "$1",
+  );
+  if (normalizedSource !== source) {
+    source = normalizedSource;
+    changed = true;
+  }
   const apply = (oldValue, newValue) => {
     if (source.includes(newValue)) return;
     if (!source.includes(oldValue)) return;
     source = source.replace(oldValue, newValue);
     changed = true;
   };
+  apply('    private const val EMPTY_MEDIA_ROOT_ID = "empty_root"\n', '    private const val EMPTY_MEDIA_ROOT_ID = "empty_root"\n    private const val ACTION_NATIVE_QUEUE_METADATA = "com.app.onemusicplayer.NATIVE_QUEUE_METADATA"\n');
+  apply('  private var compactCapabilities: List<String>? = null\n', `  private var compactCapabilities: List<String>? = null
+  private val nativeQueueMetadataReceiver = object : BroadcastReceiver() {
+    override fun onReceive(context: Context?, intent: Intent?) {
+      if (intent?.action != ACTION_NATIVE_QUEUE_METADATA) return
+      val metadata = hashMapOf<String, Any>()
+      intent.getStringExtra("title")?.let { metadata["title"] = it }
+      intent.getStringExtra("artist")?.let { metadata["artist"] = it }
+      intent.getStringExtra("album")?.let { metadata["album"] = it }
+      intent.getStringExtra("oneTrackId")?.let { metadata["oneTrackId"] = it }
+      intent.getStringExtra("artworkUri")?.let { uri -> if (uri.isNotBlank()) metadata["artwork"] = hashMapOf<String, Any>("uri" to uri) }
+      metadata["duration"] = intent.getDoubleExtra("duration", 0.0)
+      if (metadata["title"] != null) updateMetadata(metadata)
+    }
+  }
+`);
+  apply('      registerMediaActionReceiver()\n', '      registerMediaActionReceiver()\n      if (Build.VERSION.SDK_INT >= 33) registerReceiver(nativeQueueMetadataReceiver, IntentFilter(ACTION_NATIVE_QUEUE_METADATA), RECEIVER_NOT_EXPORTED) else registerReceiver(nativeQueueMetadataReceiver, IntentFilter(ACTION_NATIVE_QUEUE_METADATA))\n');
+  apply('    unregisterReceiver(mediaActionReceiver)\n', '    unregisterReceiver(mediaActionReceiver)\n    try { unregisterReceiver(nativeQueueMetadataReceiver) } catch (_: Exception) {}\n');
   apply("import android.os.IBinder\n", "import android.os.IBinder\nimport android.os.PowerManager\n");
   apply(
     "  private var currentPlaybackRate = 1.0f // Default 1.0x speed\n",

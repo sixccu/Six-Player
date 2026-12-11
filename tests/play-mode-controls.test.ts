@@ -21,7 +21,7 @@ describe("play mode controls", () => {
     expect(getTrackEndAction("auto", false)).toBe("next");
     expect(getTrackEndAction("repeat", true)).toBe("repeat");
     expect(getTrackEndAction("repeat", false)).toBe("repeat");
-    expect(playerSource).toContain("getTrackEndAction(playMode)");
+    expect(playerSource).toContain("const nativeRepeatMode = mode === \"repeat\" ? 1 : mode === \"auto\" ? 2 : 0;");
     expect(playerSource).toContain('<DpiScaledIcon name="repeat" size={19}');
     expect(playerSource).toContain('{playMode === "repeat" && <DpiScaledText style={[styles.repeatOneBadge');
     expect(playerSource).toContain(">1</DpiScaledText>");
@@ -45,11 +45,11 @@ describe("play mode controls", () => {
     expect(playerSource).toContain("options.resumePosition && playbackResumeRef.current?.trackId === track.id");
   });
 
-  it("uses the same clean transition path for repeat and automatic next", () => {
-    expect(playerSource).toContain('if (endAction === "repeat")');
-    expect(playerSource).toContain('else if (endAction === "next")');
-    expect(playerSource).toContain("void skipRef.current(1, false)");
-    expect(playerSource).toContain("activeTrackRef.current = nextTrack;");
+  it("delegates repeat and automatic next to the native Media3 queue", () => {
+    expect(playerSource).toContain("setNativeQueue");
+    expect(playerSource).toContain("const nativeRepeatMode = mode === \"repeat\" ? 1 : mode === \"auto\" ? 2 : 0;");
+    expect(playerSource).toContain("nativeQueueConfiguredRef.current = true;");
+    expect(playerSource).not.toContain("finishTrackRef");
   });
 
   it("keeps previous-track navigation reversible while shuffle avoids the current song", () => {

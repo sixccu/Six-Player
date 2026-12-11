@@ -116,12 +116,13 @@ describe("media control lifecycle", () => {
   });
 
   it("does not advance active track state before native source readiness", () => {
-    const replace = playerSource.indexOf("replace: () => audioPlayer.replace({ uri })");
+    const replace = playerSource.indexOf("replace: () => { if (!nativeQueue) audioPlayer.replace({ uri }); }");
     const ready = playerSource.indexOf("if (!sourceReady) throw");
     const active = playerSource.indexOf("activeTrackRef.current = nextTrack;", ready);
     const playConfirmation = playerSource.indexOf("if (shouldPlay && autoPlayAllowed() && !(await playAudioWithRetry", ready);
     const metadata = playerSource.indexOf("syncMediaSessionRef.current();", playConfirmation);
     expect(replace).toBeGreaterThan(-1);
+    expect(playerSource).toContain("setNativeQueue");
     expect(ready).toBeGreaterThan(replace);
     expect(active).toBeGreaterThan(ready);
     expect(playConfirmation).toBeGreaterThan(active);
