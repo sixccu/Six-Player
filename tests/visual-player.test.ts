@@ -66,7 +66,7 @@ describe("player visual motion", () => {
   });
 
   it("uses panel gestures and keeps track metadata clear of the action buttons", () => {
-    expect(playerSource).toContain("styles.playerControlRow, { zIndex: 6, top: playerLayout.transportTop");
+    expect(playerSource).toContain("styles.playerControlRow, { opacity: panelMode ? lyricsControlsOpacity : 1, zIndex: 6, top: playerLayout.transportTop");
     expect(playerSource).toContain("styles.playerUtilityActions");
     expect(playerSource).toContain("styles.playerMetaBlock, { top: playerLayout.metaTop");
     expect(playerSource).toContain("const desktopPanelLeft = isLandscape ? playerLayout.panelLeft");

@@ -429,10 +429,15 @@ function patchMediaControlService(projectRoot) {
     /\n\s+override fun onTaskRemoved\(rootIntent: Intent\?\) \{[\s\S]*?\n\s+\}\n(?=\s+override fun onDestroy)/,
     "\n",
   );
+  const taskRemovalShutdown = withoutTaskRemoval.replace(
+    "\n  override fun onDestroy() {",
+    `\n  override fun onTaskRemoved(rootIntent: Intent?) {\n    try {\n      currentPlaybackState = PlaybackStateCompat.STATE_STOPPED\n      currentPosition = 0L\n      updatePlaybackState()\n      sendEventToModule("stop", null)\n      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {\n        stopForeground(STOP_FOREGROUND_REMOVE)\n      } else {\n        @Suppress("DEPRECATION")\n        stopForeground(true)\n      }\n      notificationManager.cancel(NOTIFICATION_ID)\n      isForegroundService = false\n      stopSelf()\n    } catch (e: Exception) {\n      println("one: failed to stop after task removal: $e")\n    }\n    super.onTaskRemoved(rootIntent)\n  }\n\n  override fun onDestroy() {`,
+  );
   if (withoutTaskRemoval !== source) {
     source = withoutTaskRemoval;
     changed = true;
   }
+  source = taskRemovalShutdown;
   const stickySource = source.replace(/return START_NOT_STICKY/g, "return START_STICKY");
   if (stickySource !== source) {
     source = stickySource;
