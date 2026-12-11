@@ -13,15 +13,17 @@ describe("round three fixes", () => {
   });
 
   it("centers active lyrics without clipping the enlarged line", () => {
-    expect(lyrics).toContain('textAlign: "center"');
+    expect(lyrics).toContain('textAlign: "left"');
     expect(lyrics).toContain("overflow: \"visible\"");
-    expect(lyrics).toContain("paddingHorizontal: 10");
+    expect(lyrics).toContain("paddingHorizontal: 0");
   });
 
   it("hides panel controls after inactivity and reveals them on touch", () => {
     expect(player).toContain("lyricsControlsOpacity");
     expect(player).toContain("opacity: panelMode ? lyricsControlsOpacity : 1");
     expect(player).toContain("<Animated.View onTouchStart={beginLyricsControlTouch}");
+    expect(player).toContain("pointerEvents={panelUiVisible ? \"auto\" : \"none\"}");
+    expect(player).toContain("const EQUALIZER_SYMBOL = USER_LOGO;");
     expect(player).not.toContain("playerPanelBody: { position: \"absolute\", overflow: \"hidden\" }");
     expect(player).toContain("onTouchStart={beginLyricsControlTouch}");
     expect(player).toContain("setTimeout(() => {");

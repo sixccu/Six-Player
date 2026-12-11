@@ -87,7 +87,7 @@ function DpiScaledIcon({ size = 24, ...props }: ComponentProps<typeof MaterialIc
 }
 
 const USER_LOGO = require("../../assets/images/icon.png");
-const EQUALIZER_SYMBOL = require("../../assets/images/android_icon_monochrome.png");
+const EQUALIZER_SYMBOL = USER_LOGO;
 const APP_LOGO_ASSET = Asset.fromModule(USER_LOGO);
 const APP_LOGO_URI = APP_LOGO_ASSET.localUri ?? APP_LOGO_ASSET.uri;
 
@@ -1135,8 +1135,9 @@ export default function HomeScreen() {
       const wasConnected = audioRouteConnectedRef.current;
       audioRouteConnectedRef.current = connected;
       if (!connected && wasConnected && statusRef.current.playing) {
-        backgroundPlaybackIntentRef.current = false;
-        audioPlayer.pause();
+        // Screen lock and Bluetooth handoff can briefly report a disconnected
+        // route. Background playback must not be paused by that transient event.
+        backgroundPlaybackIntentRef.current = true;
       }
     };
     const subscription = DeviceEventEmitter.addListener("oneAudioRouteChanged", applyRoute);
@@ -1243,8 +1244,11 @@ export default function HomeScreen() {
         void savePlaybackResume();
         syncMediaSessionRef.current();
       }
-      if (nextState === "background" && statusRef.current?.playing) {
+      if (nextState === "background" && (statusRef.current?.playing || backgroundPlaybackIntentRef.current)) {
+        backgroundPlaybackIntentRef.current = true;
+        void setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: "doNotMix", interruptionModeAndroid: "doNotMix" }).catch(() => undefined);
         void setIsAudioActiveAsync(true).catch(() => undefined);
+        audioPlayer.play();
       }
       if (nextState === "active") {
         const liveTrack = audioSourceTrackRef.current;
@@ -2540,7 +2544,7 @@ export default function HomeScreen() {
               style={{ position: "absolute", top: Math.max(8, insets.top + 4), left: (layoutWidth - 38) / 2, width: 38, height: 5, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.58)", zIndex: 12 }}
             />
           )}
-          <Animated.View pointerEvents={panelUiVisible && !panelMode ? "auto" : "none"} style={[styles.playerPanelHeaderBar, panelMode && { opacity: 0 }, { top: playerLayout.headerTop, height: playerLayout.headerHeight, left: desktopPanelLeft, right: desktopPanelRight, flexDirection: isLandscape ? "column" : "row", alignItems: isLandscape ? "stretch" : "center", justifyContent: isLandscape ? "center" : "flex-start", gap: isLandscape ? 3 : 6, opacity: panelReveal }]}>
+          <Animated.View pointerEvents={panelUiVisible ? "auto" : "none"} style={[styles.playerPanelHeaderBar, { opacity: panelMode ? lyricsControlsOpacity : panelReveal, top: playerLayout.headerTop, height: playerLayout.headerHeight, left: desktopPanelLeft, right: desktopPanelRight, flexDirection: isLandscape ? "column" : "row", alignItems: isLandscape ? "stretch" : "center", justifyContent: isLandscape ? "center" : "flex-start", gap: isLandscape ? 3 : 6 }]}>
             {!isLandscape && <View style={[styles.playerPanelHeaderCoverSlot, { height: playerLayout.headerHeight }]} />}
             {!isLandscape && <View style={styles.playerPanelHeaderText}>
               <DpiScaledText numberOfLines={1} style={styles.playerPanelHeaderTitle}>{activeTrack.title}</DpiScaledText>
@@ -2629,10 +2633,10 @@ export default function HomeScreen() {
             {progressControl}
           </Animated.View>}
           {!isLandscape && (
-            <View pointerEvents="none" style={{ position: "absolute", top: playerLayout.equalizerTop, left: playerLayout.contentLeft, right: playerLayout.contentRight, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 * dpiScale, transform: [{ scale: dpiScale }], zIndex: 6 }}>
+            <Animated.View pointerEvents="none" style={{ position: "absolute", top: playerLayout.equalizerTop - 3 * dpiScale, left: playerLayout.contentLeft, right: playerLayout.contentRight, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 * dpiScale, opacity: panelMode ? lyricsControlsOpacity : 1, transform: [{ scale: dpiScale }], zIndex: 6 }}>
               <Image source={EQUALIZER_SYMBOL} style={{ width: 11, height: 11, opacity: 0.58 }} resizeMode="contain" />
               <DpiScaledText style={styles.equalizerLabel}>Six equalizer</DpiScaledText>
-            </View>
+            </Animated.View>
           )}
           {<Animated.View onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} style={[styles.playerControlRow, { opacity: panelMode ? lyricsControlsOpacity : 1, zIndex: 6, top: playerLayout.transportTop, left: playerLayout.contentLeft, right: isLandscape ? landscapeControlRight : playerLayout.contentRight, transform: [{ scale: dpiScale }] }]} accessibilityLabel="Controles de reprodução">
             <Pressable onPress={() => skipRef.current(-1, false)} style={({ pressed }) => [styles.playerTransportButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Faixa anterior"><TransportGlyph direction="previous" /></Pressable>

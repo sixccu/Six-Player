@@ -278,7 +278,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
 const styles = StyleSheet.create({
   // Sem recorte horizontal: a linha ativa cresce 3% e precisa de folga nos dois lados.
   container: { flex: 1, minHeight: 0, paddingHorizontal: 22, paddingTop: 20, overflow: "visible" },
-  compactContainer: { paddingHorizontal: 18, paddingTop: 0, overflow: "visible" },
+  compactContainer: { paddingHorizontal: 0, paddingTop: 0, overflow: "visible" },
   compactLoading: { flex: 1 },
   compactEmptyState: { flex: 0, alignItems: "flex-start", justifyContent: "flex-start", paddingHorizontal: 4, paddingVertical: 8, gap: 5 },
   retryButton: { marginTop: 5, borderWidth: 1, borderRadius: 15, paddingHorizontal: 13, paddingVertical: 7 },
@@ -295,8 +295,8 @@ const styles = StyleSheet.create({
   // O tamanho da fonte e a altura da linha nunca mudam quando a linha fica
   // ativa: só a escala/opacidade animam, então o layout não recalcula e o
   // texto não "treme" ao centralizar.
-  line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32, fontWeight: "700", textAlign: "center", flexShrink: 1, includeFontPadding: false, paddingHorizontal: 10 },
-  compactLine: { fontSize: 25, lineHeight: 35, textAlign: "center" },
+  line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32, fontWeight: "700", textAlign: "left", flexShrink: 1, includeFontPadding: false, paddingHorizontal: 0 },
+  compactLine: { fontSize: 25, lineHeight: 35, textAlign: "left" },
   emptyState: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 22, gap: 10 },
   emptyTitle: { color: "#fff", fontSize: 17, fontWeight: "800", textAlign: "center" },
   emptyText: { color: "rgba(255,255,255,0.52)", fontSize: 13, textAlign: "center" },
