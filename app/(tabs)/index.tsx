@@ -6,6 +6,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as ImagePicker from "expo-image-picker";
 import { Asset } from "expo-asset";
 import Constants from "expo-constants";
+import * as IntentLauncher from "expo-intent-launcher";
 import * as NavigationBar from "expo-navigation-bar";
 import { setAudioModeAsync, setIsAudioActiveAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
@@ -86,6 +87,7 @@ function DpiScaledIcon({ size = 24, ...props }: ComponentProps<typeof MaterialIc
 }
 
 const USER_LOGO = require("../../assets/images/icon.png");
+const EQUALIZER_SYMBOL = require("../../assets/images/android_icon_monochrome.png");
 const APP_LOGO_ASSET = Asset.fromModule(USER_LOGO);
 const APP_LOGO_URI = APP_LOGO_ASSET.localUri ?? APP_LOGO_ASSET.uri;
 
@@ -165,15 +167,14 @@ async function openBackgroundPlaybackSettings() {
   if (Platform.OS !== "android") return;
   const packageName = Constants.expoConfig?.android?.package ?? "com.app.onemusicplayer";
   try {
-    await Linking.sendIntent("android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", [{ key: "android.intent.extra.PACKAGE_NAME", value: packageName }]);
+    // Android só abre o diálogo nativo quando o pacote é enviado como URI
+    // package:, não como extra. IntentLauncher preserva essa data URI.
+    await IntentLauncher.startActivityAsync("android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", {
+      data: `package:${packageName}`,
+    });
   } catch {
-    // Alguns aparelhos escondem o diálogo direto: cai na lista de otimização.
-    try {
-      await Linking.sendIntent("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS");
-    } catch {
-      // Sem a permissão declarada o Android recusa a intent; a reprodução
-      // normal continua funcionando, só sem a isenção de bateria.
-    }
+    // O pedido é opcional: se o fabricante não suportar a tela nativa, não
+    // redirecionamos o usuário para Configurações manualmente.
   }
 }
 
@@ -1613,9 +1614,9 @@ export default function HomeScreen() {
     const favoriteTracks = visibleTracks.filter((track) => favoriteTrackIds.includes(track.id));
     return [
       { id: "all", title: "Músicas", subtitle: `${visibleTracks.length} faixas`, tracks: visibleTracks, icon: "library-music" },
-      ...(favoriteTracks.length > 0 ? [{ id: "favorites", title: "Favoritas", subtitle: `${favoriteTracks.length} salvas`, tracks: favoriteTracks, icon: "star" as const }] : []),
+      { id: "favorites", title: "Favoritas", subtitle: `${favoriteTracks.length} salvas`, tracks: favoriteTracks, icon: "star" as const },
       ...albumFolders,
-      ...(trashTracks.length > 0 ? [{ id: "trash", title: "Lixeira", subtitle: `${trashTracks.length} ${trashTracks.length === 1 ? "faixa" : "faixas"}`, tracks: trashTracks, icon: "delete" as const }] : []),
+      { id: "trash", title: "Lixeira", subtitle: `${trashTracks.length} ${trashTracks.length === 1 ? "faixa" : "faixas"}`, tracks: trashTracks, icon: "delete" as const },
     ];
   }, [favoriteTrackIds, tracks, trash, visibleTracks]);
 
@@ -2629,7 +2630,7 @@ export default function HomeScreen() {
           </View>}
           {!isLandscape && (
             <View pointerEvents="none" style={{ position: "absolute", top: playerLayout.equalizerTop, left: playerLayout.contentLeft, right: playerLayout.contentRight, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 * dpiScale, transform: [{ scale: dpiScale }], zIndex: 6 }}>
-              <Image source={USER_LOGO} style={{ width: 13, height: 13, opacity: 0.5 }} resizeMode="contain" />
+              <Image source={EQUALIZER_SYMBOL} style={{ width: 11, height: 11, opacity: 0.58 }} resizeMode="contain" />
               <DpiScaledText style={styles.equalizerLabel}>Six equalizer</DpiScaledText>
             </View>
           )}
@@ -2675,8 +2676,8 @@ export default function HomeScreen() {
           {activeListMode && <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} pointerEvents="auto" style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 3, opacity: playerListReveal, transform: [{ translateY: playerListReveal.interpolate({ inputRange: [0, 1], outputRange: [playerLayout.height * 0.12, 0] }) }] }]}>
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.playerMusicPanel}>
               <DpiScaledText style={styles.playerPanelEyebrow}>{activeListMode === "playlist" ? "PLAYLIST" : "MÚSICAS"}</DpiScaledText>
-              <DpiScaledText numberOfLines={1} style={styles.playerPanelTitle}>{activeListMode === "playlist" ? (selectedFolder?.title ?? "Pasta atual") : "Todas as músicas"}</DpiScaledText>
-              {(activeListMode === "playlist" ? (selectedFolder && selectedFolder.id !== "trash" ? selectedFolder.tracks : visibleTracks) : visibleTracks).map((track) => <Pressable key={track.id} onPress={() => { void playTrack(track, { openPlayer: false, autoPlay: true }); }} style={({ pressed }) => [styles.playerMusicRow, pressed && styles.playerMusicRowPressed]} accessibilityRole="button" accessibilityLabel={`Tocar ${track.title}`}>
+              <DpiScaledText numberOfLines={1} style={styles.playerPanelTitle}>{activeListMode === "playlist" && selectedFolder && selectedFolder.id !== "trash" && (selectedFolder.id !== "favorites" || selectedFolder.tracks.length > 0) ? selectedFolder.title : "Todas as músicas"}</DpiScaledText>
+              {(activeListMode === "playlist" ? (selectedFolder && selectedFolder.id !== "trash" && (selectedFolder.id !== "favorites" || selectedFolder.tracks.length > 0) ? selectedFolder.tracks : visibleTracks) : visibleTracks).map((track) => <Pressable key={track.id} onPress={() => { void playTrack(track, { openPlayer: false, autoPlay: true }); }} style={({ pressed }) => [styles.playerMusicRow, pressed && styles.playerMusicRowPressed]} accessibilityRole="button" accessibilityLabel={`Tocar ${track.title}`}>
                 {track.coverUri ? <Image source={{ uri: track.coverUri }} style={styles.playerMusicThumb} resizeMode="cover" /> : <View style={styles.playerMusicThumbFallback}><DpiScaledIcon name="music-note" size={18} color="#fff" /></View>}
                 <View style={styles.playerMusicInfo}><DpiScaledText numberOfLines={1} style={styles.playerMusicTitle}>{track.title}</DpiScaledText><DpiScaledText numberOfLines={1} style={styles.playerMusicArtist}>{track.artist}</DpiScaledText></View>
                 {track.id === activeTrack.id && <DpiScaledIcon name="equalizer" size={18} color={wallpaperTheme.accentText} />}

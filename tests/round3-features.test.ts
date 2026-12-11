@@ -8,7 +8,8 @@ const metadataPlugin = readFileSync("plugins/with-one-audio-metadata.cjs", "utf8
 describe("round three fixes", () => {
   it("opens Android battery permission directly and returns to the app", () => {
     expect(player).toContain("android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS");
-    expect(player).toContain("android.intent.extra.PACKAGE_NAME");
+    expect(player).toContain("expo-intent-launcher");
+    expect(player).toContain("data: `package:${packageName}`");
   });
 
   it("centers active lyrics without clipping the enlarged line", () => {
@@ -25,8 +26,8 @@ describe("round three fixes", () => {
   });
 
   it("does not expose stale empty favorites or trash in the player playlist", () => {
-    expect(player).toContain("favoriteTracks.length > 0");
-    expect(player).toContain("trashTracks.length > 0");
+    expect(player).toContain("{ id: \"favorites\"");
+    expect(player).toContain("{ id: \"trash\"");
     expect(player).toContain('selectedFolder.id !== "trash"');
     expect(player).toContain('onLongPress={() => setSelectionFolder(folder)}');
     expect(player).toContain('{ openPlayer: false }');

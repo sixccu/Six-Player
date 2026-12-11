@@ -39,7 +39,6 @@ describe("round two fixes", () => {
 
   it("asks for background playback and keeps auto advance outside the app", () => {
     expect(playerSource).toContain('const BACKGROUND_PLAYBACK_PROMPT_KEY = "six.backgroundPlaybackPrompt.v2"');
-    expect(playerSource).toContain("IGNORE_BATTERY_OPTIMIZATION_SETTINGS");
     expect(playerSource).toContain("setInterval(");
     expect(playerSource).toContain("playModeRef.current");
   });
