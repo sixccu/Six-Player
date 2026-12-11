@@ -54,11 +54,11 @@ O workflow Android habilita cache Gradle e execução paralela limitada a dois w
 | `expo prebuild --platform android --no-install --clean` | Passou; serviço Kotlin gerado com chaves balanceadas e sem inserção no receiver |
 | `./gradlew assembleRelease` no sandbox | Bloqueado antes da compilação por ausência de Android SDK (`android/local.properties`/`ANDROID_HOME`); não foi erro do código Kotlin |
 | API publicada `/api/lyrics` | Duas consultas retornaram HTTP 200, provedor LRCLIB, letras sincronizadas (60 e 51 linhas) |
-| GitHub Actions | Build release, verificações do APK e upload do artefato passaram em 10 min 25 s |
+| GitHub Actions | Build release, verificações do APK e upload do artefato passaram em 6 min 30 s |
 
-A execução do GitHub Actions foi [48806775566](https://github.com/sixccu/Six-Player/actions/runs/48806775566), disparada pelo commit `43b351f`.
+A execução do GitHub Actions foi [48858830791](https://github.com/sixccu/Six-Player/actions/runs/48858830791), disparada pelo commit `1406152`.
 
-O APK gerado tem 33.353.697 bytes e SHA-256 `7a9641fb63c2c15f0168fd8c854aaf341e8987cfb94c8bc781e13175ea1429a9`. Esse hash foi conferido antes de substituir o APK versionado.
+O APK gerado tem 33.353.697 bytes e SHA-256 `a19c81929a2ddbe4c61467d59241836c1b38539c17cf931a4c1b113132b56102`. Esse hash foi conferido antes de substituir o APK versionado.
 
 ## Observações
 
