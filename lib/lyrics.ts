@@ -116,5 +116,5 @@ export function clearLyricsCache() {
   inFlightLookups.clear();
 }
 
-export { getActiveLyricIndex, getActiveLyricWordIndex, getLyricProgress, getNextLyricTimestamp, parseLrc, parsePlainLyrics } from "./lyrics-parser";
-export type { LyricsLine, LyricsWord } from "./lyrics-parser";
+export { getActiveLyricIndex, getActiveLyricWordIndex, getLyricProgress, getNextLyricTimestamp, getLyricKaraokeSegments, parseLrc, parsePlainLyrics } from "./lyrics-parser";
+export type { LyricsLine, LyricsWord, LyricKaraokeSegment } from "./lyrics-parser";

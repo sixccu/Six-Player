@@ -161,7 +161,9 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("targetOpacity");
     expect(lyricsSource).toContain("useLayoutEffect(() => {");
     expect(lyricsSource).not.toContain("setInterval");
-    expect(lyricsSource).toContain('<DpiScaledText dpiScale={dpiScale} textBreakStrategy="simple" style={[styles.line, compact && styles.compactLine]}>{line.text}</DpiScaledText>');
+    expect(lyricsSource).toContain('<KaraokeText segments={karaokeSegments} dpiScale={dpiScale} style={[styles.line, compact && styles.compactLine]} />');
+    expect(lyricsSource).toContain("getLyricKaraokeSegments(lines, index, currentTime)");
+    expect(lyricsSource).toContain('textBreakStrategy="simple"');
     expect(lyricsSource).toContain("ReanimatedAnimated.View style={[styles.lineMotion, opacityStyle]}");
     expect(lyricsSource).not.toContain("getNextLyricTimestamp");
     expect(lyricsSource).not.toContain("LineSweepText");
@@ -201,7 +203,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("{lyricsViewActive && <ActiveLyricsPanel");
     expect(playerSource).not.toContain("lyricsAudioClock");
     expect(playerSource).not.toContain("audioClock={lyricsAudioClock}");
-    expect(lyricsSource).toContain("compactContainer: { paddingHorizontal: 0");
+    expect(lyricsSource).toContain("compactContainer: { paddingHorizontal: 8, paddingTop: 0, overflow: \"visible\" }");
     expect(lyricsSource).toContain("includeFontPadding: false");
     expect(lyricsSource).toContain('textBreakStrategy="simple"');
     expect(lyricsSource).toContain("lineHeight: 32");

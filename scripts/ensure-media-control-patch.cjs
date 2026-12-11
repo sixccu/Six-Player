@@ -53,13 +53,11 @@ const hasCompleteActionWhitelist =
   !source.includes('"shuffle"');
 const hasBackgroundSafeLifecycle =
   source.includes("return START_STICKY") &&
-  source.includes("onTaskRemoved(rootIntent: Intent?)") &&
-  source.includes("sendEventToModule(\"stop\", null)") &&
-  source.includes("STOP_FOREGROUND_REMOVE") &&
+  !source.includes("override fun onTaskRemoved(rootIntent: Intent?)") &&
   !source.includes("START_NOT_STICKY");
 if (!hasValidActionFallback) missing.push("valid getAvailableActions fallback");
 if (!hasCompleteActionWhitelist) missing.push("complete notification action whitelist");
-if (!hasBackgroundSafeLifecycle) missing.push("background-safe sticky service lifecycle");
+if (!hasBackgroundSafeLifecycle) missing.push("sticky service lifecycle without recent-task shutdown");
 if (missing.length > 0) {
   throw new Error(`expo-media-control native patch incomplete; missing: ${missing.join(", ")}`);
 }

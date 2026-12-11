@@ -8,12 +8,11 @@ const MAX_LINE_TRANSITION_MS = 900;
  * Cascata das letras.
  *
  * Quando uma linha vira a linha ativa (vai para o centro/topo), as linhas de
- * baixo sobem atrasadas: a linha 2 chega 1 ms depois, a linha 3 depois 2 ms,
- * a linha 4 depois 3 ms e assim por diante. Quanto mais longe do centro,
- * mais atrasada a linha sobe.
+ * baixo sobem em sequência perceptível, com incrementos curtos para preservar
+ * a sincronização musical. Quanto mais longe do centro, mais tarde a linha sobe.
  */
-export const LYRICS_CASCADE_STEP_MS = 1;
-export const LYRICS_CASCADE_MAX_MS = 40;
+export const LYRICS_CASCADE_STEP_MS = 60;
+export const LYRICS_CASCADE_MAX_MS = 360;
 /** Quanto a linha sobe ao assentar (dp). */
 export const LYRICS_CASCADE_RISE = 14;
 export const LYRICS_CASCADE_DURATION_MS = 420;
@@ -37,7 +36,7 @@ export function getLyricsTransitionDuration(lineIndex: number): number {
   return Math.min(FIRST_LINE_TRANSITION_MS + safeIndex * PER_LINE_TRANSITION_INCREMENT_MS, MAX_LINE_TRANSITION_MS);
 }
 
-/** Atraso da cascata: 1 ms para cada linha de distância até a linha ativa. */
+/** Atraso da cascata: 60 ms para cada linha de distância até a linha ativa. */
 export function getLyricsCascadeDelay(distance: number, stepMs = LYRICS_CASCADE_STEP_MS) {
   const safeDistance = Number.isFinite(distance) ? Math.max(0, Math.floor(distance)) : 0;
   const safeStep = Number.isFinite(stepMs) ? Math.max(0, stepMs) : 0;

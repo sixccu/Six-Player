@@ -37,11 +37,10 @@ describe("round three fixes", () => {
     expect(player).toContain('{ openPlayer: false }');
   });
 
-  it("stops native playback when the Android task is removed", () => {
-    expect(metadataPlugin).toContain("override fun onTaskRemoved(rootIntent: Intent?)");
-    expect(metadataPlugin).toContain('sendEventToModule("stop", null)');
-    expect(metadataPlugin).toContain("stopSelf()");
-    expect(metadataPlugin).toContain("STOP_FOREGROUND_REMOVE");
+  it("does not stop native playback when the Android task is removed", () => {
+    expect(metadataPlugin).toContain("Recent-app removal must not be treated as an explicit stop request.");
+    expect(metadataPlugin).toContain("const withoutTaskRemoval = source.replace(");
+    expect(metadataPlugin).not.toContain("stop after task removal");
   });
 
   it("reconciles the active native source when the app becomes active", () => {

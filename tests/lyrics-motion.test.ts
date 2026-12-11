@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getLyricsBottomPadding, getLyricsScrollTarget, getLyricsTransitionDuration, LYRICS_FOCUS_RATIO } from "../lib/lyrics-motion";
+import { getLyricsBottomPadding, getLyricsCascadeDelay, getLyricsScrollTarget, getLyricsTransitionDuration, LYRICS_CASCADE_MAX_MS, LYRICS_CASCADE_STEP_MS, LYRICS_FOCUS_RATIO } from "../lib/lyrics-motion";
 
 describe("lyrics motion", () => {
   it("keeps the active line near the very top of the lyrics viewport", () => {
@@ -24,5 +24,13 @@ describe("lyrics motion", () => {
     expect(durations.every((duration, index) => index === 0 || duration > durations[index - 1])).toBe(true);
     expect(getLyricsTransitionDuration(-1)).toBe(360);
     expect(getLyricsTransitionDuration(100)).toBe(900);
+  });
+
+  it("uses a visible stagger between lines without letting distant lines lag indefinitely", () => {
+    expect(LYRICS_CASCADE_STEP_MS).toBeGreaterThanOrEqual(50);
+    expect(getLyricsCascadeDelay(1)).toBe(60);
+    expect(getLyricsCascadeDelay(3)).toBe(180);
+    expect(getLyricsCascadeDelay(20)).toBe(LYRICS_CASCADE_MAX_MS);
+    expect(LYRICS_CASCADE_MAX_MS).toBeLessThanOrEqual(420);
   });
 });

@@ -53,6 +53,9 @@ describe("media control lifecycle", () => {
     expect(patchSource).not.toMatch(/^\+.*START_NOT_STICKY/m);
     expect(patchSource).not.toMatch(/^\+.*PlaybackStateCompat\.ACTION_REWIND\s+or/m);
     expect(patchSource).not.toMatch(/^\+.*"setRating" -> PlaybackStateCompat\.ACTION_SET_RATING/m);
+    expect(pluginSource).not.toContain("taskRemovalShutdown");
+    expect(pluginSource).not.toContain("failed to stop after task removal");
+    expect(pluginSource).toContain("Recent-app removal must not be treated as an explicit stop request.");
   });
 
   it("initializes one session and one listener independently of track changes", () => {
@@ -63,8 +66,9 @@ describe("media control lifecycle", () => {
     expect(playerSource).toContain('event.command === mediaControl.Command.PLAY || command === "play"');
     expect(playerSource).toContain('event.command === mediaControl.Command.PAUSE || command === "pause"');
     expect(playerSource).toContain('event.command === mediaControl.Command.STOP || command === "stop"');
-    expect(playerSource).toContain('debugMediaControl("initialized from clean notification state")');
-    expect(playerSource).toContain('debugMediaControl("disabled")');
+    expect(playerSource).toContain('debugMediaControl("native media session reused or enabled")');
+    expect(playerSource).toContain("The screen owns its JS listener, not the foreground media session.");
+    expect(playerSource).not.toContain("disableMediaControls()");
     expect(playerSource).toContain("syncMediaSessionRef.current()");
     expect(playerSource).toContain("command received=");
     expect(playerSource).toContain("play/pause requested");
@@ -93,6 +97,7 @@ describe("media control lifecycle", () => {
     expect(pluginSource).toContain("!instance.isControlsEnabled");
     expect(pluginSource).toContain("handleMediaCommand(pending.first, pending.second)");
     expect(pluginSource).toContain("moduleInstance === this@ExpoMediaControlModule");
+    expect(pluginSource).toContain("foreground playback retained");
     expect(pluginSource).toContain("metadataGeneration");
     expect(pluginSource).toContain("notificationGeneration");
     expect(pluginSource).toContain("return@withContext");
@@ -154,6 +159,9 @@ describe("media control lifecycle", () => {
     expect(configSource).toMatch(/"WAKE_LOCK"/);
     expect(configSource).toMatch(/"MODIFY_AUDIO_SETTINGS"/);
     expect(configSource).toMatch(/"REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/);
+    expect(pluginSource).toContain("isIgnoringBatteryOptimizations");
+    expect(playerSource).toContain("backgroundPromptActionRef.current || backgroundPromptAnsweredRef.current");
+    expect(playerSource).toContain('android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS');
   });
 
   it("uses upward/downward vertical swipes on the cover for lyrics and collapse", () => {
@@ -228,13 +236,12 @@ describe("media control lifecycle", () => {
     expect(playerSource).not.toContain("playerDismissOffset.setValue(Math.max(0, gesture.translationY))");
   });
 
-  it("recreates the media notification from a clean session on initialization", () => {
-    const reset = playerSource.indexOf("disableMediaControls().catch(() => undefined)");
-    const enable = playerSource.indexOf("enableMediaControls({");
-    expect(reset).toBeGreaterThan(-1);
-    expect(enable).toBeGreaterThan(reset);
-    expect(playerSource).toContain('debugMediaControl("reset: previous media notification removed")');
-    expect(playerSource).toContain('debugMediaControl("initialized from clean notification state")');
+  it("preserves the native media session when the React screen is recreated", () => {
+    expect(playerSource).toContain("enableMediaControls({");
+    expect(playerSource).toContain('debugMediaControl("native media session reused or enabled")');
+    expect(playerSource).toContain("The screen owns its JS listener, not the foreground media session.");
+    expect(playerSource).not.toContain('debugMediaControl("reset: previous media notification removed")');
+    expect(playerSource).not.toContain('debugMediaControl("disabled before initialization completed")');
   });
 
   it("uses full-resolution local album art and removes glow around the player cover", () => {

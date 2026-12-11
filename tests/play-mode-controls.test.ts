@@ -22,6 +22,8 @@ describe("play mode controls", () => {
     expect(getTrackEndAction("repeat", true)).toBe("repeat");
     expect(getTrackEndAction("repeat", false)).toBe("repeat");
     expect(playerSource).toContain("const nativeRepeatMode = mode === \"repeat\" ? 1 : mode === \"auto\" ? 2 : 0;");
+    expect(playerSource).toContain('const queueTracks = mode === "off" ? [{ ...track, uri: resolvedUri }] : playlistTracks;');
+    expect(playerSource).toContain("ExoPlayer REPEAT_MODE_OFF still advances within a multi-item playlist.");
     expect(playerSource).toContain('<DpiScaledIcon name="repeat" size={19}');
     expect(playerSource).toContain('{playMode === "repeat" && <DpiScaledText style={[styles.repeatOneBadge');
     expect(playerSource).toContain(">1</DpiScaledText>");

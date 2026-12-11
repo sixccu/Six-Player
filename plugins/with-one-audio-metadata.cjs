@@ -286,6 +286,20 @@ class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) 
   }
 
   @ReactMethod
+  fun isIgnoringBatteryOptimizations(promise: Promise) {
+    try {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+        promise.resolve(true)
+        return
+      }
+      val powerManager = reactContext.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+      promise.resolve(powerManager.isIgnoringBatteryOptimizations(reactContext.packageName))
+    } catch (_: Exception) {
+      promise.resolve(false)
+    }
+  }
+
+  @ReactMethod
   fun getAudioRoute(promise: Promise) {
     try {
       promise.resolve(audioRouteMap())
@@ -502,22 +516,15 @@ function patchMediaControlService(projectRoot) {
     changed = true;
   }
 
-  // Keep this plugin idempotent: the same source is also represented by the
-  // checked-in pnpm patch for package managers that apply patchedDependencies.
+  // Recent-app removal must not be treated as an explicit stop request.
   const withoutTaskRemoval = source.replace(
     /\n\s+override fun onTaskRemoved\(rootIntent: Intent\?\) \{[\s\S]*?\n\s+\}\n(?=\s+override fun onDestroy)/,
     "\n",
-  );
-  const taskRemovalShutdown = withoutTaskRemoval.replace(
-    "\n  override fun onDestroy() {",
-    `\n  override fun onTaskRemoved(rootIntent: Intent?) {\n    try {\n      currentPlaybackState = PlaybackStateCompat.STATE_STOPPED\n      currentPosition = 0L\n      updatePlaybackState()\n      sendEventToModule("stop", null)\n      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {\n        stopForeground(STOP_FOREGROUND_REMOVE)\n      } else {\n        @Suppress("DEPRECATION")\n        stopForeground(true)\n      }\n      notificationManager.cancel(NOTIFICATION_ID)\n      isForegroundService = false\n      stopSelf()\n    } catch (e: Exception) {\n      println("one: failed to stop after task removal: $e")\n    }\n    super.onTaskRemoved(rootIntent)\n  }\n\n  override fun onDestroy() {`,
   );
   if (withoutTaskRemoval !== source) {
     source = withoutTaskRemoval;
     changed = true;
   }
-  if (taskRemovalShutdown !== source) changed = true;
-  source = taskRemovalShutdown;
   const stickySource = source.replace(/return START_NOT_STICKY/g, "return START_STICKY");
   if (stickySource !== source) {
     source = stickySource;
@@ -757,9 +764,24 @@ function patchMediaControlModule(projectRoot) {
     "        val instance = moduleInstance\n"
       + "        if (instance == null || !instance.isControlsEnabled) pendingMediaEvents.offer(Pair(command, data)) else instance.handleMediaCommand(command, data)\n",
   );
+  const keepMediaServiceOnBridgeDestroy = '    OnDestroy {\n      try {\n'
+    + '        // React bridge teardown is not an explicit request to stop audio.\n'
+    + '        isControlsEnabled = false\n'
+    + '        if (moduleInstance === this@ExpoMediaControlModule) moduleInstance = null\n'
+    + '        if (isServiceBound) {\n'
+    + '          try { appContext.reactContext?.unbindService(serviceConnection) } catch (_: Exception) { }\n'
+    + '          isServiceBound = false\n'
+    + '        }\n'
+    + '        mediaService = null\n'
+    + '        mediaSession = null\n'
+    + '        moduleScope.cancel()\n';
   apply(
     '    OnDestroy {\n      try {\n        if (isControlsEnabled) {\n          disableMediaControls()\n        }\n        moduleInstance = null\n        println("🤖 ExpoMediaControl module destroyed")\n',
-    '    OnDestroy {\n      try {\n        // A recreated React instance must not be cleared by the old instance\n        // during Android activity resume/reload.\n        if (moduleInstance === this@ExpoMediaControlModule) {\n          if (isControlsEnabled) {\n            disableMediaControls()\n          }\n          moduleInstance = null\n        }\n        println("🤖 ExpoMediaControl module destroyed")\n',
+    keepMediaServiceOnBridgeDestroy + '        println("🤖 ExpoMediaControl module destroyed; foreground playback retained")\n',
+  );
+  apply(
+    '    OnDestroy {\n      try {\n        if (isControlsEnabled) {\n          disableMediaControls()\n        }\n        println("🤖 ExpoMediaControl module destroyed and cleaned up")\n',
+    keepMediaServiceOnBridgeDestroy + '        println("🤖 ExpoMediaControl module destroyed; foreground playback retained")\n',
   );
   apply(
     '        moduleInstance = this@ExpoMediaControlModule\n        println("🤖 ExpoMediaControl module created")\n',

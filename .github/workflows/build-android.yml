@@ -4,6 +4,9 @@ on:
   pull_request:
   push:
     branches: ["main"]
+    paths-ignore:
+      - "one-release.apk"
+      - "RELATORIO_CORRECOES.md"
 permissions:
   contents: read
 # Um build novo cancela o anterior da mesma branch: menos fila, resultado mais rápido.
@@ -83,7 +86,7 @@ jobs:
         run: node scripts/ensure-media-control-patch.cjs
       - name: Build release APK
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon --stacktrace
+        run: ./gradlew assembleRelease --build-cache --parallel --max-workers=2 --no-daemon --stacktrace
         env:
           EXPO_PUBLIC_API_BASE_URL: ${{ vars.EXPO_PUBLIC_API_BASE_URL || vars.API_BASE_URL || vars.OAUTH_SERVER_URL || secrets.EXPO_PUBLIC_API_BASE_URL || secrets.API_BASE_URL || secrets.OAUTH_SERVER_URL || 'https://onelyrics-a5hzyfew.manus.space' }}
       - name: Verify final APK manifest permissions

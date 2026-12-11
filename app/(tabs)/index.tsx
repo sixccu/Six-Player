@@ -165,6 +165,12 @@ const BACKGROUND_PLAYBACK_PROMPT_KEY = "six.backgroundPlaybackPrompt.v2";
  */
 async function openBackgroundPlaybackSettings() {
   if (Platform.OS !== "android") return;
+  const nativeModule = NativeModules.OneAudioMetadata as { isIgnoringBatteryOptimizations?: () => Promise<boolean> } | undefined;
+  try {
+    if (await nativeModule?.isIgnoringBatteryOptimizations?.()) return;
+  } catch {
+    // Continue to the Android settings prompt when the optional query is unavailable.
+  }
   const packageName = Constants.expoConfig?.android?.package ?? "com.app.onemusicplayer";
   try {
     // Android só abre o diálogo nativo quando o pacote é enviado como URI
@@ -660,6 +666,8 @@ export default function HomeScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [backgroundPromptOpen, setBackgroundPromptOpen] = useState(false);
+  const backgroundPromptAnsweredRef = useRef(false);
+  const backgroundPromptActionRef = useRef(false);
   const [selectionFolder, setSelectionFolder] = useState<TrackFolder | null>(null);
   const [appWallpaper, setAppWallpaper] = useState<AppWallpaper | null>(null);
   const appWallpaperRef = useRef<AppWallpaper | null>(null);
@@ -1037,6 +1045,7 @@ export default function HomeScreen() {
   const playbackResumeRef = useRef<PlaybackResume | null>(null);
   const restoredPlaybackRef = useRef(false);
   const audioRouteConnectedRef = useRef(false);
+  const configureNativeQueueRef = useRef<(track: Track, resolvedUri: string, mode: PlaybackMode) => boolean>(() => false);
   const backgroundPlaybackIntentRef = useRef(false);
   statusRef.current = status;
   activeTrackRef.current = activeTrack;
@@ -1280,7 +1289,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     const current = activeTrackRef.current;
-    if (current?.uri && nativeQueueConfiguredRef.current) configureNativeQueue(current, current.uri, playMode);
+    if (current?.uri && nativeQueueConfiguredRef.current) configureNativeQueueRef.current(current, current.uri, playMode);
   }, [playMode]);
 
   useEffect(() => {
@@ -1446,9 +1455,19 @@ export default function HomeScreen() {
     if (Platform.OS !== "android") return undefined;
     let cancelled = false;
     const timer = setTimeout(() => {
-      void AsyncStorage.getItem(BACKGROUND_PLAYBACK_PROMPT_KEY).catch(() => null).then((asked) => {
-        if (!cancelled && !asked) setBackgroundPromptOpen(true);
-      });
+      void (async () => {
+        const asked = await AsyncStorage.getItem(BACKGROUND_PLAYBACK_PROMPT_KEY).catch(() => null);
+        if (cancelled || asked || backgroundPromptAnsweredRef.current) return;
+        const nativeModule = NativeModules.OneAudioMetadata as { isIgnoringBatteryOptimizations?: () => Promise<boolean> } | undefined;
+        const alreadyAllowed = await nativeModule?.isIgnoringBatteryOptimizations?.().catch(() => false);
+        if (cancelled) return;
+        if (alreadyAllowed) {
+          backgroundPromptAnsweredRef.current = true;
+          await AsyncStorage.setItem(BACKGROUND_PLAYBACK_PROMPT_KEY, "1").catch(() => undefined);
+          return;
+        }
+        setBackgroundPromptOpen(true);
+      })();
     }, 1500);
     return () => {
       cancelled = true;
@@ -1457,9 +1476,16 @@ export default function HomeScreen() {
   }, []);
 
   const answerBackgroundPrompt = useCallback(async (allow: boolean) => {
+    if (backgroundPromptActionRef.current || backgroundPromptAnsweredRef.current) return;
+    backgroundPromptActionRef.current = true;
+    backgroundPromptAnsweredRef.current = true;
     setBackgroundPromptOpen(false);
-    await AsyncStorage.setItem(BACKGROUND_PLAYBACK_PROMPT_KEY, "1").catch(() => undefined);
-    if (allow) await openBackgroundPlaybackSettings();
+    try {
+      await AsyncStorage.setItem(BACKGROUND_PLAYBACK_PROMPT_KEY, "1").catch(() => undefined);
+      if (allow) await openBackgroundPlaybackSettings();
+    } finally {
+      backgroundPromptActionRef.current = false;
+    }
   }, []);
 
   preloadCoversRef.current = preloadCovers;
@@ -1475,38 +1501,18 @@ export default function HomeScreen() {
           const mediaControl = await import("expo-media-control");
           mediaControlRef.current = mediaControl;
 
-          // Always remove the previous notification/session before recreating
-          // it, including after a JS reload where the ref starts empty.
-          await mediaControl.MediaControl.disableMediaControls().catch(() => undefined);
-          mediaControlEnabledRef.current = false;
-          debugMediaControl("reset: previous media notification removed");
-
-          // Recreate the media notification from a clean state so Android
-          // cannot retain stale actions, artwork, or track metadata.
+          // Reuse the running native session. Disabling it here would stop
+          // foreground playback when React recreates the screen or bridge.
           await mediaControl.MediaControl.enableMediaControls({
               capabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.PAUSE, mediaControl.Command.NEXT_TRACK, mediaControl.Command.SEEK],
               compactCapabilities: [mediaControl.Command.PREVIOUS_TRACK, mediaControl.Command.PLAY, mediaControl.Command.NEXT_TRACK],
               notification: { color: "#00000000", showWhenClosed: true },
             });
           mediaControlEnabledRef.current = true;
-          debugMediaControl("initialized from clean notification state");
-
-          // Sem metadados o Android mostra "Unknown" e nenhuma capa. Publica o
-          // padrão do Six Player (logo) antes de qualquer faixa tocar.
-          await mediaControl.MediaControl.updateMetadata({
-            title: "Six Player",
-            artist: "Pronto para tocar",
-            album: "Six Player",
-            artwork: { uri: APP_LOGO_URI },
-            duration: 0,
-            color: "#28143f",
-            colorized: false,
-          } as Parameters<typeof mediaControl.MediaControl.updateMetadata>[0]).catch(() => undefined);
+          debugMediaControl("native media session reused or enabled");
 
           if (!mediaControlMountedRef.current) {
-            mediaControlEnabledRef.current = false;
-            debugMediaControl("disabled before initialization completed");
-            await mediaControl.MediaControl.disableMediaControls().catch(() => undefined);
+            debugMediaControl("screen unmounted during initialization; native playback session retained");
             return;
           }
 
@@ -1563,11 +1569,7 @@ export default function HomeScreen() {
       mediaControlMountedRef.current = false;
       removeMediaListenerRef.current?.();
       removeMediaListenerRef.current = null;
-      if (mediaControlEnabledRef.current) {
-        mediaControlEnabledRef.current = false;
-        debugMediaControl("disabled");
-        void mediaControlRef.current?.MediaControl.disableMediaControls().catch(() => undefined);
-      }
+      // The screen owns its JS listener, not the foreground media session.
     };
   }, [audioPlayer]);
 
@@ -1852,13 +1854,17 @@ export default function HomeScreen() {
       .catch(() => undefined);
   };
 
+  configureNativeQueueRef.current = configureNativeQueue;
   function configureNativeQueue(track: Track, resolvedUri: string, mode: PlaybackMode) {
     if (Platform.OS === "web") return false;
     const player = audioPlayer as typeof audioPlayer & { setNativeQueue?: (queueJson: string, startIndex: number, repeatMode: number) => void };
     if (typeof player.setNativeQueue !== "function") return false;
     const sourceTracks = (selectedFolderRef.current?.tracks ?? tracksRef.current).length > 0 ? (selectedFolderRef.current?.tracks ?? tracksRef.current) : [track];
-    const queueTracks = sourceTracks.map((item) => item.id === track.id ? { ...item, uri: resolvedUri } : item).filter((item) => typeof item.uri === "string" && item.uri.length > 0);
-    const startIndex = Math.max(0, queueTracks.findIndex((item) => item.id === track.id));
+    const playlistTracks = sourceTracks.map((item) => item.id === track.id ? { ...item, uri: resolvedUri } : item).filter((item) => typeof item.uri === "string" && item.uri.length > 0);
+    // ExoPlayer REPEAT_MODE_OFF still advances within a multi-item playlist.
+    // Use a single native item so this mode truly plays once and then ends.
+    const queueTracks = mode === "off" ? [{ ...track, uri: resolvedUri }] : playlistTracks;
+    const startIndex = mode === "off" ? 0 : Math.max(0, queueTracks.findIndex((item) => item.id === track.id));
     const nativeRepeatMode = mode === "repeat" ? 1 : mode === "auto" ? 2 : 0;
     nativeQueueTracksRef.current = queueTracks;
     nativeQueueConfiguredRef.current = true;
@@ -2262,7 +2268,6 @@ export default function HomeScreen() {
   } : null, [lyricsTrackId, lyricsTrackTitle, lyricsTrackArtist, lyricsTrackAlbum, lyricsTrackDuration]);
 
   useEffect(() => {
-    setShowLyrics(false);
     setPlayerListMode(null);
     setLandscapePanel("lyrics");
     setLyrics(null);
@@ -2426,10 +2431,10 @@ export default function HomeScreen() {
                 <DpiScaledText style={styles.permissionTitle}>Permitir execução contínua do app em segundo plano?</DpiScaledText>
               </View>
               <DpiScaledText style={styles.permissionBody}>
-                A execução contínua do app Six Player em segundo plano pode reduzir a duração da bateria.
+                O Android abrirá a confirmação do sistema para permitir que o Six Player continue tocando com a tela bloqueada. Essa etapa é opcional e será solicitada uma única vez.
               </DpiScaledText>
               <DpiScaledText style={styles.permissionHint}>
-                Isso é ideal para o app continuar tocando mesmo com a tela bloqueada ou fora do app. É possível mudar isso mais tarde em Configurações &gt; Apps.
+                O áudio usa o serviço de mídia do Android. Se você já autorizou essa opção, a confirmação não será aberta novamente.
               </DpiScaledText>
               <View style={styles.permissionActions}>
                 <Pressable onPress={() => void answerBackgroundPrompt(false)} style={({ pressed }) => [styles.permissionButton, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel="Negar">
@@ -2675,7 +2680,7 @@ export default function HomeScreen() {
               dpiScale={dpiScale}
               onSeek={seekToLyric}
               onInteraction={revealLyricsControls}
-              currentTime={displayedCurrentTime}
+              currentTime={status?.currentTime ?? 0}
             />}
           </Animated.View>
         </ReanimatedAnimated.View>

@@ -7,6 +7,7 @@ const layoutSource = readFileSync("lib/player-layout.ts", "utf8");
 const configSource = readFileSync("app.config.ts", "utf8");
 const manifestPlugin = readFileSync("plugins/with-android-resizable-activity.cjs", "utf8");
 const audioPlugin = readFileSync("plugins/with-six-audio-enhancements.cjs", "utf8");
+const lyricsComponent = readFileSync("components/player-lyrics.tsx", "utf8");
 
 describe("round two fixes", () => {
   it("offers a long-press sheet with selectable covers for library and trash", () => {
@@ -43,6 +44,16 @@ describe("round two fixes", () => {
     expect(playerSource).toContain("nativeQueueConfiguredRef");
     expect(playerSource).not.toContain("finishTrackRef");
     expect(playerSource).toContain("playModeRef.current");
+    expect(playerSource).toContain("backgroundPromptActionRef.current || backgroundPromptAnsweredRef.current");
+    expect(playerSource).toContain("currentTime={status?.currentTime ?? 0}");
+    expect(playerSource).not.toContain("currentTime={displayedCurrentTime}");
+  });
+
+  it("renders visible loading feedback and karaoke fill without changing left alignment", () => {
+    expect(lyricsComponent).toContain("getLyricKaraokeSegments");
+    expect(lyricsComponent).toContain("Buscando letras no LRCLIB");
+    expect(lyricsComponent).toContain('textAlign: "left"');
+    expect(lyricsComponent).toContain('color: run.filled ? "#FFFFFF" : "rgba(255,255,255,0.48)"');
   });
 
   it("ships the +5 dB audio enhancement native patch", () => {

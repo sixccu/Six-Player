@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getActiveLyricIndex, getActiveLyricWordIndex, getLyricProgress, getNextLyricTimestamp, parseLrc, parsePlainLyrics } from "../lib/lyrics-parser";
+import { getActiveLyricIndex, getActiveLyricWordIndex, getLyricKaraokeSegments, getLyricProgress, getNextLyricTimestamp, parseLrc, parsePlainLyrics } from "../lib/lyrics-parser";
 
 describe("lyrics parser", () => {
   it("parses and sorts timed LRC lines with repeated timestamps", () => {
@@ -77,6 +77,23 @@ describe("lyrics parser", () => {
     expect(getLyricProgress(lines, 0, 4)).toBe(1);
     expect(getLyricProgress(lines, 2, 6)).toBe(0);
     expect(getLyricProgress(lines, -1, 2)).toBe(0);
+  });
+  it("fills Enhanced LRC segments from actual word cues using the playback clock", () => {
+    const lines = parseLrc("[00:01.00]<00:01.00>Never <00:01.42>gonna <00:01.88>give\n[00:03.00]you up");
+    const halfwayThroughFirstWord = getLyricKaraokeSegments(lines, 0, 1.21);
+    expect(halfwayThroughFirstWord[0].progress).toBeCloseTo(0.5);
+    expect(halfwayThroughFirstWord[1].progress).toBe(0);
+    const halfwayThroughSecondWord = getLyricKaraokeSegments(lines, 0, 1.65);
+    expect(halfwayThroughSecondWord.map((segment) => segment.progress)).toEqual([1, 0.5, 0]);
+  });
+  it("uses only the real interval between line cues when word timings are absent", () => {
+    const lines = parseLrc("[00:01.00]A line without word cues\n[00:03.00]The next line");
+    expect(getLyricKaraokeSegments(lines, 0, 2)).toEqual([{ text: "A line without word cues.", progress: 0.5 }]);
+    expect(lines[0].words).toBeUndefined();
+  });
+  it("does not fabricate a fill interval after the final timestamp", () => {
+    const lines = parseLrc("[00:01.00]Last lyric");
+    expect(getLyricKaraokeSegments(lines, 0, 4)).toEqual([{ text: "Last lyric.", progress: 0 }]);
   });
   it("splits multiple sentences in an LRC row without changing its timestamp", () => {
     const lines = parseLrc("[00:12.00]Uma frase! Outra frase? E uma terceira");

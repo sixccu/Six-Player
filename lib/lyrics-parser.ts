@@ -149,3 +149,33 @@ export function getLyricProgress(lines: LyricsLine[], index: number, currentTime
   if (end === null || end <= start) return 0;
   return Math.min(1, Math.max(0, (currentTime - start) / Math.max(0.25, end - start)));
 }
+
+export type LyricKaraokeSegment = { text: string; progress: number };
+
+/**
+ * Compute karaoke fill from the audio clock. Enhanced LRC uses actual word
+ * cues; ordinary LRC only spreads fill across the real interval to the next
+ * lyric cue and never fabricates word timestamps.
+ */
+export function getLyricKaraokeSegments(lines: LyricsLine[], index: number, currentTime: number): LyricKaraokeSegment[] {
+  const line = lines[index];
+  if (!line || !Number.isFinite(currentTime)) return [];
+
+  if (line.words?.length) {
+    const activeWordIndex = getActiveLyricWordIndex(line.words, currentTime);
+    return line.words.map((word, wordIndex) => {
+      if (wordIndex < activeWordIndex) return { text: word.text, progress: 1 };
+      if (wordIndex !== activeWordIndex) return { text: word.text, progress: 0 };
+
+      const nextWordTime = line.words?.[wordIndex + 1]?.time;
+      const nextLineTime = getNextLyricTimestamp(lines, index);
+      const end = Number.isFinite(nextWordTime) && Number(nextWordTime) > word.time
+        ? Number(nextWordTime)
+        : nextLineTime;
+      if (end === null || end <= word.time) return { text: word.text, progress: 1 };
+      return { text: word.text, progress: Math.min(1, Math.max(0, (currentTime - word.time) / (end - word.time))) };
+    }).filter((segment) => segment.text.length > 0);
+  }
+
+  return [{ text: line.text, progress: getLyricProgress(lines, index, currentTime) }];
+}
