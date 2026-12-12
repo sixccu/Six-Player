@@ -23,6 +23,9 @@ export type Media3Status = {
   playbackState: Media3PlaybackState;
   mediaItemIndex: number;
   mediaItemUri: string;
+  mediaItemId: string;
+  mediaItemTitle: string;
+  mediaItemArtist: string;
   didJustFinish: boolean;
 };
 
@@ -41,6 +44,9 @@ type NativeStatusPayload = {
   state?: string;
   mediaItemIndex?: number;
   mediaItemUri?: string;
+  mediaItemId?: string;
+  mediaItemTitle?: string;
+  mediaItemArtist?: string;
 };
 
 type TrackChangedPayload = { index?: number; id?: string; uri?: string };
@@ -58,7 +64,7 @@ type SixMedia3NativeModule = {
   setRepeatMode(mode: number): Promise<boolean>;
   skipToNext(): Promise<boolean>;
   skipToPrevious(): Promise<boolean>;
-  updateMetadata(title: string, artist: string, artwork: string): Promise<boolean>;
+  updateMetadata(title: string, artist: string, artwork: string, mediaId: string): Promise<boolean>;
   getStatus(): Promise<NativeStatusPayload>;
   setAudioSamplingEnabled(enabled: boolean): Promise<boolean>;
   isIgnoringBatteryOptimizations(): Promise<boolean>;
@@ -76,6 +82,9 @@ export const IDLE_STATUS: Media3Status = {
   playbackState: "idle",
   mediaItemIndex: -1,
   mediaItemUri: "",
+  mediaItemId: "",
+  mediaItemTitle: "",
+  mediaItemArtist: "",
   didJustFinish: false,
 };
 
@@ -117,6 +126,9 @@ function toStatus(payload: NativeStatusPayload | null | undefined, previous: Med
     playbackState,
     mediaItemIndex: Number.isInteger(payload.mediaItemIndex) ? Number(payload.mediaItemIndex) : -1,
     mediaItemUri: payload.mediaItemUri ?? "",
+    mediaItemId: payload.mediaItemId ?? previous.mediaItemId,
+    mediaItemTitle: payload.mediaItemTitle ?? previous.mediaItemTitle,
+    mediaItemArtist: payload.mediaItemArtist ?? previous.mediaItemArtist,
     didJustFinish: playbackState === "ended",
   };
 }
@@ -241,10 +253,10 @@ export class SixMedia3Player {
     await nativeModule.seekTo(target).catch(() => undefined);
   }
 
-  async updateMetadata(metadata: { title: string; artist: string; artwork?: string }): Promise<void> {
+  async updateMetadata(metadata: { title: string; artist: string; artwork?: string; mediaId?: string }): Promise<void> {
     if (!nativeModule) return;
     await nativeModule
-      .updateMetadata(metadata.title, metadata.artist, metadata.artwork ?? "")
+      .updateMetadata(metadata.title, metadata.artist, metadata.artwork ?? "", metadata.mediaId ?? "")
       .catch(() => undefined);
   }
 

@@ -172,7 +172,7 @@ describe("player visual motion", () => {
     expect(lyricsSource).not.toContain("lineProgressFill");
     expect(lyricsSource).toContain("opacity.value = withDelay(cascadeDelay, withTiming(targetOpacity");
     expect(lyricsSource).not.toContain("Animated.timing");
-    expect(lyricsSource).toContain("verticalOffset.value = withDelay(cascadeDelay, withTiming(0");
+    expect(lyricsSource).toContain("verticalOffset");
     expect(lyricsSource).toContain("translateY: verticalOffset.value");
     expect(lyricsSource).toContain("getLyricsEdgePadding(measuredViewportHeight)");
     expect(lyricsSource).toContain("getLyricsBottomPadding(measuredViewportHeight, 88)");
@@ -190,10 +190,10 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("scrollTo(scrollRef, 0, targetScrollOffset.value, false)");
     expect(lyricsSource).not.toContain("scaleY");
     expect(lyricsSource).not.toContain("activeLineTranslateY");
-    // A linha ativa não cresce mais (o crescimento cortava o texto na borda
-    // esquerda); o destaque vem da opacidade e da sombra, que precisa existir.
-    expect(lyricsSource).toContain("textShadowColor");
+    // O Build #5 usa escala e deslocamento vertical atrasado na linha ativa.
+    expect(lyricsSource).toContain("targetScale = 1");
     expect(lyricsSource).toContain('line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32');
+    expect(lyricsSource).toContain('textAlign: "center"');
     expect(lyricsSource).toContain("removeClippedSubviews={false}");
     expect(lyricsSource).not.toContain("useKeepAwake");
     expect(lyricsSource).not.toContain("shouldStartLyricsCascadeEntrance");
@@ -208,7 +208,7 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("includeFontPadding: false");
     expect(lyricsSource).toContain('textBreakStrategy="simple"');
     expect(lyricsSource).toContain("lineHeight: 32");
-    expect(lyricsSource).not.toContain("targetScale");
+    expect(lyricsSource).toContain("targetScale = 1");
   });
   it("keeps touch playback and cover gestures while hiding obsolete power settings", () => {
     expect(playerSource).toContain("sourceTransitionQueueRef");

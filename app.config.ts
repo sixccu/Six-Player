@@ -42,7 +42,7 @@ const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
   owner: "onexxem",
-  version: "1.1.0",
+  version: "1.1.1",
   // Cada release precisa de um versionCode maior para o Android aceitar a atualização.
   // A Activity é totalmente redimensionável e o retrato é travado em tempo de
   // execução (expo-screen-orientation). Travar no manifesto fazia o Android
@@ -65,7 +65,7 @@ const config: ExpoConfig = {
       }
   },
   android: {
-    versionCode: 3,
+    versionCode: 4,
     adaptiveIcon: {
       backgroundColor: "#000000",
       foregroundImage: "./assets/images/android-icon-foreground.png",

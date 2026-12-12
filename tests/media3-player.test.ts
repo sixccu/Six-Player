@@ -41,8 +41,9 @@ describe("Media3 playback engine", () => {
     expect(serviceSource).toContain("MediaSession.Builder(this, player)");
     expect(serviceSource).toContain("override fun onGetSession(");
     expect(serviceSource).toContain("player.release()");
-    // Fechar o app pela lista de recentes não interrompe a música em andamento.
-    expect(serviceSource).toContain("if (player == null || !player.playWhenReady || player.mediaItemCount == 0)");
+    // Remover a tarefa dos recentes não interrompe a sessão em andamento.
+    expect(serviceSource).toContain("Não parar aqui evita cortes e reinicializações do ExoPlayer.");
+    expect(serviceSource).toContain("A ação explícita \"Fechar\" continua sendo a única que chama stopSelf().");
   });
 
   it("keeps the Six equalizer on the real ExoPlayer audio session", () => {

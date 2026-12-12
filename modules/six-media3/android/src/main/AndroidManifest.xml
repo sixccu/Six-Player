@@ -12,6 +12,7 @@
          mídia que o Android usa na notificação e na tela de bloqueio. -->
     <service
       android:name="expo.modules.sixmedia3.SixPlaybackService"
+      android:process=":playback"
       android:exported="true"
       android:foregroundServiceType="mediaPlayback"
       android:stopWithTask="false">

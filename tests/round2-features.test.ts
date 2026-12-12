@@ -21,7 +21,8 @@ describe("round two fixes", () => {
 
   it("shows transport controls above a clipped lyrics area when a panel is open", () => {
     expect(playerSource).toContain("lyricsPanelBottom");
-    expect(playerSource).toContain("playerLayout.height - playerLayout.progressTop");
+    expect(playerSource).toContain("playerLayout.height - playerLayout.progressTop + 10");
+    expect(playerSource).toContain("recorte do Build #5");
     expect(playerSource).not.toContain("lyricsPlaybackOverlay");
   });
 
@@ -48,14 +49,12 @@ describe("round two fixes", () => {
     expect(playerSource).not.toContain("currentTime={displayedCurrentTime}");
   });
 
-  it("renders visible loading feedback and karaoke fill without changing left alignment", () => {
+  it("renders visible loading feedback and centered karaoke fill", () => {
     expect(lyricsComponent).toContain("getLyricKaraokeSegments");
     expect(lyricsComponent).toContain("Buscando letras no LRCLIB");
-    expect(lyricsComponent).toContain('textAlign: "left"');
-    // As cores do karaokê vivem em lib/lyrics-motion.ts: a parte cantada é
-    // branca e a parte ainda por cantar fica em branco translúcido (0.62),
-    // legível sobre o wallpaper colorido sem sumir.
-    expect(lyricsComponent).toContain("LYRICS_KARAOKE_FILLED_COLOR : LYRICS_KARAOKE_WAITING_COLOR");
+    expect(lyricsComponent).toContain('textAlign: "center"');
+    // O Build #5 mantém a parte cantada branca e a parte seguinte translúcida.
+    expect(lyricsComponent).toContain('run.filled ? "#FFFFFF" : "rgba(255,255,255,0.48)"');
   });
 
   it("ships the +5 dB audio enhancement on the Media3 audio session", () => {

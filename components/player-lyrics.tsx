@@ -15,19 +15,13 @@ import ReanimatedAnimated, {
   withTiming,
 } from "react-native-reanimated";
 import { getActiveLyricIndex, getLyricKaraokeSegments, type LyricsLine, type LyricsResult, type LyricKaraokeSegment } from "@/lib/lyrics";
-import { getLyricsCenteredScrollOffset, getLyricsEdgePadding, getLyricsScrollTarget, LYRICS_COMPACT_ROW_HEIGHT, LYRICS_LINE_PADDING_H } from "@/lib/lyrics-cascade";
+import { getLyricsCenteredScrollOffset, getLyricsEdgePadding, getLyricsScrollTarget, LYRICS_COMPACT_ROW_HEIGHT } from "@/lib/lyrics-cascade";
 import {
   getLyricsBottomPadding,
   getLyricsCascadeDelay,
   getLyricsCascadeRise,
-  getLyricsLineOpacity,
   getLyricsTransitionDuration,
   LYRICS_CASCADE_DURATION_MS,
-  LYRICS_KARAOKE_FILLED_COLOR,
-  LYRICS_KARAOKE_WAITING_COLOR,
-  LYRICS_TEXT_SHADOW_COLOR,
-  LYRICS_TEXT_SHADOW_OFFSET,
-  LYRICS_TEXT_SHADOW_RADIUS,
   shouldAnimateLyricsScroll,
 } from "@/lib/lyrics-motion";
 
@@ -80,7 +74,7 @@ function KaraokeText({ segments, dpiScale, style }: { segments: LyricKaraokeSegm
     ];
   });
   return <DpiScaledText dpiScale={dpiScale} textBreakStrategy="simple" style={style}>
-    {runs.map((run, index) => <NativeText key={`${index}-${run.filled ? "filled" : "waiting"}`} style={[styles.karaokeRun, { color: run.filled ? LYRICS_KARAOKE_FILLED_COLOR : LYRICS_KARAOKE_WAITING_COLOR }]}>{run.text}</NativeText>)}
+    {runs.map((run, index) => <NativeText key={`${index}-${run.filled ? "filled" : "waiting"}`} style={{ color: run.filled ? "#FFFFFF" : "rgba(255,255,255,0.48)" }}>{run.text}</NativeText>)}
   </DpiScaledText>;
 }
 
@@ -98,16 +92,17 @@ type LyricsLineItemProps = {
 };
 
 const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, karaokeSegments, syncedMode, compact, onSeek, onInteraction, onLayout, dpiScale }: LyricsLineItemProps) {
+  const isActive = syncedMode && index === activeIndex;
   const distance = activeIndex < 0 ? Number.POSITIVE_INFINITY : Math.abs(index - activeIndex);
-  // Destaque da linha ativa apenas por opacidade/cor/sombra (ativa: 1 vs 0.68 da
-  // vizinha). A escala 1.03 saiu: no Android o ScrollView recortava o texto que
-  // crescia para fora da largura do conteúdo (letras cortadas na esquerda).
-  const targetOpacity = getLyricsLineOpacity(index, activeIndex, syncedMode);
+  const targetOpacity = !syncedMode ? 0.82 : activeIndex < 0 ? 0.38 : isActive ? 1 : distance === 1 ? 0.55 : distance === 2 ? 0.38 : 0.24;
+  // A cascata continua vertical e atrasada, mas a linha ativa não dá zoom.
+  const targetScale = 1;
   const opacity = useSharedValue(targetOpacity);
+  const scale = useSharedValue(targetScale);
   const verticalOffset = useSharedValue(0);
   const opacityStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
-    transform: [{ translateY: verticalOffset.value }],
+    transform: [{ translateY: verticalOffset.value }, { scale: scale.value }],
   }));
 
   useEffect(() => {
@@ -116,10 +111,15 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, 
     const cascadeDelay = activeIndex < 0 ? 0 : getLyricsCascadeDelay(distance);
     const rise = activeIndex < 0 ? 0 : getLyricsCascadeRise(distance);
     cancelAnimation(opacity);
+    cancelAnimation(scale);
     cancelAnimation(verticalOffset);
     // Começa deslocada e sobe até a posição final; a linha ativa não se move.
     verticalOffset.value = rise;
     opacity.value = withDelay(cascadeDelay, withTiming(targetOpacity, {
+      duration: LYRICS_CASCADE_DURATION_MS,
+      easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+    }));
+    scale.value = withDelay(cascadeDelay, withTiming(targetScale, {
       duration: LYRICS_CASCADE_DURATION_MS,
       easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
     }));
@@ -129,9 +129,10 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, 
     }));
     return () => {
       cancelAnimation(opacity);
+      cancelAnimation(scale);
       cancelAnimation(verticalOffset);
     };
-  }, [activeIndex, distance, index, opacity, targetOpacity, verticalOffset]);
+  }, [activeIndex, distance, index, opacity, scale, targetOpacity, targetScale, verticalOffset]);
 
   const text = (
     <ReanimatedAnimated.View style={[styles.lineMotion, opacityStyle]}>
@@ -298,9 +299,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
 });
 
 const styles = StyleSheet.create({
-  // Respiro lateral: o painel compacto aplica 8 dp e cada linha soma mais
-  // LYRICS_LINE_PADDING_H (14 dp), então o texto começa a 22 dp da borda e nunca
-  // encosta no recorte horizontal do ScrollView.
+  // Sem recorte horizontal: a linha ativa cresce 3% e precisa de folga nos dois lados.
   container: { flex: 1, minHeight: 0, paddingHorizontal: 22, paddingTop: 20, overflow: "visible" },
   compactContainer: { paddingHorizontal: 8, paddingTop: 0, overflow: "visible" },
   compactLoading: { flex: 1, alignItems: "flex-start", justifyContent: "flex-start", paddingHorizontal: 8, paddingTop: 16, gap: 10 },
@@ -317,15 +316,10 @@ const styles = StyleSheet.create({
   compactLineButton: { minHeight: LYRICS_COMPACT_ROW_HEIGHT },
   lineMotion: { width: "100%", alignSelf: "stretch", overflow: "visible" },
   // O tamanho da fonte e a altura da linha nunca mudam quando a linha fica
-  // ativa: só a opacidade (e o translateY da cascata) animam, então o layout
-  // não recalcula e o texto não "treme" ao centralizar.
-  line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32, fontWeight: "700", textAlign: "left", flexShrink: 1, includeFontPadding: false, paddingHorizontal: 0, textShadowColor: LYRICS_TEXT_SHADOW_COLOR, textShadowOffset: LYRICS_TEXT_SHADOW_OFFSET, textShadowRadius: LYRICS_TEXT_SHADOW_RADIUS },
-  // Linha compacta soma o respiro lateral: 8 dp do painel + 14 dp da linha = 22 dp
-  // entre a borda da tela e o texto, então nenhuma letra encosta no recorte.
-  compactLine: { fontSize: 25, lineHeight: 35, textAlign: "left", paddingHorizontal: LYRICS_LINE_PADDING_H },
-  // Sombra também em cada trecho do karaokê (branco cheio x ainda por cantar),
-  // para o texto não sumir nas manchas claras do wallpaper.
-  karaokeRun: { textShadowColor: LYRICS_TEXT_SHADOW_COLOR, textShadowOffset: LYRICS_TEXT_SHADOW_OFFSET, textShadowRadius: LYRICS_TEXT_SHADOW_RADIUS },
+  // ativa: só a escala/opacidade animam, então o layout não recalcula e o
+  // texto não "treme" ao centralizar.
+   line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32, fontWeight: "700", textAlign: "center", flexShrink: 1, includeFontPadding: false, paddingHorizontal: 0 },
+   compactLine: { fontSize: 25, lineHeight: 35, textAlign: "center" },
   emptyState: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 22, gap: 10 },
   emptyTitle: { color: "#fff", fontSize: 17, fontWeight: "800", textAlign: "center" },
   emptyText: { color: "rgba(255,255,255,0.52)", fontSize: 13, textAlign: "center" },

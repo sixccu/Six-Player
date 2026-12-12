@@ -3,14 +3,20 @@ package expo.modules.sixmedia3
 import android.app.PendingIntent
 import android.content.Intent
 import android.media.audiofx.Visualizer
+import android.os.Bundle
 import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 
 /**
  * Serviço de reprodução do Six Player (Media3 / ExoPlayer).
@@ -47,37 +53,76 @@ class SixPlaybackService : MediaSessionService() {
       .setChannelName(R.string.six_media3_channel_name)
       .setNotificationId(NOTIFICATION_ID)
       .build()
+    // Evita a nota musical genérica do Media3 e mantém o identificador visual
+    // do aplicativo no lado esquerdo da notificação.
+    notificationProvider.setSmallIcon(R.drawable.ic_notification_app)
     setMediaNotificationProvider(notificationProvider)
 
     val sessionBuilder = MediaSession.Builder(this, player)
     buildSessionActivity()?.let { sessionBuilder.setSessionActivity(it) }
+    sessionBuilder.setCustomLayout(notificationButtons())
+    sessionBuilder.setCallback(object : MediaSession.Callback {
+      private val favoriteCommand = SessionCommand("SIX_FAVORITE", Bundle.EMPTY)
+      private val closeCommand = SessionCommand("SIX_CLOSE_NOTIFICATION", Bundle.EMPTY)
+      private val previousCommand = SessionCommand("SIX_PREVIOUS", Bundle.EMPTY)
+      private val nextCommand = SessionCommand("SIX_NEXT", Bundle.EMPTY)
+
+      override fun onConnect(session: MediaSession, controllerInfo: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+        val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+          .add(favoriteCommand)
+          .add(closeCommand)
+          .add(previousCommand)
+          .add(nextCommand)
+          .build()
+        return MediaSession.ConnectionResult.accept(commands, MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
+      }
+
+      override fun onCustomCommand(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
+        if (customCommand.customAction == closeCommand.customAction) {
+          session.player.stop()
+          session.player.clearMediaItems()
+          stopSelf()
+        } else if (customCommand.customAction == previousCommand.customAction) {
+          if (session.player.hasPreviousMediaItem()) session.player.seekToPreviousMediaItem()
+        } else if (customCommand.customAction == nextCommand.customAction) {
+          if (session.player.hasNextMediaItem()) session.player.seekToNextMediaItem()
+        }
+        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+      }
+    })
     val session = sessionBuilder.build()
     mediaSession = session
 
-    effects = SixAudioEffects()
+    // O ganho legado de +5 dB e o equalizador podem clipar alguns codecs e
+    // aparelhos. O player mantém o volume limpo; os efeitos continuam no
+    // projeto para compatibilidade, mas não são anexados por padrão.
+    effects = null
     player.addListener(object : Player.Listener {
       override fun onAudioSessionIdChanged(audioSessionId: Int) {
-        effects?.attach(audioSessionId)
+        if (ENABLE_LEGACY_AUDIO_EFFECTS) effects?.attach(audioSessionId)
         SixPlaybackBridge.updateAudioSessionId(audioSessionId)
-        createVisualizer(audioSessionId)
       }
     })
     if (player.audioSessionId != C.AUDIO_SESSION_ID_UNSET) {
-      effects?.attach(player.audioSessionId)
+      if (ENABLE_LEGACY_AUDIO_EFFECTS) effects?.attach(player.audioSessionId)
       SixPlaybackBridge.updateAudioSessionId(player.audioSessionId)
-      createVisualizer(player.audioSessionId)
     }
     SixPlaybackBridge.attachPlayer(player)
   }
 
   override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
+  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    // Se o processo da atividade for encerrado pelo Android, o serviço de
+    // reprodução deve ser recriado em vez de perder a fila em andamento.
+    super.onStartCommand(intent, flags, startId)
+    return START_STICKY
+  }
+
   override fun onTaskRemoved(rootIntent: Intent?) {
-    val player = mediaSession?.player
-    // Sem música tocando, fechar o app pela lista de recentes encerra o serviço.
-    if (player == null || !player.playWhenReady || player.mediaItemCount == 0) {
-      stopSelf()
-    }
+    // A tarefa React Native pode ser removida dos recentes enquanto o serviço
+    // está tocando. Não parar aqui evita cortes e reinicializações do ExoPlayer.
+    // A ação explícita "Fechar" continua sendo a única que chama stopSelf().
   }
 
   override fun onDestroy() {
@@ -103,6 +148,37 @@ class SixPlaybackService : MediaSessionService() {
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
   }
+
+  /** Ações rápidas equivalentes às exibidas pelo Build #5. */
+  private fun notificationButtons(): List<CommandButton> = listOf(
+    CommandButton.Builder(CommandButton.ICON_PREVIOUS)
+      .setSessionCommand(SessionCommand("SIX_PREVIOUS", Bundle.EMPTY))
+      .setDisplayName("Anterior")
+      .setSlots(CommandButton.SLOT_BACK)
+      .build(),
+    CommandButton.Builder(CommandButton.ICON_PLAY)
+      .setPlayerCommand(Player.COMMAND_PLAY_PAUSE)
+      .setDisplayName("Reproduzir ou pausar")
+      .setSlots(CommandButton.SLOT_CENTRAL)
+      .build(),
+    CommandButton.Builder(CommandButton.ICON_NEXT)
+      .setSessionCommand(SessionCommand("SIX_NEXT", Bundle.EMPTY))
+      .setDisplayName("Próxima")
+      .setSlots(CommandButton.SLOT_FORWARD)
+      .build(),
+    CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+      .setCustomIconResId(R.drawable.ic_notification_favorite_off)
+      .setSessionCommand(SessionCommand("SIX_FAVORITE", Bundle.EMPTY))
+      .setDisplayName("Favorito")
+      .setSlots(CommandButton.SLOT_OVERFLOW)
+      .build(),
+    CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+      .setCustomIconResId(R.drawable.ic_notification_close)
+      .setSessionCommand(SessionCommand("SIX_CLOSE_NOTIFICATION", Bundle.EMPTY))
+      .setDisplayName("Fechar")
+      .setSlots(CommandButton.SLOT_OVERFLOW)
+      .build(),
+  )
 
   /**
    * Forma de onda do áudio que está tocando, usada pelo fundo reativo da
@@ -152,6 +228,7 @@ class SixPlaybackService : MediaSessionService() {
   }
 
   companion object {
+    private const val ENABLE_LEGACY_AUDIO_EFFECTS = false
     const val CHANNEL_ID = "six_media3_playback"
     const val NOTIFICATION_ID = 0x5A1
   }

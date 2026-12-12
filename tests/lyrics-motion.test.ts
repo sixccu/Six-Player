@@ -99,14 +99,12 @@ describe("lyrics legibility over the animated wallpaper", () => {
     expect(LYRICS_KARAOKE_WAITING_COLOR).toBe("rgba(255,255,255,0.62)");
   });
 
-  it("keeps the lyric text away from the scroll edges (no scaled line)", () => {
+  it("keeps the Build #5 lyric motion scaled without clipping the scroll edges", () => {
     const source = readFileSync("components/player-lyrics.tsx", "utf8");
-    expect(source).not.toContain("scale: 1.03");
-    expect(source).not.toContain("scale: scale.value");
-    expect(source).toContain("getLyricsLineOpacity(index, activeIndex, syncedMode)");
-    expect(source).toContain("textShadowColor: LYRICS_TEXT_SHADOW_COLOR");
-    expect(source).toContain("paddingHorizontal: LYRICS_LINE_PADDING_H");
-    expect(source).toContain("LYRICS_KARAOKE_WAITING_COLOR");
+    expect(source).toContain("targetScale = 1");
+    expect(source).toContain("scale: scale.value");
+    expect(source).toContain("verticalOffset.value");
+    expect(source).toContain("removeClippedSubviews={false}");
     expect(LYRICS_LINE_PADDING_H).toBeGreaterThanOrEqual(14);
     expect(getLyricsTextInset()).toBeGreaterThanOrEqual(16);
     expect(getLyricsTextInset()).toBeLessThanOrEqual(22);

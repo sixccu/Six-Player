@@ -14,8 +14,9 @@ describe("round three fixes", () => {
     expect(player).not.toContain("setBackgroundPromptOpen");
   });
 
-  it("centers active lyrics without clipping the enlarged line", () => {
-    expect(lyrics).toContain('textAlign: "left"');
+  it("centers lyric lines without zooming the active line", () => {
+    expect(lyrics).toContain('textAlign: "center"');
+    expect(lyrics).toContain("targetScale = 1");
     expect(lyrics).toContain("overflow: \"visible\"");
     expect(lyrics).toContain("paddingHorizontal: 0");
   });
@@ -40,11 +41,10 @@ describe("round three fixes", () => {
   });
 
   it("keeps playback running when the Android task is removed", () => {
-    // O Media3 só encerra o serviço se nada estiver tocando; fechar o app pela
-    // lista de recentes com música ativa mantém a sessão viva.
+    // A sessão fica viva até que o usuário use o comando explícito de fechar.
     expect(serviceSource).toContain("override fun onTaskRemoved(rootIntent: Intent?)");
-    expect(serviceSource).toContain("if (player == null || !player.playWhenReady || player.mediaItemCount == 0)");
-    expect(serviceSource).toContain("stopSelf()");
+    expect(serviceSource).toContain("Não parar aqui evita cortes e reinicializações do ExoPlayer.");
+    expect(serviceSource).toContain("A ação explícita \"Fechar\" continua sendo a única que chama stopSelf().");
   });
 
   it("reconciles the active native source when the app becomes active", () => {

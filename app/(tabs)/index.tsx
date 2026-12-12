@@ -1039,7 +1039,7 @@ export default function HomeScreen() {
   const playTrackRef = useRef<(track: Track, options?: PlayTrackOptions) => void>(() => undefined);
   const playbackResumeRef = useRef<PlaybackResume | null>(null);
   const restoredPlaybackRef = useRef(false);
-  const configureNativeQueueRef = useRef<(track: Track, resolvedUri: string, mode: PlaybackMode, options?: { autoPlay?: boolean; startPosition?: number }) => boolean>(() => false);
+  const configureNativeQueueRef = useRef<(track: Track, resolvedUri: string, mode: PlaybackMode, options?: { autoPlay?: boolean; startPosition?: number }) => Promise<boolean>>(async () => false);
   const backgroundPlaybackIntentRef = useRef(false);
   statusRef.current = status;
   activeTrackRef.current = activeTrack;
@@ -1243,7 +1243,7 @@ export default function HomeScreen() {
     // Trocar o modo remonta a fila sem reiniciar a música e sem disparar o
     // play quando ela estava pausada.
     if (current?.uri && nativeQueueConfiguredRef.current) {
-      configureNativeQueueRef.current(current, current.uri, playMode, {
+      void configureNativeQueueRef.current(current, current.uri, playMode, {
         autoPlay: backgroundPlaybackIntentRef.current || statusRef.current?.playing === true,
         startPosition: statusRef.current?.currentTime ?? 0,
       });
@@ -1252,14 +1252,26 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!resumeStateLoaded || restoredPlaybackRef.current || tracks.length === 0) return;
-    const resumeTrackId = playbackResumeRef.current?.trackId;
-    const resumeTrack = resumeTrackId && !trashIdsRef.current.has(resumeTrackId)
-      ? tracks.find((track) => track.id === resumeTrackId)
-      : undefined;
-    if (!resumeTrack) return;
-    restoredPlaybackRef.current = true;
-    void playTrackRef.current(resumeTrack, { openPlayer: false, autoPlay: false, resumePosition: true });
-  }, [resumeStateLoaded, tracks]);
+    let cancelled = false;
+    void audioPlayer.refreshStatus().then((nativeStatus) => {
+      if (cancelled || restoredPlaybackRef.current) return;
+      // O processo :playback pode ter continuado tocando enquanto o processo
+      // React era recriado. Nunca remonte a fila nesse caso, pois isso pausaria
+      // a faixa viva antes de a interface terminar de reconectar.
+      if (nativeStatus.isLoaded && (nativeStatus.playing || nativeStatus.mediaItemIndex >= 0)) {
+        restoredPlaybackRef.current = true;
+        return;
+      }
+      const resumeTrackId = playbackResumeRef.current?.trackId;
+      const resumeTrack = resumeTrackId && !trashIdsRef.current.has(resumeTrackId)
+        ? tracks.find((track) => track.id === resumeTrackId)
+        : undefined;
+      if (!resumeTrack) return;
+      restoredPlaybackRef.current = true;
+      void playTrackRef.current(resumeTrack, { openPlayer: false, autoPlay: false, resumePosition: true });
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [audioPlayer, resumeStateLoaded, tracks]);
 
 
   async function preloadCovers(items: Track[]) {
@@ -1671,6 +1683,7 @@ export default function HomeScreen() {
     const current = activeTrackRef.current;
     if (!current || current.id !== track.id) return;
     void audioPlayer.updateMetadata({
+      mediaId: track.id,
       title: track.title,
       artist: track.artist,
       artwork: track.coverUri ?? "",
@@ -1678,18 +1691,33 @@ export default function HomeScreen() {
   }, [audioPlayer]);
 
   useEffect(() => {
-    if (!nativeQueueConfiguredRef.current || playbackTransitionRef.current || playIntentRef.current !== null) return;
-    const nativeStatus = status as (typeof status & { mediaItemIndex?: number; mediaItemUri?: string }) | null;
+    if ((!nativeQueueConfiguredRef.current && !status?.mediaItemId) || playbackTransitionRef.current || playIntentRef.current !== null) return;
+    const nativeStatus = status as (typeof status & { mediaItemIndex?: number; mediaItemUri?: string; mediaItemId?: string; mediaItemTitle?: string; mediaItemArtist?: string }) | null;
     const index = Number(nativeStatus?.mediaItemIndex);
     const nextTrack = Number.isInteger(index) && index >= 0 ? nativeQueueTracksRef.current[index] : undefined;
-    if (!nextTrack || activeTrackRef.current?.id === nextTrack.id) return;
-    const current = { ...nextTrack, uri: nativeStatus?.mediaItemUri || nextTrack.uri };
+    const restoredTrack = nextTrack
+      ?? (nativeStatus?.mediaItemId ? tracksRef.current.find((item) => item.id === nativeStatus.mediaItemId) : undefined)
+      ?? (nativeStatus?.mediaItemUri ? tracksRef.current.find((item) => item.uri === nativeStatus.mediaItemUri) : undefined);
+    if (!restoredTrack || activeTrackRef.current?.id === restoredTrack.id) return;
+    const current = { ...restoredTrack, uri: nativeStatus?.mediaItemUri || restoredTrack.uri };
     activeTrackRef.current = current;
     audioSourceTrackRef.current = current;
     requestedTrackRef.current = current;
     endHandled.current = false;
     setActiveTrack(current);
     syncMediaControlMetadata(current, status?.duration || current.duration || 0);
+    // A fila pode ter sido criada antes de a capa embutida terminar de ser
+    // extraída. Resolva-a na troca automática para não reutilizar a capa
+    // da faixa anterior na notificação.
+    if (!current.coverUri && current.uri) {
+      void readEmbeddedCover(current.uri).then((coverUri) => {
+        if (!coverUri || activeTrackRef.current?.id !== current.id) return;
+        const withCover = { ...current, coverUri };
+        activeTrackRef.current = withCover;
+        setActiveTrack((item) => item?.id === current.id ? withCover : item);
+        syncMediaControlMetadata(withCover, statusRef.current?.duration || withCover.duration || 0);
+      }).catch(() => undefined);
+    }
   }, [status, syncMediaControlMetadata]);
 
   configureNativeQueueRef.current = configureNativeQueue;
@@ -1698,12 +1726,12 @@ export default function HomeScreen() {
    * remontar a fila (por exemplo ao trocar o modo de repetição) sem reiniciar
    * a música nem começar a tocar quando ela estava pausada.
    */
-  function configureNativeQueue(
+  async function configureNativeQueue(
     track: Track,
     resolvedUri: string,
     mode: PlaybackMode,
     options: { autoPlay?: boolean; startPosition?: number } = {},
-  ) {
+  ): Promise<boolean> {
     if (Platform.OS === "web") return false;
     if (!audioPlayer.available) return false;
     const sourceTracks = (selectedFolderRef.current?.tracks ?? tracksRef.current).length > 0 ? (selectedFolderRef.current?.tracks ?? tracksRef.current) : [track];
@@ -1715,13 +1743,14 @@ export default function HomeScreen() {
     const nativeRepeatMode = mode === "repeat" ? 1 : mode === "auto" ? 2 : 0;
     nativeQueueTracksRef.current = queueTracks;
     nativeQueueConfiguredRef.current = true;
-    void audioPlayer.setNativeQueue(
+    // A chamada antiga era `void audioPlayer.setNativeQueue(...)`; agora ela
+    // é aguardada para impedir que duas trocas de pasta ocorram juntas.
+    return audioPlayer.setNativeQueue(
       JSON.stringify(queueTracks.map((item) => ({ id: item.id, uri: item.uri, title: item.title, artist: item.artist, album: "Six Player", artwork: item.coverUri ?? "" }))),
       startIndex,
       nativeRepeatMode,
       { autoPlay: options.autoPlay !== false, startPosition: options.startPosition ?? 0 },
     );
-    return true;
   }
 
   async function playTrack(track: Track, options: PlayTrackOptions = {}) {
@@ -1766,7 +1795,7 @@ export default function HomeScreen() {
           audioPlayer.pause();
           const previousSnapshot = audioPlayer.currentStatus;
           debugMediaControl(`player replace id=${track.id} uri=${uri}`);
-          const nativeQueue = configureNativeQueue(track, uri, playModeRef.current, { autoPlay: shouldPlay });
+          const nativeQueue = await configureNativeQueue(track, uri, playModeRef.current, { autoPlay: shouldPlay });
           const sourceReady = await waitForReplacedSource({
             replace: () => { if (!nativeQueue) audioPlayer.replace({ uri }); },
             getStatus: () => audioPlayer.currentStatus,
@@ -1982,12 +2011,12 @@ export default function HomeScreen() {
   const retryLyrics = useCallback(() => setLyricsReloadAttempt((attempt) => attempt + 1), []);
   const seekToLyric = useCallback((time: number) => audioPlayer.seekTo(time), [audioPlayer]);
   const lyricsPanelTop = playerLayout.panelTop;
-  // Com o painel aberto, as letras param logo acima da barra de tempo, que
-  // agora fica sempre visível junto com transporte, volume e ações.
+  // Réplica do recorte do Build #5: enquanto os controles temporários estão
+  // visíveis, as letras terminam acima da barra de tempo; ao desaparecerem,
+  // o painel recupera sua altura original sem pintar uma máscara preta.
   const lyricsPanelBottom = panelMode && lyricsControlsVisible
     ? Math.max(playerLayout.panelBottom, playerLayout.height - playerLayout.progressTop + 10)
     : playerLayout.panelBottom;
-  const lyricsPanelOpacity = lyricsReveal.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
   const lyricsViewActive = isExpanded && lyricsPanelSelected && appState === "active";
   const visualPlaying = playIntent ?? Boolean(status?.playing);
 
@@ -2264,7 +2293,7 @@ export default function HomeScreen() {
             </ScrollView>
             <DpiScaledText style={[styles.libraryGroupTitle, { fontSize: 18, paddingHorizontal: 22 * layoutScale, marginTop: 18 * layoutScale }]}>Favoritas</DpiScaledText>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.folderRail, { gap: 14 * layoutScale, paddingHorizontal: 22 * layoutScale, paddingTop: 20 * layoutScale, paddingBottom: 28 * layoutScale }]}>
-              {folders.filter((folder) => folder.id === "favorites" || folder.id === "trash").map((folder) => <TrackFolderCard key={folder.id} folder={folder} accent={wallpaperTheme.accentText} cardWidth={folderCardWidth} onPress={() => { setSelectedFolder(folder); selectedFolderRef.current = folder; if (folder.tracks[0]) void playTrack(folder.tracks[0], { openPlayer: false }); }} onLongPress={() => setSelectionFolder(folder)} />)}
+              {folders.filter((folder) => folder.id === "favorites").map((folder) => <TrackFolderCard key={folder.id} folder={folder} accent={wallpaperTheme.accentText} cardWidth={folderCardWidth} onPress={() => { setSelectedFolder(folder); selectedFolderRef.current = folder; if (folder.tracks[0]) void playTrack(folder.tracks[0], { openPlayer: false }); }} onLongPress={() => setSelectionFolder(folder)} />)}
 
             </ScrollView>
           </ScrollView>
@@ -2462,7 +2491,7 @@ export default function HomeScreen() {
               </Pressable>)}
             </ScrollView>
           </Animated.View>}
-          <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} pointerEvents={lyricsViewActive ? "auto" : "none"} style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 2, opacity: lyricsPanelOpacity }]}>
+          <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} pointerEvents={lyricsViewActive ? "auto" : "none"} style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 2, opacity: lyricsViewActive ? 1 : 0 }]}> 
             {lyricsViewActive && <ActiveLyricsPanel
               result={lyrics}
               loading={lyricsLoading}

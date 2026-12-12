@@ -23,6 +23,10 @@ object SixPlaybackBridge {
   var latestWaveform: FloatArray? = null
     private set
 
+  @Volatile
+  var samplingEnabled: Boolean = false
+    private set
+
   fun attachPlayer(exoPlayer: ExoPlayer) {
     player = exoPlayer
   }
@@ -31,6 +35,7 @@ object SixPlaybackBridge {
     player = null
     audioSessionId = 0
     latestWaveform = null
+    samplingEnabled = false
   }
 
   fun updateAudioSessionId(id: Int) {
@@ -39,5 +44,10 @@ object SixPlaybackBridge {
 
   fun updateWaveform(frames: FloatArray) {
     latestWaveform = frames
+  }
+
+  fun setSamplingEnabled(enabled: Boolean) {
+    samplingEnabled = enabled
+    if (!enabled) latestWaveform = null
   }
 }

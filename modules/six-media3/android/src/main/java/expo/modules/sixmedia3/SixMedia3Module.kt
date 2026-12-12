@@ -2,16 +2,20 @@ package expo.modules.sixmedia3
 
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import java.io.ByteArrayOutputStream
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -208,7 +212,10 @@ class SixMedia3Module : Module() {
 
     AsyncFunction("setPlaybackSpeed") { rate: Double, promise: Promise ->
       withController(promise, "E_RATE") {
-        it.setPlaybackSpeed(rate.coerceIn(0.25, 4.0).toFloat())
+        // O Build #5 alterava o tom junto com a velocidade. Não use
+        // setPlaybackSpeed(), que preserva o pitch automaticamente no Media3.
+        val speed = rate.coerceIn(0.25, 4.0).toFloat()
+        it.setPlaybackParameters(PlaybackParameters(speed, speed))
       }
     }
 
@@ -234,23 +241,35 @@ class SixMedia3Module : Module() {
      * Atualiza título, artista e capa do item em reprodução (a capa costuma
      * ser lida do arquivo depois que a música já começou a tocar).
      */
-    AsyncFunction("updateMetadata") { title: String, artist: String, artwork: String, promise: Promise ->
+    AsyncFunction("updateMetadata") { title: String, artist: String, artwork: String, mediaId: String, promise: Promise ->
       runOnMain {
         val player = controller
-        val current = player?.currentMediaItem
-        if (player == null || current == null) {
+        if (player == null || player.mediaItemCount == 0) {
           promise.reject("E_NOT_CONNECTED", "O serviço de mídia ainda não está conectado.", null)
           return@runOnMain
         }
         try {
-          val metadata = current.mediaMetadata.buildUpon()
+          val targetIndex = if (mediaId.isNotEmpty()) {
+            (0 until player.mediaItemCount).firstOrNull { index -> player.getMediaItemAt(index).mediaId == mediaId }
+          } else null
+          val itemIndex = targetIndex ?: player.currentMediaItemIndex
+          if (itemIndex !in 0 until player.mediaItemCount) {
+            promise.reject("E_METADATA_ITEM", "A faixa não está presente na fila nativa.", null)
+            return@runOnMain
+          }
+          val item = player.getMediaItemAt(itemIndex)
+          val metadata = item.mediaMetadata.buildUpon()
             .setTitle(title)
             .setArtist(artist)
             .apply {
-              if (artwork.isNotEmpty()) setArtworkUri(Uri.parse(artwork))
+              if (artwork.isNotEmpty()) {
+                val artworkUri = Uri.parse(artwork)
+                setArtworkUri(artworkUri)
+                readArtworkBytes(artworkUri)?.let { setArtworkData(it) }
+              }
             }
             .build()
-          player.replaceMediaItem(player.currentMediaItemIndex, current.buildUpon().setMediaMetadata(metadata).build())
+          player.replaceMediaItem(itemIndex, item.buildUpon().setMediaMetadata(metadata).build())
           promise.resolve(true)
         } catch (error: Exception) {
           promise.reject("E_METADATA", error.message ?: "Falha ao atualizar os metadados.", error)
@@ -429,6 +448,9 @@ class SixMedia3Module : Module() {
       "state" to "idle",
       "mediaItemIndex" to -1,
       "mediaItemUri" to "",
+      "mediaItemId" to "",
+      "mediaItemTitle" to "",
+      "mediaItemArtist" to "",
     )
     val duration = if (player.duration == C.TIME_UNSET) 0L else player.duration
     return mapOf(
@@ -441,6 +463,9 @@ class SixMedia3Module : Module() {
       "state" to stateName(player.playbackState),
       "mediaItemIndex" to player.currentMediaItemIndex,
       "mediaItemUri" to (player.currentMediaItem?.localConfiguration?.uri?.toString() ?: ""),
+      "mediaItemId" to (player.currentMediaItem?.mediaId ?: ""),
+      "mediaItemTitle" to (player.currentMediaItem?.mediaMetadata?.title?.toString() ?: ""),
+      "mediaItemArtist" to (player.currentMediaItem?.mediaMetadata?.artist?.toString() ?: ""),
     )
   }
 
@@ -478,6 +503,41 @@ class SixMedia3Module : Module() {
       )
     }
     return items
+  }
+
+  /** Lê e centraliza a capa em bitmap quadrado para o largeIcon da notificação. */
+  private fun readArtworkBytes(uri: Uri): ByteArray? {
+    return try {
+      val context = appContext.reactContext ?: return null
+      context.contentResolver.openInputStream(uri)?.use { input ->
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        var total = 0
+        while (true) {
+          val count = input.read(buffer)
+          if (count <= 0) break
+          total += count
+          if (total > 4 * 1024 * 1024) return null
+          output.write(buffer, 0, count)
+        }
+        val sourceBytes = output.toByteArray()
+        val source = BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size) ?: return null
+        val side = minOf(source.width, source.height)
+        val left = (source.width - side) / 2
+        val top = (source.height - side) / 2
+        val square = if (source.width == source.height) source
+        else Bitmap.createBitmap(source, left, top, side, side)
+        val normalized = Bitmap.createScaledBitmap(square, 768, 768, true)
+        val result = ByteArrayOutputStream()
+        normalized.compress(Bitmap.CompressFormat.JPEG, 92, result)
+        if (square !== source) square.recycle()
+        if (normalized !== square) normalized.recycle()
+        if (source !== square) source.recycle()
+        result.toByteArray()
+      }
+    } catch (_: Exception) {
+      null
+    }
   }
 
   private fun safeSend(event: String, payload: Map<String, Any?>? = null) {
