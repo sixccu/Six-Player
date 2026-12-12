@@ -1,6 +1,6 @@
 import { MaterialIcons as NativeMaterialIcons } from "@expo/vector-icons";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ElementRef } from "react";
-import { ActivityIndicator, Animated, Pressable, StyleSheet, Text as NativeText, View, type LayoutChangeEvent } from "react-native";
+import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, Text as NativeText, View, type LayoutChangeEvent } from "react-native";
 import ReanimatedAnimated, {
   cancelAnimation,
   Easing as ReanimatedEasing,
@@ -214,17 +214,28 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
           const maxScroll = Math.max(0, contentHeight.current - viewportHeight.current);
           targetScrollOffset.value = getLyricsCenteredScrollOffset(layout.y + layout.height / 2, viewportHeight.current, maxScroll);
         }
-        Animated.timing(fadeIn, { toValue: 1, duration: 180, useNativeDriver: true }).start();
+        Animated.timing(fadeIn, {
+          toValue: 1,
+          duration: 2000,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }).start();
       };
-      Animated.timing(fadeIn, { toValue: 0, duration: 130, useNativeDriver: true }).start(({ finished }) => {
+      Animated.timing(fadeIn, {
+        toValue: 0,
+        duration: 2000,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }).start(({ finished }) => {
         if (finished) release();
       });
-    }, 450);
+    }, 2000);
   }, [fadeIn, manualScrollLockedOnUi, targetScrollOffset]);
   const beginManualScroll = useCallback(() => {
-    // Um novo gesto cancela o fade de assentamento e mostra o texto na hora.
+    // Durante a rolagem todos os textos desaparecem; o gesto não deixa uma
+    // linha visível por cima da posição manual.
     fadeIn.stopAnimation();
-    fadeIn.setValue(1);
+    fadeIn.setValue(0);
     manualScrollLock.current = true;
     manualScrollLockedOnUi.value = true;
     cancelAnimation(targetScrollOffset);

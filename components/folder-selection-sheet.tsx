@@ -58,8 +58,9 @@ export function FolderSelectionSheet({
   const translateY = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (visible) {
-      translateY.setValue(0);
+      translateY.setValue(48);
       setSelectedIds([]);
+      Animated.timing(translateY, { toValue: 0, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
     }
   }, [visible, title, translateY]);
   const closeSheet = useCallback(() => {
@@ -74,10 +75,10 @@ export function FolderSelectionSheet({
     },
     onPanResponderRelease: (_, gesture) => {
       if (gesture.dy > 110 || gesture.vy > 1.1) closeSheet();
-      else Animated.spring(translateY, { toValue: 0, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
+      else Animated.timing(translateY, { toValue: 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
     },
     onPanResponderTerminate: () => {
-      Animated.spring(translateY, { toValue: 0, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
+      Animated.timing(translateY, { toValue: 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
     },
   }), [closeSheet, translateY]);
   const toggleTrack = (id: string) => {

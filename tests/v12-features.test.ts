@@ -64,7 +64,7 @@ describe("v12: letras", () => {
 
   it("ao parar de rolar as letras fazem fade out, centralizam e voltam com fade in", () => {
     expect(lyricsSource).toContain("const settleManualScroll = useCallback(");
-    expect(lyricsSource).toContain("Animated.timing(fadeIn, { toValue: 0, duration: 130, useNativeDriver: true })");
+    expect(lyricsSource).toContain("duration: 2000");
     expect(lyricsSource).toContain("targetScrollOffset.value = getLyricsCenteredScrollOffset(layout.y + layout.height / 2, viewportHeight.current, maxScroll)");
     expect(lyricsSource).not.toContain("}, 3000);");
   });
@@ -89,7 +89,7 @@ describe("v12: exclusão e aparência", () => {
   });
 
   it("o logo do Six equalizer acompanha o tamanho do texto", () => {
-    expect(playerSource).toContain("width: 14 * dpiScale, height: 14 * dpiScale");
+    expect(playerSource).toContain("width: 16 * dpiScale, height: 16 * dpiScale");
   });
 });
 

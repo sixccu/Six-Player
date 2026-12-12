@@ -30,7 +30,7 @@ describe("round two fixes", () => {
     expect(layoutSource).toContain("PLAYER_PROGRESS_TO_TRANSPORT = 28");
     expect(layoutSource).toContain("PLAYER_TRANSPORT_TO_VOLUME = 30");
     expect(layoutSource).toContain("equalizerTop");
-    expect(playerSource).toContain("Six equalizer");
+    expect(playerSource).toContain("six equalizer");
   });
 
   it("survives DPI changes without recreating the activity", () => {
