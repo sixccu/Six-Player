@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { computeDesktopPlayerLayout, computePlayerLayout, getMiniPlayerHeight, getPlayerHeaderHeight, getPlayerMetaHeight, getResponsiveDpiScale, getResponsiveFolderCardWidth, getResponsiveLayoutScale, resolvePlayerFrame, resolveUiScale, PLAYER_BOTTOM_ACTIONS_HEIGHT, PLAYER_SEEK_AREA_HEIGHT, PLAYER_TRANSPORT_HEIGHT, PLAYER_VOLUME_CONTROL_HEIGHT } from "../lib/player-layout";
+import { computeDesktopPlayerLayout, computePlayerLayout, getMiniPlayerHeight, getPlayerHeaderHeight, getPlayerMetaHeight, getResponsiveDpiScale, getResponsiveFolderCardWidth, getResponsiveIconScale, getResponsiveLayoutScale, resolvePlayerFrame, resolveUiScale, PLAYER_BOTTOM_ACTIONS_HEIGHT, PLAYER_SEEK_AREA_HEIGHT, PLAYER_TRANSPORT_HEIGHT, PLAYER_VOLUME_CONTROL_HEIGHT } from "../lib/player-layout";
 
 const homeSource = readFileSync("app/(tabs)/index.tsx", "utf8");
 const lyricsSource = readFileSync("components/player-lyrics.tsx", "utf8");
@@ -31,10 +31,12 @@ describe("Android responsive layout profiles", () => {
     const scaleAt720Dpi = getResponsiveDpiScale(4.5);
     const scaleAt1440Dpi = getResponsiveDpiScale(9);
     expect(scaleAt360Dpi).toBe(1);
-    // A partir de 4,5 a escala já está no piso: mais DPI não reduz ainda mais.
     expect(scaleAt720Dpi).toBeLessThanOrEqual(scaleAt360Dpi);
     expect(scaleAt1440Dpi).toBeLessThanOrEqual(scaleAt720Dpi);
-    expect(scaleAt1440Dpi).toBeGreaterThanOrEqual(0.78);
+    expect(scaleAt1440Dpi).toBeCloseTo(0.25);
+    expect(getResponsiveIconScale(9)).toBeCloseTo(0.25);
+    expect(resolveUiScale(180, 400, 4.5)).toBeCloseTo(0.5);
+    expect(resolveUiScale(90, 200, 9)).toBeCloseTo(0.25);
 
     const viewport = { width: 360, height: 800, insets: insetProfiles[0] };
     const baseline = computePlayerLayout({ ...viewport, dpiScale: scaleAt360Dpi });
@@ -52,7 +54,9 @@ describe("Android responsive layout profiles", () => {
       // A capa continua sendo o elemento dominante da tela...
       expect(densityLayout.cover.size).toBeGreaterThanOrEqual(Math.min(densityLayout.width * 0.4, densityLayout.contentWidth));
       // ...e o tamanho físico não despenca quando a DPI sobe.
-      expect(densityLayout.cover.size * density).toBeGreaterThanOrEqual(baselineArtworkPixels * 0.5);
+      expect(densityLayout.cover.x).toBeGreaterThanOrEqual(-0.01);
+      expect(densityLayout.cover.x + densityLayout.cover.size).toBeLessThanOrEqual(densityLayout.width + 0.01);
+      expect(densityLayout.cover.size * density).toBeGreaterThanOrEqual(baselineArtworkPixels * 0.9);
     }
     expect(homeSource).toContain("resolveUiScale(layoutWidth, layoutHeight, PixelRatio.get())");
     expect(homeSource).toContain("DpiScaleContext.Provider value={dpiScale}");

@@ -1246,6 +1246,14 @@ export default function HomeScreen() {
   }, [audioPlayer, savePlaybackResume]);
 
   useEffect(() => {
+    const subscription = audioPlayer.addListener("favoriteToggle", () => {
+      const current = activeTrackRef.current;
+      if (current) toggleFavorite(current);
+    });
+    return () => subscription.remove();
+  }, [audioPlayer]);
+
+  useEffect(() => {
     const current = activeTrackRef.current;
     // Trocar o modo remonta a fila sem reiniciar a música e sem disparar o
     // play quando ela estava pausada.
@@ -2035,11 +2043,17 @@ export default function HomeScreen() {
   const retryLyrics = useCallback(() => setLyricsReloadAttempt((attempt) => attempt + 1), []);
   const seekToLyric = commitSeek;
   const lyricsPanelTop = playerLayout.panelTop;
+  const lyricsPanelHeight = Math.max(1, playerLayout.height - lyricsPanelTop - playerLayout.panelBottom);
+  // O recorte superior remove versos que já passaram; a linha ativa fica abaixo dele.
+  const lyricsClipTop = Math.max(0, Math.min(100 * dpiScale, lyricsPanelHeight * 0.28 - 60 * dpiScale));
   // A geometria não depende da opacidade dos controles. Antes, os botões
   // sumiam depois de 4 s e o viewport das letras mudava de altura, fazendo a
-  // cascata recalcular e "bugar". Os controles apenas desaparecem por cima do
-  // mesmo painel fixo.
+  // cascata recalcular e "bugar". A janela medida continua fixa; só a camada
+  // que recorta visualmente as letras acompanha os controles visíveis.
   const lyricsPanelBottom = playerLayout.panelBottom;
+  const lyricsClipBottom = lyricsControlsVisible && !isLandscape
+    ? Math.max(0, Math.min(lyricsPanelHeight - lyricsClipTop, playerLayout.height - playerLayout.panelBottom - (playerLayout.progressTop - 10 * dpiScale)))
+    : 0;
   const lyricsViewActive = isExpanded && lyricsPanelSelected && appState === "active";
   const visualPlaying = playIntent ?? Boolean(status?.playing);
 
@@ -2536,6 +2550,9 @@ export default function HomeScreen() {
               accentColor={wallpaperTheme.accentText}
               compact
               dpiScale={dpiScale}
+              clipTop={lyricsClipTop}
+              clipBottom={lyricsClipBottom}
+              stableViewportHeight={lyricsPanelHeight}
               onSeek={seekToLyric}
               onInteraction={revealLyricsControls}
               currentTime={displayedCurrentTime}

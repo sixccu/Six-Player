@@ -3,13 +3,13 @@ import { getLyricsCenteredScrollOffset, getLyricsEdgePadding, getLyricsScrollTar
 import { LYRICS_FOCUS_RATIO } from "../lib/lyrics-motion";
 
 describe("stable lyrics focus and scroll", () => {
-  it("keeps the active lyric close to the top at a single 10% focus point", () => {
-    expect(LYRICS_FOCUS_RATIO).toBe(0.1);
+  it("keeps the active lyric below the upper crop at a stable 28% focus point", () => {
+    expect(LYRICS_FOCUS_RATIO).toBe(0.28);
     const viewportHeight = 500;
     const lineCenter = 700;
     const scrollOffset = getLyricsCenteredScrollOffset(lineCenter, viewportHeight, 900);
-    expect(scrollOffset).toBe(650);
-    expect(lineCenter - scrollOffset).toBe(50);
+    expect(scrollOffset).toBe(560);
+    expect(lineCenter - scrollOffset).toBe(140);
   });
 
   it("clamps the active lyric to the available content at both edges", () => {
@@ -25,7 +25,7 @@ describe("stable lyrics focus and scroll", () => {
   });
 
   it("adds only the padding needed for the first and last row to reach focus", () => {
-    expect(getLyricsEdgePadding(500)).toEqual({ paddingTop: 8, paddingBottom: 398 });
+    expect(getLyricsEdgePadding(500)).toEqual({ paddingTop: 88, paddingBottom: 308 });
     expect(getLyricsEdgePadding(0)).toEqual({ paddingTop: 8, paddingBottom: 40 });
   });
 

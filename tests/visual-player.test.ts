@@ -178,7 +178,7 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("getLyricsBottomPadding(measuredViewportHeight, 88)");
     expect(lyricsSource).toContain("getLyricsScrollTarget");
     expect(cascadeSource).toContain("const desiredCenter = Math.max(0, viewportHeight) * LYRICS_FOCUS_RATIO");
-    expect(lyricsMotionSource).toContain("LYRICS_FOCUS_RATIO = 0.1");
+    expect(lyricsMotionSource).toContain("LYRICS_FOCUS_RATIO = 0.28");
     expect(lyricsSource).toContain("getLyricsTransitionDuration(activeIndex)");
     expect(cascadeSource).toContain("export function getLyricsEdgePadding(viewportHeight: number)");
     expect(cascadeSource).toContain("export function getLyricsScrollTarget");
@@ -206,6 +206,11 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain("lyricsAudioClock");
     expect(playerSource).not.toContain("audioClock={lyricsAudioClock}");
     expect(lyricsSource).toContain("compactContainer: { paddingHorizontal: 8, paddingTop: 0, overflow: \"visible\" }");
+    expect(lyricsSource).toContain("compactLyricsClipViewport: { flex: 1, minHeight: 0, overflow: \"hidden\" }");
+    expect(lyricsSource).toContain("height: fixedScrollViewportHeight");
+    expect(playerSource).toContain("clipTop={lyricsClipTop}");
+    expect(playerSource).toContain("clipBottom={lyricsClipBottom}");
+    expect(playerSource).toContain("stableViewportHeight={lyricsPanelHeight}");
     expect(lyricsSource).toContain("includeFontPadding: false");
     expect(lyricsSource).toContain('textBreakStrategy="simple"');
     expect(lyricsSource).toContain("lineHeight: 32");

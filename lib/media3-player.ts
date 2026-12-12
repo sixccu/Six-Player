@@ -139,6 +139,7 @@ export class SixMedia3Player {
   private sampleListeners = new Set<SampleListener>();
   private trackListeners = new Set<(payload: TrackChangedPayload) => void>();
   private endListeners = new Set<() => void>();
+  private favoriteToggleListeners = new Set<() => void>();
   private connected = false;
   private connecting: Promise<boolean> | null = null;
   private volumeValue = 1;
@@ -274,6 +275,7 @@ export class SixMedia3Player {
   addListener(event: "playbackStatusUpdate", listener: StatusListener): Subscription;
   addListener(event: "audioSampleUpdate", listener: SampleListener): Subscription;
   addListener(event: "queueEnded", listener: () => void): Subscription;
+  addListener(event: "favoriteToggle", listener: () => void): Subscription;
   addListener(event: string, listener: (...args: never[]) => void): Subscription {
     if (event === "playbackStatusUpdate") {
       this.statusListeners.add(listener as StatusListener);
@@ -287,6 +289,10 @@ export class SixMedia3Player {
     if (event === "queueEnded") {
       this.endListeners.add(listener as () => void);
       return { remove: () => this.endListeners.delete(listener as () => void) };
+    }
+    if (event === "favoriteToggle") {
+      this.favoriteToggleListeners.add(listener as () => void);
+      return { remove: () => this.favoriteToggleListeners.delete(listener as () => void) };
     }
     return { remove: () => undefined };
   }
@@ -329,6 +335,9 @@ export class SixMedia3Player {
       nativeModule.addListener("onAudioSample", (payload: AudioSample) => {
         if (!this.samplingEnabled) return;
         this.sampleListeners.forEach((listener) => listener(payload));
+      }),
+      nativeModule.addListener("onFavoriteToggle", () => {
+        this.favoriteToggleListeners.forEach((listener) => listener());
       }),
     );
   }

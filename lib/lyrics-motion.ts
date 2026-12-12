@@ -1,4 +1,4 @@
-export const LYRICS_FOCUS_RATIO = 0.1;
+export const LYRICS_FOCUS_RATIO = 0.28;
 
 /**
  * Opacidades das linhas sobre o wallpaper animado (manchas claras/coloridas).

@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -18,7 +19,10 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
@@ -41,6 +45,12 @@ class SixMedia3Module : Module() {
   private var progressRunnable: Runnable? = null
   private var sampleRunnable: Runnable? = null
   private var lastEndedNotified = false
+  private val favoriteCommandListener = object : MediaController.Listener {
+    override fun onCustomCommand(controller: MediaController, command: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
+      if (command.customAction == FAVORITE_COMMAND) safeSend("onFavoriteToggle")
+      return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+    }
+  }
 
   private val playerListener = object : Player.Listener {
     override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -77,7 +87,7 @@ class SixMedia3Module : Module() {
   override fun definition() = ModuleDefinition {
     Name("SixMedia3")
 
-    Events("onProgress", "onPlaybackState", "onTrackChanged", "onQueueEnded", "onAudioSample")
+    Events("onProgress", "onPlaybackState", "onTrackChanged", "onQueueEnded", "onAudioSample", "onFavoriteToggle")
 
     /**
      * Abre a conexão com o serviço de reprodução. Pode ser chamado várias
@@ -115,6 +125,7 @@ class SixMedia3Module : Module() {
               val connected = newFuture.get()
               controller = connected
               connected.addListener(playerListener)
+              connected.addListener(favoriteCommandListener)
               startProgressLoop()
               promise.resolve(true)
             } catch (error: Exception) {
@@ -255,7 +266,7 @@ class SixMedia3Module : Module() {
           val targetIndex = if (mediaId.isNotEmpty()) {
             (0 until player.mediaItemCount).firstOrNull { index -> player.getMediaItemAt(index).mediaId == mediaId }
           } else null
-          val itemIndex = targetIndex ?: player.currentMediaItemIndex
+          val itemIndex = if (mediaId.isNotEmpty()) targetIndex ?: -1 else player.currentMediaItemIndex
           if (itemIndex !in 0 until player.mediaItemCount) {
             promise.reject("E_METADATA_ITEM", "A faixa não está presente na fila nativa.", null)
             return@runOnMain
@@ -267,7 +278,10 @@ class SixMedia3Module : Module() {
             .apply {
               val artworkUri = if (artwork.isNotEmpty()) Uri.parse(artwork) else fallbackArtworkUri()
               setArtworkUri(artworkUri)
-              if (artwork.isNotEmpty()) readArtworkBytes(artworkUri)?.let { setArtworkData(it) }
+              // O Builder.populate mantém campos antigos se não forem limpos:
+              // sem isso a faixa sem capa herdava o bitmap da faixa anterior.
+              setArtworkData(null, null)
+              if (artwork.isNotEmpty()) readArtworkBytes(artworkUri)?.let { setArtworkData(it, null) }
             }
             .build()
           player.replaceMediaItem(itemIndex, item.buildUpon().setMediaMetadata(metadata).build())
@@ -348,6 +362,7 @@ class SixMedia3Module : Module() {
       controller?.let { connected ->
         try {
           connected.removeListener(playerListener)
+          connected.removeListener(favoriteCommandListener)
         } catch (_: Exception) {
         }
       }
@@ -555,6 +570,7 @@ class SixMedia3Module : Module() {
   }
 
   private companion object {
+    const val FAVORITE_COMMAND = "SIX_FAVORITE"
     const val PROGRESS_INTERVAL_MS = 150L
     const val SAMPLE_INTERVAL_MS = 70L
   }

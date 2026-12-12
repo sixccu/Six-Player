@@ -8,8 +8,8 @@ export type PlayerLayoutInput = {
   fontScale?: number;
   /**
    * Single UI scale applied to text, icons, control boxes and spacing.
-   * It comes from the measured window (dp), so Android's display-size override
-   * shrinks the controls while the artwork keeps its physical size.
+   * It normalizes measured dp to the baseline device density, keeping controls
+   * and artwork physically consistent when display density changes.
    */
   dpiScale?: number;
 };
@@ -19,7 +19,7 @@ export type PlayerSquare = { x: number; y: number; size: number };
 export type PlayerLayout = {
   width: number;
   height: number;
-  /** UI scale used by the player controls (0.68 – 1.15). */
+  /** UI scale used by the player controls (0.25 – 1.15). */
   uiScale: number;
   contentLeft: number;
   contentRight: number;
@@ -77,7 +77,8 @@ const MIN_COVER_SIZE = 72;
 const MIN_COVER_FLOOR = 40;
 /** Largest artwork the phone layout draws, in dp. */
 const MAX_COVER_SIZE = 460;
-const MIN_UI_SCALE = 0.78;
+const MIN_UI_SCALE = 0.25;
+const MIN_RESPONSIVE_WIDTH_SCALE = 0.78;
 const MAX_UI_SCALE = 1.15;
 
 // Base player dimensions use logical dp. Density scaling is passed separately
@@ -112,40 +113,44 @@ export function resolvePlayerFrame(measured: PlayerFrame | null, fallback: Playe
  */
 export function getResponsiveLayoutScale(rawWidth: number) {
   const width = Math.max(1, finite(rawWidth, 360));
-  return clamp(width / 360, MIN_UI_SCALE, 1);
+  return clamp(width / 360, MIN_RESPONSIVE_WIDTH_SCALE, 1);
 }
 
 /**
  * Gentle compensation for Android's display-density override.
  *
- * React Native already converts px to dp, so density must not be applied
- * twice: the measured dp window is what shrinks the UI. This function only
- * stops extreme densities (360 – 1440 dpi) from making text physically huge,
- * and it never exceeds 1 so the controls never grow past their baseline.
+ * Scale the controls to keep their physical dimensions consistent when Android
+ * reduces the available dp after a display-density increase. It never exceeds
+ * 1, so low-density screens do not enlarge the interface.
  */
 export function getResponsiveDpiScale(rawDensity: number) {
   const density = Math.max(1, finite(rawDensity, 2.25));
-  return clamp(2.25 / density, 0.78, 1);
+  return clamp(2.25 / density, MIN_UI_SCALE, 1);
 }
 
 /**
  * Escala só dos ícones e textos. Diferente da escala de layout, ela tem um
- * piso alto (0,85): em 1440 dpi os ícones encolhem um pouco, mas não somem,
- * e em densidades baixas nunca crescem além de 100%.
+ * mesma normalização física dos controles: em DPI alta, mantêm tamanho físico
+ * coerente sem impor um piso alto que volte a comprimir a capa.
  */
 export function getResponsiveIconScale(rawDensity: number) {
   const density = Math.max(1, finite(rawDensity, 2.25));
-  return clamp(2.25 / density, 0.85, 1);
+  return clamp(2.25 / density, MIN_UI_SCALE, 1);
 }
 
-/** Effective UI scale: the smallest of the width, height and density guards. */
+/** Effective UI scale: normalize measured dp to the 360 dp / 2.25 density reference. */
 export function resolveUiScale(rawWidth: number, rawHeight: number, rawDensity: number) {
   const width = Math.max(1, finite(rawWidth, 360));
   const height = Math.max(1, finite(rawHeight, 760));
-  const widthScale = getResponsiveLayoutScale(width);
-  // Short windows (split screen, small phones) shrink the whole stack too.
-  const heightScale = clamp(height / 720, 0.72, 1);
-  return clamp(Math.min(widthScale, heightScale, getResponsiveDpiScale(rawDensity)), MIN_UI_SCALE, MAX_UI_SCALE);
+  const densityScale = getResponsiveDpiScale(rawDensity);
+  // Sem normalização, a mesma tela física passa a parecer uma janela estreita
+  // e baixa em dp; isso fazia os controles ocuparem o espaço reservado à capa.
+  const referenceWidth = width / densityScale;
+  const referenceHeight = height / densityScale;
+  const widthScale = getResponsiveLayoutScale(referenceWidth);
+  // Janelas fisicamente baixas (por exemplo, split screen) ainda comprimem a pilha.
+  const heightScale = clamp(referenceHeight / 720, 0.72, 1);
+  return clamp(Math.min(widthScale, heightScale, densityScale), MIN_UI_SCALE, MAX_UI_SCALE);
 }
 
 /** Keep one usable library card in compact/split windows and two on phone widths. */
@@ -229,13 +234,13 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
   const usableHeightRaw = Math.max(1, height - insets.top - insets.bottom);
   // Janelas curtas (tela dividida, telas pequenas) comprimem os controles para
   // a capa, o título e o transporte continuarem cabendo sem sobreposição.
-  const scale = clamp(Math.min(requestedScale, usableHeightRaw / 620), 0.6, MAX_UI_SCALE);
+  const scale = clamp(Math.min(requestedScale, usableHeightRaw / 620), MIN_UI_SCALE, MAX_UI_SCALE);
   const metaHeight = getPlayerMetaHeight(fontScale);
   const headerHeight = getPlayerHeaderHeight(fontScale);
   const miniPlayerHeight = getMiniPlayerHeight(fontScale);
   const contentLeft = insets.left + 20 * scale;
   const contentRight = insets.right + 20 * scale;
-  const contentWidth = Math.max(120, width - contentLeft - contentRight);
+  const contentWidth = Math.max(1, width - contentLeft - contentRight);
   const usableHeight = usableHeightRaw;
   const compactLayout = usableHeight < 620;
   // Toda a compressão vem de `scale`; não há segunda escala nos controles.
@@ -334,11 +339,11 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
   const usableHeightRaw = Math.max(1, height - insets.top - insets.bottom);
   // Janelas baixas (split screen deitado) comprimem a pilha de controles para
   // a capa continuar visível, em vez de espremer o transporte.
-  const scale = clamp(Math.min(requestedScale, usableHeightRaw / 560), 0.6, MAX_UI_SCALE);
+  const scale = clamp(Math.min(requestedScale, usableHeightRaw / 560), MIN_UI_SCALE, MAX_UI_SCALE);
   const base = computePlayerLayout({ width, height, insets, fontScale, dpiScale: scale });
   const contentLeft = insets.left + 24 * scale;
   const contentRight = insets.right + 24 * scale;
-  const contentWidth = Math.max(120, width - contentLeft - contentRight);
+  const contentWidth = Math.max(1, width - contentLeft - contentRight);
   const panelWidth = Math.min(420, Math.max(180, contentWidth * 0.45));
   const panelLeft = Math.max(contentLeft + 190, width - contentRight - panelWidth);
   const playerPaneWidth = Math.max(160, panelLeft - contentLeft - 16);

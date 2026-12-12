@@ -41,10 +41,14 @@ describe("round three fixes", () => {
   });
 
   it("keeps playback running when the Android task is removed", () => {
-    // A sessão fica viva até que o usuário use o comando explícito de fechar.
+    // A sessão e o player não são encerrados ao remover os recentes ou dispensar a notificação.
     expect(serviceSource).toContain("override fun onTaskRemoved(rootIntent: Intent?)");
     expect(serviceSource).toContain("Não parar aqui evita cortes e reinicializações do ExoPlayer.");
-    expect(serviceSource).toContain("A ação explícita \"Fechar\" continua sendo a única que chama stopSelf().");
+    expect(serviceSource).toContain("A ação X também só dispensa a notificação; não encerra a reprodução.");
+    expect(serviceSource).toContain("notificationDismissed = true");
+    const taskRemovedBody = serviceSource.slice(serviceSource.indexOf("override fun onTaskRemoved"), serviceSource.indexOf("override fun onDestroy"));
+    expect(taskRemovedBody).not.toContain("stopSelf");
+    expect(taskRemovedBody).not.toContain("player.stop()");
   });
 
   it("reconciles the active native source when the app becomes active", () => {

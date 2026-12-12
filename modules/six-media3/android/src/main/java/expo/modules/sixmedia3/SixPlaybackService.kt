@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
@@ -31,6 +32,7 @@ class SixPlaybackService : MediaSessionService() {
   private var mediaSession: MediaSession? = null
   private var effects: SixAudioEffects? = null
   private var visualizer: Visualizer? = null
+  private var notificationDismissed = false
 
   override fun onCreate() {
     super.onCreate()
@@ -60,32 +62,29 @@ class SixPlaybackService : MediaSessionService() {
 
     val sessionBuilder = MediaSession.Builder(this, player)
     buildSessionActivity()?.let { sessionBuilder.setSessionActivity(it) }
-    sessionBuilder.setCustomLayout(notificationButtons())
+    // Os comandos anterior/play/próxima são derivados do Player. Só estrela e
+    // X são customizados, evitando duplicar os controles padrão na notificação.
+    sessionBuilder.setMediaButtonPreferences(notificationButtons())
     sessionBuilder.setCallback(object : MediaSession.Callback {
       private val favoriteCommand = SessionCommand("SIX_FAVORITE", Bundle.EMPTY)
       private val closeCommand = SessionCommand("SIX_CLOSE_NOTIFICATION", Bundle.EMPTY)
-      private val previousCommand = SessionCommand("SIX_PREVIOUS", Bundle.EMPTY)
-      private val nextCommand = SessionCommand("SIX_NEXT", Bundle.EMPTY)
 
       override fun onConnect(session: MediaSession, controllerInfo: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
         val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
           .add(favoriteCommand)
           .add(closeCommand)
-          .add(previousCommand)
-          .add(nextCommand)
           .build()
         return MediaSession.ConnectionResult.accept(commands, MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
       }
 
       override fun onCustomCommand(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
-        if (customCommand.customAction == closeCommand.customAction) {
-          session.player.stop()
-          session.player.clearMediaItems()
-          stopSelf()
-        } else if (customCommand.customAction == previousCommand.customAction) {
-          if (session.player.hasPreviousMediaItem()) session.player.seekToPreviousMediaItem()
-        } else if (customCommand.customAction == nextCommand.customAction) {
-          if (session.player.hasNextMediaItem()) session.player.seekToNextMediaItem()
+        when (customCommand.customAction) {
+          favoriteCommand.customAction -> session.broadcastCustomCommand(favoriteCommand, Bundle.EMPTY)
+          closeCommand.customAction -> {
+            // X dispensa a notificação; não pausa, limpa a fila nem encerra o serviço.
+            notificationDismissed = true
+            stopForeground(STOP_FOREGROUND_REMOVE)
+          }
         }
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
       }
@@ -98,6 +97,14 @@ class SixPlaybackService : MediaSessionService() {
     // projeto para compatibilidade, mas não são anexados por padrão.
     effects = null
     player.addListener(object : Player.Listener {
+      override fun onIsPlayingChanged(isPlaying: Boolean) {
+        restoreNotificationAfterPlaybackChange()
+      }
+
+      override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        restoreNotificationAfterPlaybackChange()
+      }
+
       override fun onAudioSessionIdChanged(audioSessionId: Int) {
         if (ENABLE_LEGACY_AUDIO_EFFECTS) effects?.attach(audioSessionId)
         SixPlaybackBridge.updateAudioSessionId(audioSessionId)
@@ -112,6 +119,14 @@ class SixPlaybackService : MediaSessionService() {
 
   override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
+  override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
+    if (notificationDismissed) {
+      stopForeground(STOP_FOREGROUND_REMOVE)
+      return
+    }
+    super.onUpdateNotification(session, startInForegroundRequired)
+  }
+
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     // Se o processo da atividade for encerrado pelo Android, o serviço de
     // reprodução deve ser recriado em vez de perder a fila em andamento.
@@ -122,7 +137,7 @@ class SixPlaybackService : MediaSessionService() {
   override fun onTaskRemoved(rootIntent: Intent?) {
     // A tarefa React Native pode ser removida dos recentes enquanto o serviço
     // está tocando. Não parar aqui evita cortes e reinicializações do ExoPlayer.
-    // A ação explícita "Fechar" continua sendo a única que chama stopSelf().
+    // A ação X também só dispensa a notificação; não encerra a reprodução.
   }
 
   override fun onDestroy() {
@@ -149,23 +164,14 @@ class SixPlaybackService : MediaSessionService() {
     )
   }
 
-  /** Ações rápidas equivalentes às exibidas pelo Build #5. */
+  private fun restoreNotificationAfterPlaybackChange() {
+    if (!notificationDismissed) return
+    notificationDismissed = false
+    triggerNotificationUpdate()
+  }
+
+  /** Apenas ações customizadas; os botões de reprodução vêm do estado do Player. */
   private fun notificationButtons(): List<CommandButton> = listOf(
-    CommandButton.Builder(CommandButton.ICON_PREVIOUS)
-      .setSessionCommand(SessionCommand("SIX_PREVIOUS", Bundle.EMPTY))
-      .setDisplayName("Anterior")
-      .setSlots(CommandButton.SLOT_BACK)
-      .build(),
-    CommandButton.Builder(CommandButton.ICON_PLAY)
-      .setPlayerCommand(Player.COMMAND_PLAY_PAUSE)
-      .setDisplayName("Reproduzir ou pausar")
-      .setSlots(CommandButton.SLOT_CENTRAL)
-      .build(),
-    CommandButton.Builder(CommandButton.ICON_NEXT)
-      .setSessionCommand(SessionCommand("SIX_NEXT", Bundle.EMPTY))
-      .setDisplayName("Próxima")
-      .setSlots(CommandButton.SLOT_FORWARD)
-      .build(),
     CommandButton.Builder(CommandButton.ICON_UNDEFINED)
       .setCustomIconResId(R.drawable.ic_notification_favorite_off)
       .setSessionCommand(SessionCommand("SIX_FAVORITE", Bundle.EMPTY))

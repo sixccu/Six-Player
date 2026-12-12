@@ -39,6 +39,9 @@ export type PlayerLyricsProps = {
   onSeek?: (time: number) => void;
   onInteraction?: () => void;
   dpiScale?: number;
+  clipTop?: number;
+  clipBottom?: number;
+  stableViewportHeight?: number;
 };
 
 type ActiveLyricsPanelProps = Omit<PlayerLyricsProps, "activeIndex"> & {
@@ -146,14 +149,14 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, 
 });
 
 /** Derive the active LRCLIB cue from the latest native playback position. */
-export const ActiveLyricsPanel = memo(function ActiveLyricsPanel({ result, loading, accentColor, compact = false, error, onRetry, onSeek, onInteraction, currentTime, dpiScale = 1 }: ActiveLyricsPanelProps) {
+export const ActiveLyricsPanel = memo(function ActiveLyricsPanel({ result, loading, accentColor, compact = false, error, onRetry, onSeek, onInteraction, currentTime, dpiScale = 1, clipTop, clipBottom, stableViewportHeight }: ActiveLyricsPanelProps) {
   const lines = result?.lines ?? EMPTY_LINES;
   const safeTime = Number.isFinite(currentTime) ? Math.max(0, currentTime) : 0;
   const activeIndex = useMemo(() => getActiveLyricIndex(lines, safeTime), [lines, safeTime]);
-  return <PlayerLyrics result={result} loading={loading} activeIndex={activeIndex} currentTime={safeTime} accentColor={accentColor} compact={compact} error={error} onRetry={onRetry} onSeek={onSeek} onInteraction={onInteraction} dpiScale={dpiScale} />;
+  return <PlayerLyrics result={result} loading={loading} activeIndex={activeIndex} currentTime={safeTime} accentColor={accentColor} compact={compact} error={error} onRetry={onRetry} onSeek={onSeek} onInteraction={onInteraction} dpiScale={dpiScale} clipTop={clipTop} clipBottom={clipBottom} stableViewportHeight={stableViewportHeight} />;
 });
 
-export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, activeIndex, currentTime = 0, accentColor, compact = false, error, onRetry, onSeek, onInteraction, dpiScale = 1 }: PlayerLyricsProps) {
+export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, activeIndex, currentTime = 0, accentColor, compact = false, error, onRetry, onSeek, onInteraction, dpiScale = 1, clipTop = 0, clipBottom = 0, stableViewportHeight }: PlayerLyricsProps) {
   const scrollRef = useAnimatedRef<LyricScrollView>();
   const targetScrollOffset = useSharedValue(0);
   const currentScrollOffset = useSharedValue(0);
@@ -175,6 +178,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
   const lines = result?.lines ?? EMPTY_LINES;
   const syncedMode = Boolean(result?.synced);
   const compactEdgePadding = useMemo(() => getLyricsEdgePadding(measuredViewportHeight), [measuredViewportHeight]);
+  const fixedScrollViewportHeight = compact && Number.isFinite(stableViewportHeight) && (stableViewportHeight ?? 0) > 0 ? stableViewportHeight! : null;
   const scrollTransitionDuration = getLyricsTransitionDuration(activeIndex);
   const finishManualScroll = useCallback(() => {
     if (manualScrollTimer.current) clearTimeout(manualScrollTimer.current);
@@ -254,6 +258,37 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
     onMomentumEnd: () => { runOnJS(finishManualScroll)(); },
   }, [beginManualScroll, finishManualScroll, lastControlRevealTimestamp, manualScrollLockedOnUi, onInteraction]);
 
+  const linesScrollView = <ReanimatedAnimated.ScrollView
+    ref={scrollRef}
+    style={fixedScrollViewportHeight === null ? undefined : { position: "absolute", top: -Math.max(0, clipTop), left: 0, right: 0, height: fixedScrollViewportHeight }}
+    onScroll={scrollHandler}
+    scrollEventThrottle={16}
+    showsVerticalScrollIndicator={false}
+    removeClippedSubviews={false}
+    onLayout={(event) => { const height = event.nativeEvent.layout.height; viewportHeight.current = height; setMeasuredViewportHeight((current) => Math.abs(current - height) < 1 ? current : height); }}
+    onContentSizeChange={(_, height) => {
+      if (Math.abs(contentHeight.current - height) < 1) return;
+      contentHeight.current = height;
+      setLayoutRevision((revision) => revision + 1);
+    }}
+    contentContainerStyle={[styles.lines, compact && styles.compactLines, compact && compactEdgePadding, !compact && { paddingBottom: getLyricsBottomPadding(measuredViewportHeight, 88) }]}
+  >
+    {lines.map((line, index) => {
+      const karaokeSegments = syncedMode
+        ? getLyricKaraokeSegments(lines, index, currentTime)
+        : [{ text: line.text, progress: 0 }];
+      const onLayout = (event: LayoutChangeEvent) => {
+        const { y, height } = event.nativeEvent.layout;
+        const previous = lineLayouts.current[index];
+        lineLayouts.current[index] = { y, height };
+        if (index === activeIndex && (!previous || Math.abs(previous.y - y) > 1 || Math.abs(previous.height - height) > 1)) {
+          setLayoutRevision((revision) => revision + 1);
+        }
+      };
+      return <LyricsLineItem key={`${line.time}-${index}-${line.text}`} line={line} index={index} activeIndex={activeIndex} karaokeSegments={karaokeSegments} syncedMode={syncedMode} compact={compact} onSeek={onSeek} onInteraction={onInteraction} onLayout={onLayout} dpiScale={dpiScale} />;
+    })}
+  </ReanimatedAnimated.ScrollView>;
+
   return (
     <View style={[styles.container, compact && styles.compactContainer]}>
       {!compact && <View style={styles.header}>
@@ -265,35 +300,9 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
       </View>}
       {loading ? <View style={[styles.compactLoading, !compact && styles.emptyState]}><ActivityIndicator color={accentColor} /><DpiScaledText dpiScale={dpiScale} style={styles.emptyText}>Buscando letras no LRCLIB…</DpiScaledText></View>
         : !result ? <View style={[styles.emptyState, compact && styles.compactEmptyState]}>{error ? <><DpiScaledIcon dpiScale={dpiScale} name="cloud-off" size={compact ? 26 : 38} color="rgba(255,255,255,0.55)" /><DpiScaledText dpiScale={dpiScale} style={styles.emptyTitle}>Falha na busca das letras</DpiScaledText><DpiScaledText dpiScale={dpiScale} style={styles.emptyText}>{error}</DpiScaledText>{onRetry && <Pressable onPress={onRetry} accessibilityRole="button" style={({ pressed }) => [styles.retryButton, { borderColor: accentColor }, pressed && { opacity: 0.7 }]}><DpiScaledText dpiScale={dpiScale} style={[styles.retryText, { color: accentColor }]}>Tentar novamente</DpiScaledText></Pressable>}</> : <DpiScaledText dpiScale={dpiScale} style={styles.emptyTitle}>Nada por aqui</DpiScaledText>}</View>
-          : <ReanimatedAnimated.ScrollView
-              ref={scrollRef}
-              onScroll={scrollHandler}
-              scrollEventThrottle={16}
-              showsVerticalScrollIndicator={false}
-              removeClippedSubviews={false}
-              onLayout={(event) => { const height = event.nativeEvent.layout.height; viewportHeight.current = height; setMeasuredViewportHeight((current) => Math.abs(current - height) < 1 ? current : height); }}
-              onContentSizeChange={(_, height) => {
-                if (Math.abs(contentHeight.current - height) < 1) return;
-                contentHeight.current = height;
-                setLayoutRevision((revision) => revision + 1);
-              }}
-              contentContainerStyle={[styles.lines, compact && styles.compactLines, compact && compactEdgePadding, !compact && { paddingBottom: getLyricsBottomPadding(measuredViewportHeight, 88) }]}
-            >
-              {lines.map((line, index) => {
-                const karaokeSegments = syncedMode
-                  ? getLyricKaraokeSegments(lines, index, currentTime)
-                  : [{ text: line.text, progress: 0 }];
-                const onLayout = (event: LayoutChangeEvent) => {
-                  const { y, height } = event.nativeEvent.layout;
-                  const previous = lineLayouts.current[index];
-                  lineLayouts.current[index] = { y, height };
-                  if (index === activeIndex && (!previous || Math.abs(previous.y - y) > 1 || Math.abs(previous.height - height) > 1)) {
-                    setLayoutRevision((revision) => revision + 1);
-                  }
-                };
-                return <LyricsLineItem key={`${line.time}-${index}-${line.text}`} line={line} index={index} activeIndex={activeIndex} karaokeSegments={karaokeSegments} syncedMode={syncedMode} compact={compact} onSeek={onSeek} onInteraction={onInteraction} onLayout={onLayout} dpiScale={dpiScale} />;
-              })}
-            </ReanimatedAnimated.ScrollView>}
+          : fixedScrollViewportHeight !== null
+            ? <View style={[styles.compactLyricsClipViewport, { marginTop: Math.max(0, clipTop), marginBottom: Math.max(0, clipBottom) }]}>{linesScrollView}</View>
+            : linesScrollView}
     </View>
   );
 });
@@ -303,6 +312,7 @@ const styles = StyleSheet.create({
   // Não centralizar aqui evita que a letra pareça desconectada do player.
   container: { flex: 1, minHeight: 0, paddingHorizontal: 22, paddingTop: 20, overflow: "visible" },
   compactContainer: { paddingHorizontal: 8, paddingTop: 0, overflow: "visible" },
+  compactLyricsClipViewport: { flex: 1, minHeight: 0, overflow: "hidden" },
   compactLoading: { flex: 1, alignItems: "flex-start", justifyContent: "flex-start", paddingHorizontal: 8, paddingTop: 16, gap: 10 },
   compactEmptyState: { flex: 0, alignItems: "flex-start", justifyContent: "flex-start", paddingHorizontal: 4, paddingVertical: 8, gap: 5 },
   retryButton: { marginTop: 5, borderWidth: 1, borderRadius: 15, paddingHorizontal: 13, paddingVertical: 7 },

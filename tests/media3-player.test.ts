@@ -43,7 +43,29 @@ describe("Media3 playback engine", () => {
     expect(serviceSource).toContain("player.release()");
     // Remover a tarefa dos recentes não interrompe a sessão em andamento.
     expect(serviceSource).toContain("Não parar aqui evita cortes e reinicializações do ExoPlayer.");
-    expect(serviceSource).toContain("A ação explícita \"Fechar\" continua sendo a única que chama stopSelf().");
+    expect(serviceSource).toContain("return START_STICKY");
+    expect(moduleManifest).toContain('android:process=":playback"');
+    const taskRemovedBody = serviceSource.slice(serviceSource.indexOf("override fun onTaskRemoved"), serviceSource.indexOf("override fun onDestroy"));
+    expect(taskRemovedBody).not.toContain("stopSelf");
+    expect(taskRemovedBody).not.toContain("player.stop()");
+    expect(taskRemovedBody).not.toContain("clearMediaItems");
+  });
+
+  it("uses Player-derived playback controls and only custom favorite/close actions", () => {
+    expect(serviceSource).toContain("setMediaButtonPreferences(notificationButtons())");
+    expect(serviceSource).not.toContain("setCustomLayout");
+    expect(serviceSource).not.toContain("ICON_PREVIOUS");
+    expect(serviceSource).not.toContain("ICON_PLAY");
+    expect(serviceSource).not.toContain("ICON_NEXT");
+    expect(serviceSource).toContain("SIX_FAVORITE");
+    expect(serviceSource).toContain("SIX_CLOSE_NOTIFICATION");
+    expect(serviceSource).toContain("session.broadcastCustomCommand(favoriteCommand, Bundle.EMPTY)");
+    expect(serviceSource).toContain("stopForeground(STOP_FOREGROUND_REMOVE)");
+    expect(serviceSource).not.toContain("session.player.clearMediaItems()");
+    expect(serviceSource).not.toContain("session.player.stop()");
+    expect(media3ModuleSource).toContain('Events("onProgress", "onPlaybackState", "onTrackChanged", "onQueueEnded", "onAudioSample", "onFavoriteToggle")');
+    expect(adapterSource).toContain('nativeModule.addListener("onFavoriteToggle"');
+    expect(playerSource).toContain('audioPlayer.addListener("favoriteToggle"');
   });
 
   it("keeps the Six equalizer on the real ExoPlayer audio session", () => {
@@ -65,8 +87,11 @@ describe("Media3 playback engine", () => {
     expect(media3ModuleSource).toContain("AsyncFunction(\"updateMetadata\")");
     expect(media3ModuleSource).toContain("player.replaceMediaItem(");
     expect(media3ModuleSource).toContain("fallbackArtworkUri()");
+    expect(media3ModuleSource).toContain("mediaId.isNotEmpty()) targetIndex ?: -1 else player.currentMediaItemIndex");
+    expect(media3ModuleSource).toContain("setArtworkData(null, null)");
+    expect(media3ModuleSource).toContain("setArtworkData(it, null)");
     expect(media3ModuleSource).toContain("emitState()");
-    expect(media3ModuleSource).toContain("Events(\"onProgress\", \"onPlaybackState\", \"onTrackChanged\", \"onQueueEnded\", \"onAudioSample\")");
+    expect(media3ModuleSource).toContain("Events(\"onProgress\", \"onPlaybackState\", \"onTrackChanged\", \"onQueueEnded\", \"onAudioSample\", \"onFavoriteToggle\")");
   });
 
   it("opens the Android battery dialog directly, without an app screen before it", () => {
