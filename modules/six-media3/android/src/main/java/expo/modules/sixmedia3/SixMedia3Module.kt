@@ -604,10 +604,10 @@ class SixMedia3Module : Module() {
 
   private companion object {
     const val FAVORITE_COMMAND = "SIX_FAVORITE"
-    // As letras usam este relógio para escolher a linha ativa. 150 ms mais a
-    // renderização do React deixava uma defasagem perceptível; 60 ms mantém a
-    // ponte responsiva sem transformar o loop em um envio a cada frame.
-    const val PROGRESS_INTERVAL_MS = 60L
+    // As letras usam este relógio para escolher a linha ativa. 150 ms deixava
+    // defasagem perceptível, mas 60 ms fazia a tela inteira re-renderizar em
+    // excesso durante a reprodução. 100 ms equilibra sincronização e fluidez.
+    const val PROGRESS_INTERVAL_MS = 100L
     const val SAMPLE_INTERVAL_MS = 70L
   }
 }

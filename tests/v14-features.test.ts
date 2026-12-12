@@ -15,10 +15,10 @@ describe("v14: notificação, playlist e letras", () => {
     expect(moduleSource.indexOf("player.prepare()")).toBeLessThan(moduleSource.indexOf("SHOW_NOTIFICATION_COMMAND"));
   });
 
-  it("mantém os controles acima da lista da playlist", () => {
-    expect(playerSource).toContain("pointerEvents=\"none\"");
-    expect(playerSource).toContain("zIndex: 10, elevation: 10");
-    expect(playerSource).toContain("zIndex: 1, elevation: 0");
+  it("deixa a playlist sem recorte nem controles do player", () => {
+    expect(playerSource).not.toContain("playlistControlsBackdrop");
+    expect(playerSource).toContain("!activeListMode && <Animated.View");
+    expect(playerSource).toContain("paddingBottom: 24");
   });
 
   it("remove o recorte superior calculado e mantém as letras no topo", () => {

@@ -84,10 +84,10 @@ describe("v12: exclusão e aparência", () => {
     expect(folderSheetSource).toContain('backgroundColor: "#121212"');
   });
 
-  it("a playlist ganha o mesmo recorte escuro dos controles das letras", () => {
-    expect(playerSource).toContain("playlistControlsInset");
-    expect(playerSource).toContain('activeListMode === "playlist" && !isLandscape && (');
-    expect(playerSource).toContain("playlistControlsBackdrop");
+  it("a playlist não recebe recorte nem controles sobrepostos", () => {
+    expect(playerSource).toContain("paddingBottom: 24");
+    expect(playerSource).toContain("!activeListMode && <Animated.View");
+    expect(playerSource).not.toContain("playlistControlsBackdrop");
   });
 
   it("o logo do Six equalizer acompanha o tamanho do texto", () => {
