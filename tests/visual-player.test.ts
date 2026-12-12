@@ -173,7 +173,7 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("opacity.value = withDelay(cascadeDelay, withTiming(targetOpacity");
     // A única animação em JS é o fade in ao abrir as letras; a rolagem e o
     // karaokê continuam no UI thread (withTiming/withDelay do Reanimated).
-    expect((lyricsSource.match(/Animated\.timing/g) ?? []).length).toBe(1);
+    expect((lyricsSource.match(/Animated\.timing/g) ?? []).length).toBe(3);
     expect(lyricsSource).toContain("Animated.timing(fadeIn, { toValue: 1, duration: 280");
     expect(lyricsSource).toContain("verticalOffset");
     expect(lyricsSource).toContain("translateY: verticalOffset.value");
@@ -181,7 +181,7 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("getLyricsBottomPadding(measuredViewportHeight, 88)");
     expect(lyricsSource).toContain("getLyricsScrollTarget");
     expect(cascadeSource).toContain("const desiredCenter = Math.max(0, viewportHeight) * LYRICS_FOCUS_RATIO");
-    expect(lyricsMotionSource).toContain("LYRICS_FOCUS_RATIO = 0.18");
+    expect(lyricsMotionSource).toContain("LYRICS_FOCUS_RATIO = 0.15");
     expect(lyricsSource).toContain("getLyricsTransitionDuration(activeIndex)");
     expect(cascadeSource).toContain("export function getLyricsEdgePadding(viewportHeight: number)");
     expect(cascadeSource).toContain("export function getLyricsScrollTarget");
@@ -208,7 +208,8 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("{lyricsViewActive && <ActiveLyricsPanel");
     expect(playerSource).not.toContain("lyricsAudioClock");
     expect(playerSource).not.toContain("audioClock={lyricsAudioClock}");
-    expect(lyricsSource).toContain("compactContainer: { paddingHorizontal: 8, paddingTop: 0, overflow: \"visible\" }");
+    expect(lyricsSource).toContain("compactContainer: { paddingTop: 0, overflow: \"visible\" }");
+    expect(lyricsSource).toContain("paddingHorizontal: textInset");
     expect(lyricsSource).toContain("compactLyricsClipViewport: { flex: 1, minHeight: 0, overflow: \"hidden\" }");
     expect(lyricsSource).toContain("height: fixedScrollViewportHeight");
     expect(playerSource).toContain("clipTop={lyricsClipTop}");

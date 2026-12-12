@@ -34,6 +34,10 @@ class SixPlaybackService : MediaSessionService() {
   private var effects: SixAudioEffects? = null
   private var visualizer: Visualizer? = null
   private var notificationDismissed = false
+  /** Estado da estrela na notificação (branca quando a faixa é favorita). */
+  @Volatile private var favorite = false
+  /** Modo "toca só esta música": para a reprodução ao fim da faixa atual. */
+  @Volatile private var stopAfterTrack = false
 
   @OptIn(UnstableApi::class)
   override fun onCreate() {
@@ -78,6 +82,9 @@ class SixPlaybackService : MediaSessionService() {
         val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
           .add(favoriteCommand)
           .add(closeCommand)
+          .add(SessionCommand(SET_FAVORITE_COMMAND, Bundle.EMPTY))
+          .add(SessionCommand(SET_STOP_AFTER_COMMAND, Bundle.EMPTY))
+          .add(SessionCommand(SHOW_NOTIFICATION_COMMAND, Bundle.EMPTY))
           .build()
         return MediaSession.ConnectionResult.accept(commands, MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
       }
@@ -89,6 +96,20 @@ class SixPlaybackService : MediaSessionService() {
             // X dispensa a notificação; não pausa, limpa a fila nem encerra o serviço.
             notificationDismissed = true
             stopForeground(STOP_FOREGROUND_REMOVE)
+          }
+          SET_FAVORITE_COMMAND -> {
+            favorite = args.getBoolean("favorite", false)
+            // A notificação é atualizada na hora com a estrela cheia/vazia.
+            session.setMediaButtonPreferences(notificationButtons(favorite))
+            onUpdateNotification(session, false)
+          }
+          SET_STOP_AFTER_COMMAND -> {
+            stopAfterTrack = args.getBoolean("stopAfterTrack", false)
+          }
+          SHOW_NOTIFICATION_COMMAND -> {
+            // O app voltou a montar uma fila: a notificação reaparece.
+            notificationDismissed = false
+            onUpdateNotification(session, false)
           }
         }
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
@@ -102,12 +123,20 @@ class SixPlaybackService : MediaSessionService() {
     // projeto para compatibilidade, mas não são anexados por padrão.
     effects = null
     player.addListener(object : Player.Listener {
-      override fun onIsPlayingChanged(isPlaying: Boolean) {
-        restoreNotificationAfterPlaybackChange()
-      }
+      override fun onIsPlayingChanged(isPlaying: Boolean) = Unit
 
       override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-        restoreNotificationAfterPlaybackChange()
+        // "Tocar apenas esta música": o ExoPlayer avançaria para a próxima
+        // faixa da fila; aqui ele volta para o fim da faixa que terminou e
+        // pausa, preservando o comportamento de tocar uma só.
+        if (stopAfterTrack && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+          val previousIndex = player.currentMediaItemIndex - 1
+          if (previousIndex >= 0) {
+            val duration = player.getMediaItemAt(previousIndex).mediaMetadata.durationMs ?: 0L
+            player.pause()
+            player.seekTo(previousIndex, (duration - 200L).coerceAtLeast(0L))
+          }
+        }
       }
 
       override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -140,9 +169,16 @@ class SixPlaybackService : MediaSessionService() {
   }
 
   override fun onTaskRemoved(rootIntent: Intent?) {
-    // A tarefa React Native pode ser removida dos recentes enquanto o serviço
-    // está tocando. Não parar aqui evita cortes e reinicializações do ExoPlayer.
-    // A ação X também só dispensa a notificação; não encerra a reprodução.
+    // Ao apagar o app dos recentes a música deve parar junto. (A ação X da
+    // notificação continua só dispensando o aviso, sem parar o áudio.)
+    mediaSession?.player?.let { player ->
+      player.pause()
+      player.stop()
+      player.clearMediaItems()
+    }
+    stopForeground(STOP_FOREGROUND_REMOVE)
+    stopSelf()
+    super.onTaskRemoved(rootIntent)
   }
 
   override fun onDestroy() {
@@ -169,17 +205,10 @@ class SixPlaybackService : MediaSessionService() {
     )
   }
 
-  private fun restoreNotificationAfterPlaybackChange() {
-    if (!notificationDismissed) return
-    notificationDismissed = false
-    // Media3 1.6.1 atualiza a notificação a partir da próxima mudança do Player;
-    // não há triggerNotificationUpdate() nesta versão.
-  }
-
   /** Apenas ações customizadas; os botões de reprodução vêm do estado do Player. */
-  private fun notificationButtons(): List<CommandButton> = listOf(
+  private fun notificationButtons(isFavorite: Boolean = favorite): List<CommandButton> = listOf(
     CommandButton.Builder(CommandButton.ICON_UNDEFINED)
-      .setCustomIconResId(R.drawable.ic_notification_favorite_off)
+      .setCustomIconResId(if (isFavorite) R.drawable.ic_notification_favorite else R.drawable.ic_notification_favorite_off)
       .setSessionCommand(SessionCommand("SIX_FAVORITE", Bundle.EMPTY))
       .setDisplayName("Favorito")
       .setSlots(CommandButton.SLOT_OVERFLOW)
@@ -243,5 +272,8 @@ class SixPlaybackService : MediaSessionService() {
     private const val ENABLE_LEGACY_AUDIO_EFFECTS = false
     const val CHANNEL_ID = "six_media3_playback"
     const val NOTIFICATION_ID = 0x5A1
+    const val SET_FAVORITE_COMMAND = "SIX_SET_FAVORITE"
+    const val SET_STOP_AFTER_COMMAND = "SIX_SET_STOP_AFTER"
+    const val SHOW_NOTIFICATION_COMMAND = "SIX_SHOW_NOTIFICATION"
   }
 }

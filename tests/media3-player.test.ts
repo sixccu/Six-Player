@@ -42,13 +42,13 @@ describe("Media3 playback engine", () => {
     expect(serviceSource).toContain("override fun onGetSession(");
     expect(serviceSource).toContain("player.release()");
     // Remover a tarefa dos recentes não interrompe a sessão em andamento.
-    expect(serviceSource).toContain("Não parar aqui evita cortes e reinicializações do ExoPlayer.");
+    expect(serviceSource).toContain("Ao apagar o app dos recentes a música deve parar junto.");
     expect(serviceSource).toContain("return START_STICKY");
     expect(moduleManifest).toContain('android:process=":playback"');
     const taskRemovedBody = serviceSource.slice(serviceSource.indexOf("override fun onTaskRemoved"), serviceSource.indexOf("override fun onDestroy"));
-    expect(taskRemovedBody).not.toContain("stopSelf");
-    expect(taskRemovedBody).not.toContain("player.stop()");
-    expect(taskRemovedBody).not.toContain("clearMediaItems");
+    expect(taskRemovedBody).toContain("stopSelf()");
+    expect(taskRemovedBody).toContain("player.stop()");
+    expect(taskRemovedBody).toContain("clearMediaItems");
   });
 
   it("uses Player-derived playback controls and only custom favorite/close actions", () => {
@@ -82,7 +82,8 @@ describe("Media3 playback engine", () => {
     // A fila nativa começa na posição informada, para trocar de modo sem
     // reiniciar a música que está tocando.
     expect(media3ModuleSource).toContain("player.setMediaItems(items, safeIndex, startPositionMs)");
-    expect(media3ModuleSource).toContain("player.repeatMode = repeatMode.coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)");
+    expect(media3ModuleSource).toContain("val safeRepeat = repeatMode.coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)");
+    expect(media3ModuleSource).toContain("player.repeatMode = safeRepeat");
     expect(media3ModuleSource).toContain("AsyncFunction(\"setQueue\")");
     expect(media3ModuleSource).toContain("AsyncFunction(\"updateMetadata\")");
     expect(media3ModuleSource).toContain("player.replaceMediaItem(");
@@ -126,9 +127,9 @@ describe("Media3 playback engine", () => {
   });
 
   it("keeps the three playback modes wired to the native repeat mode", () => {
-    expect(playerSource).toContain("const nativeRepeatMode = mode === \"repeat\" ? 1 : mode === \"auto\" ? 2 : 0;");
-    expect(playerSource).toContain("const queueTracks = mode === \"off\" ? [{ ...track, uri: resolvedUri }] : playlistTracks;");
+    expect(playerSource).toContain("const nativeRepeatMode = getNativeRepeatMode(mode);");
+    expect(playerSource).toContain("const queueTracks = playlistTracks.length > 0 ? playlistTracks : [{ ...track, uri: resolvedUri }];");
     expect(playerSource).toContain("void audioPlayer.setNativeQueue(");
-    expect(playerSource).toContain("configureNativeQueueRef.current(current, current.uri, playMode, {");
+    expect(playerSource).toContain("void audioPlayer.setRepeatMode(getNativeRepeatMode(playMode));");
   });
 });

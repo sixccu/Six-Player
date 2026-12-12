@@ -86,9 +86,17 @@ describe("lyrics parser", () => {
     const halfwayThroughSecondWord = getLyricKaraokeSegments(lines, 0, 1.65);
     expect(halfwayThroughSecondWord.map((segment) => segment.progress)).toEqual([1, 0.5, 0]);
   });
-  it("uses only the real interval between line cues when word timings are absent", () => {
+  it("estimates word timings inside the real line interval when word cues are absent", () => {
     const lines = parseLrc("[00:01.00]A line without word cues\n[00:03.00]The next line");
-    expect(getLyricKaraokeSegments(lines, 0, 2)).toEqual([{ text: "A line without word cues.", progress: 0.5 }]);
+    const segments = getLyricKaraokeSegments(lines, 0, 2);
+    // O branco acompanha as palavras, distribuídas por tamanho entre 1 s e 3 s.
+    expect(segments.map((segment) => segment.text)).toEqual(["A ", "line ", "without ", "word ", "cues."]);
+    expect(segments[0].progress).toBe(1);
+    expect(segments[1].progress).toBe(1);
+    expect(segments[2].progress).toBeGreaterThan(0);
+    expect(segments[2].progress).toBeLessThan(1);
+    expect(segments[3].progress).toBe(0);
+    expect(segments[4].progress).toBe(0);
     expect(lines[0].words).toBeUndefined();
   });
   it("does not fabricate a fill interval after the final timestamp", () => {

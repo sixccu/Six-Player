@@ -47,6 +47,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { AppWallpaperLayer } from "@/components/app-wallpaper-layer";
 import { SpicyDynamicBackground } from "@/components/spicy-dynamic-background";
 import { ActiveLyricsPanel } from "@/components/player-lyrics";
+import { getLyricsTopClip } from "@/lib/lyrics-cascade";
 import { FolderSelectionSheet } from "@/components/folder-selection-sheet";
 import { PlayerSettingsPopover } from "@/components/player-settings";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -60,10 +61,10 @@ import { loadLyricsForTrack, type LyricsResult } from "@/lib/lyrics";
 import { ensureNativePlaybackStarted } from "@/lib/audio-autoplay";
 import { waitForReplacedSource } from "@/lib/player-transition";
 import { getNextQueueIndex } from "@/lib/playback-controls";
-import { cyclePlaybackMode, getPlaybackModeLabel } from "@/lib/playback-modes";
+import { cyclePlaybackMode, getNativeRepeatMode, getPlaybackModeLabel } from "@/lib/playback-modes";
 import { isAudioCacheForUri } from "@/lib/audio-metadata";
 import { computeDesktopPlayerLayout, computePlayerLayout, getResponsiveFolderCardWidth, getResponsiveLayoutScale, MINI_PLAYER_COVER_RADIUS, PLAYER_COVER_RADIUS, resolvePlayerFrame, resolveUiScale } from "@/lib/player-layout";
-import { createTrashedEntry, parseStoredTrash, pruneTrash, type TrashedEntry } from "@/lib/trash";
+import { parseStoredTrash, pruneTrash, type TrashedEntry } from "@/lib/trash";
 
 
 const DpiScaleContext = createContext(1);
@@ -560,11 +561,41 @@ function cleanTrackTitle(value: string) {
     .trim();
 }
 
+/** Compara nomes ignorando acentos, maiúsculas e pontuação. */
+function normalizeTrackName(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/**
+ * Escolhe o título sem "inventar" nomes.
+ *
+ * Alguns arquivos baixados trazem a tag com sufixos ("(Slowed)", "(Slowed +
+ * Reverb)") enquanto o nome do arquivo é o nome real da música. Nesses casos o
+ * nome do arquivo manda, e o app não "muda o nome da música sozinho".
+ */
+function pickTrackTitle(cleanFilename: string, metadataTitle?: string) {
+  const fallback = cleanTrackTitle(metadataTitle || cleanFilename);
+  if (!metadataTitle?.trim() || !cleanFilename.trim()) return fallback;
+  const file = normalizeTrackName(cleanFilename);
+  const tag = normalizeTrackName(metadataTitle);
+  if (!file) return fallback;
+  const tagWithoutBrackets = normalizeTrackName(metadataTitle.replace(/[\(\[][^\)\]]*[\)\]]/g, " "));
+  if (tagWithoutBrackets === file) return cleanTrackTitle(cleanFilename);
+  if (tag === file) return cleanTrackTitle(cleanFilename);
+  if (tag.startsWith(`${file} `)) return cleanTrackTitle(cleanFilename);
+  return fallback;
+}
+
 function parseTrackMetadata(filename: string, metadataArtist?: string, metadataTitle?: string) {
   const clean = cleanTrackTitle(filename.replace(/\s*\((?:MP3|WAV|FLAC)[^)]*\)/gi, ""));
   if (metadataArtist?.trim() || metadataTitle?.trim()) {
     return {
-      title: cleanTrackTitle(metadataTitle || clean),
+      title: pickTrackTitle(clean, metadataTitle),
       artist: metadataArtist?.trim() || "Artista desconhecido",
     };
   }
@@ -749,11 +780,19 @@ export default function HomeScreen() {
   const panelReveal = useRef(new Animated.Value(0)).current;
   const lyricsReveal = useRef(new Animated.Value(0)).current;
   const lyricsControlsOpacity = useRef(new Animated.Value(1)).current;
+  // Última tela aberta quando o app foi para segundo plano. Se o Android
+  // encerrar o processo, o app volta para onde o usuário estava (letras,
+  // playlist ou player) em vez de cair na tela inicial.
+  const pendingUiStateRef = useRef<{ expanded?: boolean; panel?: "lyrics" | "playlist" | null } | null>(null);
   const [showLyrics, setShowLyrics] = useState(false);
+  const showLyricsRef = useRef(false);
+  const playerListModeRef = useRef<"playlist" | "tracks" | null>(null);
   const [lyricsControlsVisible, setLyricsControlsVisible] = useState(true);
   const lyricsControlsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lyricsControlTouchActiveRef = useRef(false);
   const [playerListMode, setPlayerListMode] = useState<"playlist" | "tracks" | null>(null);
+  showLyricsRef.current = showLyrics;
+  playerListModeRef.current = playerListMode;
   const playModeRef = useRef<PlaybackMode>("off");
   playModeRef.current = playMode;
   const nativeQueueTracksRef = useRef<Track[]>([]);
@@ -1178,7 +1217,15 @@ export default function HomeScreen() {
     Promise.all([
       AsyncStorage.getItem("one.playbackSettings"),
       AsyncStorage.getItem("one.playbackResume.v1"),
-    ]).then(([settingsValue, resumeValue]) => {
+      AsyncStorage.getItem("one.uiState.v1"),
+    ]).then(([settingsValue, resumeValue, uiStateValue]) => {
+      if (uiStateValue) {
+        const stored = parseStoredJson(uiStateValue, {} as { expanded?: boolean; panel?: "lyrics" | "playlist" | null });
+        pendingUiStateRef.current = {
+          expanded: stored.expanded === true,
+          panel: stored.panel === "lyrics" || stored.panel === "playlist" ? stored.panel : null,
+        };
+      }
       if (settingsValue) {
         const settings = parseStoredJson(settingsValue, {} as { playMode?: PlaybackMode; playbackSpeed?: number });
         setPlayMode(settings.playMode === "auto" || settings.playMode === "repeat" ? settings.playMode : "off");
@@ -1234,6 +1281,10 @@ export default function HomeScreen() {
       if (nextState === "background" || nextState === "inactive") {
         if (statusRef.current?.playing) backgroundPlaybackIntentRef.current = true;
         void savePlaybackResume();
+        void AsyncStorage.setItem("one.uiState.v1", JSON.stringify({
+          expanded: isExpandedRef.current,
+          panel: showLyricsRef.current ? "lyrics" : playerListModeRef.current === "playlist" ? "playlist" : null,
+        })).catch(() => undefined);
       }
       if (nextState === "background" && (statusRef.current?.playing || backgroundPlaybackIntentRef.current)) {
         backgroundPlaybackIntentRef.current = true;
@@ -1266,6 +1317,12 @@ export default function HomeScreen() {
   }, [audioPlayer, savePlaybackResume]);
 
   useEffect(() => {
+    // A notificação mostra a estrela cheia quando a faixa atual é favorita.
+    if (!activeTrack?.id) return;
+    void audioPlayer.setFavorite(favoriteTrackIds.includes(activeTrack.id));
+  }, [activeTrack?.id, audioPlayer, favoriteTrackIds]);
+
+  useEffect(() => {
     const subscription = audioPlayer.addListener("favoriteToggle", () => {
       const current = activeTrackRef.current;
       if (current) toggleFavorite(current);
@@ -1274,20 +1331,30 @@ export default function HomeScreen() {
   }, [audioPlayer]);
 
   useEffect(() => {
-    const current = activeTrackRef.current;
-    // Trocar o modo remonta a fila sem reiniciar a música e sem disparar o
-    // play quando ela estava pausada.
-    if (current?.uri && nativeQueueConfiguredRef.current) {
-      void configureNativeQueueRef.current(current, current.uri, playMode, {
-        autoPlay: backgroundPlaybackIntentRef.current || statusRef.current?.playing === true,
-        startPosition: statusRef.current?.currentTime ?? 0,
-      });
-    }
-  }, [playMode]);
+    // O modo de repetição agora é aplicado no player nativo sem remontar a
+    // fila: era o remonte que fazia as faixas pularem ao tocar no 🔁.
+    if (Platform.OS === "web") return;
+    void audioPlayer.setRepeatMode(getNativeRepeatMode(playMode));
+  }, [audioPlayer, playMode]);
 
   useEffect(() => {
     if (!resumeStateLoaded || restoredPlaybackRef.current || tracks.length === 0) return;
     let cancelled = false;
+    // Volta para a tela que estava aberta quando o Android encerrou o processo
+    // (letras, playlist ou player) em vez de parar na tela inicial.
+    const restorePlayerUi = () => {
+      const pending = pendingUiStateRef.current;
+      pendingUiStateRef.current = null;
+      if (!pending?.expanded) return;
+      openPlayer();
+      if (pending.panel === "lyrics") {
+        setShowLyrics(true);
+        setPlayerListMode(null);
+      } else if (pending.panel === "playlist") {
+        setShowLyrics(false);
+        setPlayerListMode("playlist");
+      }
+    };
     void audioPlayer.refreshStatus().then((nativeStatus) => {
       if (cancelled || restoredPlaybackRef.current) return;
       // O processo :playback pode ter continuado tocando enquanto o processo
@@ -1295,6 +1362,14 @@ export default function HomeScreen() {
       // a faixa viva antes de a interface terminar de reconectar.
       if (nativeStatus.isLoaded && (nativeStatus.playing || nativeStatus.mediaItemIndex >= 0)) {
         restoredPlaybackRef.current = true;
+        const nativeId = nativeStatus.mediaItemId;
+        const nativeTrack = nativeId ? tracks.find((track) => track.id === nativeId) : undefined;
+        if (nativeTrack) {
+          activeTrackRef.current = nativeTrack;
+          audioSourceTrackRef.current = nativeTrack;
+          setActiveTrack(nativeTrack);
+        }
+        restorePlayerUi();
         return;
       }
       const resumeTrackId = playbackResumeRef.current?.trackId;
@@ -1304,9 +1379,10 @@ export default function HomeScreen() {
       if (!resumeTrack) return;
       restoredPlaybackRef.current = true;
       void playTrackRef.current(resumeTrack, { openPlayer: false, autoPlay: false, resumePosition: true });
+      restorePlayerUi();
     }).catch(() => undefined);
     return () => { cancelled = true; };
-  }, [audioPlayer, resumeStateLoaded, tracks]);
+  }, [audioPlayer, openPlayer, resumeStateLoaded, tracks]);
 
 
   async function preloadCovers(items: Track[]) {
@@ -1316,9 +1392,9 @@ export default function HomeScreen() {
     let cache: Record<string, { uri: string; coverUri: string }> = {};
     cache = parseStoredRecord<typeof cache>(stored);
 
-    for (let start = 0; start < pending.length; start += 3) {
+    for (let start = 0; start < pending.length; start += 6) {
       if (scanId !== coverScanId.current) return;
-      const batch = pending.slice(start, start + 3);
+      const batch = pending.slice(start, start + 6);
       const resolvedCovers = await Promise.all(batch.map(async (track) => {
         try {
           const sourceUri = track.uri;
@@ -1532,16 +1608,39 @@ export default function HomeScreen() {
     selectedFolderRef.current = refreshedFolder;
   }, [folders, selectedFolderId]);
 
-  /** Move faixas para a Lixeira. O arquivo só é apagado do aparelho após 30 dias. */
+  /**
+   * Apaga os arquivos do aparelho de verdade.
+   *
+   * Faixas da biblioteca passam pela MediaStore (o Android mostra o diálogo
+   * "Permitir que o Six Player exclua..."). Arquivos fora da MediaStore são
+   * removidos pelo caminho do arquivo.
+   */
+  async function deleteTracksFromDevice(items: Track[]) {
+    if (Platform.OS === "web") return;
+    const assetIds = items.map((track) => track.assetId).filter((id): id is string => Boolean(id));
+    if (assetIds.length > 0) {
+      try {
+        await MediaLibrary.deleteAssetsAsync(assetIds);
+      } catch {
+        // O usuário pode recusar o diálogo do sistema; a lista é atualizada
+        // mesmo assim e a faixa volta na próxima varredura se o arquivo existir.
+      }
+    }
+    for (const track of items) {
+      if (track.assetId || !track.uri?.startsWith("file://")) continue;
+      try {
+        await FileSystem.deleteAsync(track.uri, { idempotent: true });
+      } catch {
+        // Arquivo já removido ou sem permissão.
+      }
+    }
+  }
+
+  /** Exclui as faixas do aparelho e da biblioteca do app. */
   function moveTracksToTrash(items: Track[]) {
     const unique = items.filter((track, index) => track?.id && items.findIndex((item) => item.id === track.id) === index);
     if (unique.length === 0) return;
-    const now = Date.now();
-    setTrash((entries) => {
-      const existing = new Set(entries.map((entry) => entry.track.id));
-      const added = unique.filter((track) => !existing.has(track.id)).map((track) => createTrashedEntry(track, now));
-      return [...entries, ...added];
-    });
+    void deleteTracksFromDevice(unique).then(() => refreshLibrary()).catch(() => undefined);
     setFavoriteTrackIds((ids) => ids.filter((id) => !unique.some((track) => track.id === id)));
     const removedActive = Boolean(activeTrack && unique.some((track) => track.id === activeTrack.id));
     if (!removedActive) return;
@@ -1802,17 +1901,19 @@ export default function HomeScreen() {
     if (!audioPlayer.available) return false;
     const sourceTracks = (selectedFolderRef.current?.tracks ?? tracksRef.current).length > 0 ? (selectedFolderRef.current?.tracks ?? tracksRef.current) : [track];
     const playlistTracks = sourceTracks.map((item) => item.id === track.id ? { ...item, uri: resolvedUri } : item).filter((item) => typeof item.uri === "string" && item.uri.length > 0);
-    // ExoPlayer REPEAT_MODE_OFF still advances within a multi-item playlist.
-    // Use a single native item so this mode truly plays once and then ends.
-    const queueTracks = mode === "off" ? [{ ...track, uri: resolvedUri }] : playlistTracks;
-    const startIndex = mode === "off" ? 0 : Math.max(0, queueTracks.findIndex((item) => item.id === track.id));
-    const nativeRepeatMode = mode === "repeat" ? 1 : mode === "auto" ? 2 : 0;
+    // A fila nativa sempre leva a pasta inteira: assim a notificação consegue
+    // mostrar "próxima/anterior" e trocar capa, título e artista mesmo com o
+    // app em segundo plano. No modo "tocar só esta música" o próprio serviço
+    // pausa ao fim da faixa atual.
+    const queueTracks = playlistTracks.length > 0 ? playlistTracks : [{ ...track, uri: resolvedUri }];
+    const startIndex = Math.max(0, queueTracks.findIndex((item) => item.id === track.id));
+    const nativeRepeatMode = getNativeRepeatMode(mode);
     nativeQueueTracksRef.current = queueTracks;
     nativeQueueConfiguredRef.current = true;
     // A chamada antiga era `void audioPlayer.setNativeQueue(...)`; agora ela
     // é aguardada para impedir que duas trocas de pasta ocorram juntas.
     return audioPlayer.setNativeQueue(
-      JSON.stringify(queueTracks.map((item) => ({ id: item.id, uri: item.uri, title: item.title, artist: item.artist, album: "Six Player", artwork: item.coverUri ?? "" }))),
+      JSON.stringify(queueTracks.map((item) => ({ id: item.id, uri: item.uri, title: item.title, artist: item.artist, album: "Six Player", artwork: item.coverUri ?? "", duration: item.duration ?? 0 }))),
       startIndex,
       nativeRepeatMode,
       { autoPlay: options.autoPlay !== false, startPosition: options.startPosition ?? 0 },
@@ -2099,9 +2200,11 @@ export default function HomeScreen() {
   const seekToLyric = commitSeek;
   const lyricsPanelTop = playerLayout.panelTop;
   const lyricsPanelHeight = Math.max(1, playerLayout.height - lyricsPanelTop - playerLayout.panelBottom);
-  // O recorte grande do topo foi removido: as letras agora começam no topo do
-  // painel e nenhuma faixa escura/recorte passa por cima do texto.
-  const lyricsClipTop = 0;
+  // A linha cantada fica no ponto de foco e o recorte esconde a linha de cima,
+  // que antes aparecia vazando no topo do painel.
+  const lyricsClipTop = getLyricsTopClip(lyricsPanelHeight);
+  // Alinha o texto com a borda esquerda da capa do cabeçalho.
+  const lyricsTextInset = Math.max(0, playerLayout.headerCover.x - playerLayout.contentLeft);
   // A geometria não depende da opacidade dos controles. Antes, os botões
   // sumiam depois de 4 s e o viewport das letras mudava de altura, fazendo a
   // cascata recalcular e "bugar". A janela medida continua fixa; só a camada
@@ -2110,6 +2213,9 @@ export default function HomeScreen() {
   const lyricsClipBottom = lyricsControlsVisible && !isLandscape
     ? Math.max(0, Math.min(lyricsPanelHeight - lyricsClipTop, playerLayout.height - playerLayout.panelBottom - (playerLayout.progressTop - 10 * dpiScale)))
     : 0;
+  // Espaço reservado para os controles (tempo, transporte, volume e ações),
+  // para a lista da playlist não passar por baixo dos botões.
+  const playlistControlsInset = Math.max(0, playerLayout.height - playerLayout.panelBottom - playerLayout.progressTop + 20 * dpiScale);
   const lyricsViewActive = isExpanded && lyricsPanelSelected && appState === "active";
   const visualPlaying = playIntent ?? Boolean(status?.playing);
 
@@ -2537,12 +2643,17 @@ export default function HomeScreen() {
               </Pressable>
             </View>
           </View>}
+          {activeListMode === "playlist" && !isLandscape && (
+            // Mesmo "recorte" do painel de letras: os controles ficam sobre
+            // uma superfície escura arredondada em vez de flutuar sobre a lista.
+            <View pointerEvents="none" style={[styles.playlistControlsBackdrop, { top: playerLayout.progressTop - 18 * dpiScale, opacity: lyricsControlsOpacity, backgroundColor: "#050505", borderTopLeftRadius: 26, borderTopRightRadius: 26 }]} />
+          )}
           {<Animated.View onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} style={[styles.progressArea, isLandscape && styles.desktopProgressArea, { opacity: panelMode ? lyricsControlsOpacity : 1, position: "absolute", top: playerLayout.progressTop, left: isLandscape ? playerLayout.cover.x : playerLayout.contentLeft, width: isLandscape ? playerLayout.cover.size : undefined, right: isLandscape ? undefined : playerLayout.contentRight, paddingHorizontal: isLandscape ? 0 : 24, transform: [], zIndex: 6 }]}>
             {progressControl}
           </Animated.View>}
           {!isLandscape && (
             <Animated.View pointerEvents="none" style={{ position: "absolute", top: playerLayout.equalizerTop - 2 * dpiScale, left: playerLayout.contentLeft, right: playerLayout.contentRight, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 * dpiScale, opacity: panelMode ? lyricsControlsOpacity : 1, transform: [{ scale: dpiScale }], zIndex: 6 }}>
-              <Image source={EQUALIZER_SYMBOL} style={{ width: 11, height: 11, opacity: 0.58 }} resizeMode="contain" />
+              <Image source={EQUALIZER_SYMBOL} style={{ width: 14 * dpiScale, height: 14 * dpiScale, opacity: 0.6 }} resizeMode="contain" />
               <DpiScaledText style={styles.equalizerLabel}>Six equalizer</DpiScaledText>
             </Animated.View>
           )}
@@ -2586,7 +2697,7 @@ export default function HomeScreen() {
             </Animated.View>
           )}
           {activeListMode && <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} pointerEvents="auto" style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 3, opacity: playerListReveal, transform: [{ translateY: playerListReveal.interpolate({ inputRange: [0, 1], outputRange: [playerLayout.height * 0.12, 0] }) }] }]}>
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.playerMusicPanel}>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.playerMusicPanel, { paddingBottom: playlistControlsInset }]}>
               <DpiScaledText style={styles.playerPanelEyebrow}>{activeListMode === "playlist" ? "PLAYLIST" : "MÚSICAS"}</DpiScaledText>
               <DpiScaledText numberOfLines={1} style={styles.playerPanelTitle}>{activeListMode === "playlist" && selectedFolder && selectedFolder.id !== "trash" && (selectedFolder.id !== "favorites" || selectedFolder.tracks.length > 0) ? selectedFolder.title : "Todas as músicas"}</DpiScaledText>
               {(activeListMode === "playlist" ? (selectedFolder && selectedFolder.id !== "trash" && (selectedFolder.id !== "favorites" || selectedFolder.tracks.length > 0) ? selectedFolder.tracks : visibleTracks) : visibleTracks).map((track) => <Pressable key={track.id} onPress={() => { void playTrack(track, { openPlayer: false, autoPlay: true }); }} style={({ pressed }) => [styles.playerMusicRow, pressed && styles.playerMusicRowPressed]} accessibilityRole="button" accessibilityLabel={`Tocar ${track.title}`}>
@@ -2607,6 +2718,7 @@ export default function HomeScreen() {
               dpiScale={dpiScale}
               clipTop={lyricsClipTop}
               clipBottom={lyricsClipBottom}
+              textInset={lyricsTextInset}
               stableViewportHeight={lyricsPanelHeight}
               onSeek={seekToLyric}
               onInteraction={revealLyricsControls}
@@ -2786,6 +2898,7 @@ const styles = StyleSheet.create({
   playerLayer: { zIndex: 60, elevation: 9 },
   playerMetaBlock: { position: "absolute" },
   playerPanelBody: { position: "absolute", overflow: "visible" },
+  playlistControlsBackdrop: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 5 },
   playerPanelHeaderBar: { position: "absolute", elevation: 12, flexDirection: "row", alignItems: "center", gap: 6, zIndex: 7 },
   playerPanelHeaderCoverSlot: { width: 56 },
   playerPanelHeaderText: { flex: 1, minWidth: 0 },

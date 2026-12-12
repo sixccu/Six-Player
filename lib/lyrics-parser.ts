@@ -152,23 +152,54 @@ export function getLyricProgress(lines: LyricsLine[], index: number, currentTime
 
 export type LyricKaraokeSegment = { text: string; progress: number };
 
+/** Divide a linha em palavras, mantendo o espaço colado à palavra anterior. */
+export function getLyricWordTokens(text: string): string[] {
+  return text.match(/\S+\s*/g) ?? [];
+}
+
+/**
+ * Tempo estimado de cada palavra de uma linha LRC simples.
+ *
+ * O LRCLIB quase sempre só traz o tempo da linha. Para o branco acompanhar a
+ * "fala" (e não a linha inteira de uma vez), o intervalo até a próxima linha é
+ * distribuído proporcionalmente ao número de letras de cada palavra.
+ */
+export function getEstimatedLyricWords(text: string, start: number, end: number): LyricsWord[] {
+  const tokens = getLyricWordTokens(text);
+  const total = tokens.reduce((sum, token) => sum + token.trim().length, 0);
+  const span = Math.max(0.25, end - start);
+  let elapsed = 0;
+  return tokens.map((token) => {
+    const weight = token.trim().length;
+    const time = start + (total > 0 ? (elapsed / total) * span : 0);
+    elapsed += weight;
+    return { time, text: token };
+  });
+}
+
 /**
  * Compute karaoke fill from the audio clock. Enhanced LRC uses actual word
- * cues; ordinary LRC only spreads fill across the real interval to the next
- * lyric cue and never fabricates word timestamps.
+ * cues; ordinary LRC estimates word times from the line interval so the white
+ * fill follows the words instead of filling the whole line at once.
  */
 export function getLyricKaraokeSegments(lines: LyricsLine[], index: number, currentTime: number): LyricKaraokeSegment[] {
   const line = lines[index];
   if (!line || !Number.isFinite(currentTime)) return [];
 
-  if (line.words?.length) {
-    const activeWordIndex = getActiveLyricWordIndex(line.words, currentTime);
-    return line.words.map((word, wordIndex) => {
+  const nextLineTime = getNextLyricTimestamp(lines, index);
+  const words = line.words?.length
+    ? line.words
+    : nextLineTime !== null && nextLineTime > line.time
+      ? getEstimatedLyricWords(line.text, line.time, nextLineTime)
+      : [];
+
+  if (words.length > 0) {
+    const activeWordIndex = getActiveLyricWordIndex(words, currentTime);
+    return words.map((word, wordIndex) => {
       if (wordIndex < activeWordIndex) return { text: word.text, progress: 1 };
       if (wordIndex !== activeWordIndex) return { text: word.text, progress: 0 };
 
-      const nextWordTime = line.words?.[wordIndex + 1]?.time;
-      const nextLineTime = getNextLyricTimestamp(lines, index);
+      const nextWordTime = words[wordIndex + 1]?.time;
       const end = Number.isFinite(nextWordTime) && Number(nextWordTime) > word.time
         ? Number(nextWordTime)
         : nextLineTime;

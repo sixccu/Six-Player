@@ -164,7 +164,11 @@ class SixMedia3Module : Module() {
           // reiniciar a música: a posição atual é preservada.
           val startPositionMs = (startPositionSeconds.coerceAtLeast(0.0) * 1000).toLong()
           player.setMediaItems(items, safeIndex, startPositionMs)
-          player.repeatMode = repeatMode.coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
+          val safeRepeat = repeatMode.coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
+          player.repeatMode = safeRepeat
+          // Modo "toca só esta música": o serviço pausa no fim da faixa.
+          sendStopAfter(player, safeRepeat == Player.REPEAT_MODE_OFF)
+          player.sendCustomCommand(SessionCommand(SixPlaybackService.SHOW_NOTIFICATION_COMMAND, Bundle.EMPTY), Bundle.EMPTY)
           player.prepare()
           if (autoPlay) player.play()
           promise.resolve(true)
@@ -236,7 +240,19 @@ class SixMedia3Module : Module() {
 
     AsyncFunction("setRepeatMode") { mode: Int, promise: Promise ->
       withController(promise, "E_REPEAT") {
-        it.repeatMode = mode.coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
+        val safeMode = mode.coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
+        it.repeatMode = safeMode
+        sendStopAfter(it, safeMode == Player.REPEAT_MODE_OFF)
+      }
+    }
+
+    /** Estrela da notificação: cheia quando a faixa atual é favorita. */
+    AsyncFunction("setFavorite") { value: Boolean, promise: Promise ->
+      withController(promise, "E_FAVORITE") {
+        it.sendCustomCommand(
+          SessionCommand(SixPlaybackService.SET_FAVORITE_COMMAND, Bundle.EMPTY),
+          Bundle().apply { putBoolean("favorite", value) },
+        )
       }
     }
 
@@ -492,6 +508,18 @@ class SixMedia3Module : Module() {
     else -> "idle"
   }
 
+  /** Informa ao serviço se ele deve parar ao fim da faixa atual. */
+  private fun sendStopAfter(controller: MediaController, stop: Boolean) {
+    try {
+      controller.sendCustomCommand(
+        SessionCommand(SixPlaybackService.SET_STOP_AFTER_COMMAND, Bundle.EMPTY),
+        Bundle().apply { putBoolean("stopAfterTrack", stop) },
+      )
+    } catch (_: Exception) {
+      // Comando opcional: se o serviço ainda não aceita, a fila continua tocando.
+    }
+  }
+
   private fun parseQueue(queueJson: String): List<MediaItem> {
     val items = ArrayList<MediaItem>()
     val array = JSONArray(queueJson)
@@ -504,6 +532,9 @@ class SixMedia3Module : Module() {
         .setTitle(entry.optString("title"))
         .setArtist(entry.optString("artist"))
         .setAlbumTitle(entry.optString("album"))
+        // Duração conhecida pelo JS: usada pelo modo "toca só esta música"
+        // para voltar ao fim da faixa que terminou.
+        .setDurationMs(entry.optDouble("duration", 0.0).takeIf { it > 0.0 }?.let { (it * 1000).toLong() })
         .setIsBrowsable(false)
         .setIsPlayable(true)
         .apply {

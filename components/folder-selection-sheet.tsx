@@ -45,7 +45,6 @@ export function FolderSelectionSheet({
   tracks,
   mode,
   accentColor,
-  accentSurface,
   accentBorder,
   dpiScale,
   onClose,
@@ -96,11 +95,11 @@ export function FolderSelectionSheet({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       {/* Sem escuridão: o fundo continua visível enquanto a barra está aberta. */}
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel="Fechar opções da pasta" />
-      <Animated.View style={[styles.sheet, { backgroundColor: "rgba(12,12,12,0.98)", transform: [{ translateY }] }]}>
+      <Animated.View style={[styles.sheet, { backgroundColor: "#0A0A0A", transform: [{ translateY }] }]}>
         <View {...dragResponder.panHandlers} style={styles.dragZone}>
         <View style={styles.headerRow}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <DpiScaledText dpiScale={dpiScale} numberOfLines={1} style={styles.title}>{title}</DpiScaledText>
+            <DpiScaledText dpiScale={dpiScale} numberOfLines={1} style={[styles.title, { color: accentColor }]}>{title}</DpiScaledText>
             <DpiScaledText dpiScale={dpiScale} style={styles.hint}>
               {selectedIds.length > 0
                 ? `${selectedIds.length} ${selectedIds.length === 1 ? "música marcada" : "músicas marcadas"}`
@@ -144,24 +143,24 @@ export function FolderSelectionSheet({
         <View style={styles.actions}>
           {mode === "library" ? (
             <>
-              <Pressable onPress={() => run(onFavorite)} style={({ pressed }) => [styles.action, { backgroundColor: accentSurface, borderColor: accentBorder }, pressed && { opacity: 0.72 }]} accessibilityRole="button" accessibilityLabel="Favoritar músicas">
+              <Pressable onPress={() => run(onFavorite)} style={({ pressed }) => [styles.action, { backgroundColor: "#121212", borderColor: accentBorder }, pressed && { opacity: 0.72 }]} accessibilityRole="button" accessibilityLabel="Favoritar músicas">
                 <DpiScaledIcon dpiScale={dpiScale} name="star-border" size={22} color={accentColor} />
                 <DpiScaledText dpiScale={dpiScale} style={[styles.actionText, { color: accentColor }]}>Favoritar</DpiScaledText>
               </Pressable>
-              <Pressable onPress={() => run(onDeleteFolder)} style={({ pressed }) => [styles.action, { backgroundColor: "#151515", borderColor: accentBorder }, pressed && { opacity: 0.72 }]} accessibilityRole="button" accessibilityLabel="Excluir pasta">
-                <DpiScaledIcon dpiScale={dpiScale} name="delete-outline" size={22} color="#ff6b6b" />
-                <DpiScaledText dpiScale={dpiScale} style={[styles.actionText, { color: "#ff6b6b" }]}>Excluir pasta</DpiScaledText>
+              <Pressable onPress={() => run(onDeleteFolder)} style={({ pressed }) => [styles.action, { backgroundColor: "#121212", borderColor: accentBorder }, pressed && { opacity: 0.72 }]} accessibilityRole="button" accessibilityLabel="Excluir pasta">
+                <DpiScaledIcon dpiScale={dpiScale} name="delete-outline" size={22} color={accentColor} />
+                <DpiScaledText dpiScale={dpiScale} style={[styles.actionText, { color: accentColor }]}>Excluir pasta</DpiScaledText>
               </Pressable>
             </>
           ) : (
             <>
-              <Pressable onPress={() => run(onRestore)} style={({ pressed }) => [styles.action, { backgroundColor: accentSurface, borderColor: accentBorder }, pressed && { opacity: 0.72 }]} accessibilityRole="button" accessibilityLabel="Restaurar músicas">
+              <Pressable onPress={() => run(onRestore)} style={({ pressed }) => [styles.action, { backgroundColor: "#121212", borderColor: accentBorder }, pressed && { opacity: 0.72 }]} accessibilityRole="button" accessibilityLabel="Restaurar músicas">
                 <DpiScaledIcon dpiScale={dpiScale} name="restore" size={22} color={accentColor} />
                 <DpiScaledText dpiScale={dpiScale} style={[styles.actionText, { color: accentColor }]}>Restaurar</DpiScaledText>
               </Pressable>
-              <Pressable onPress={() => run(onDeletePermanently)} style={({ pressed }) => [styles.action, { backgroundColor: "#151515", borderColor: accentBorder }, pressed && { opacity: 0.72 }]} accessibilityRole="button" accessibilityLabel="Excluir permanentemente">
-                <DpiScaledIcon dpiScale={dpiScale} name="delete-forever" size={22} color="#ff6b6b" />
-                <DpiScaledText dpiScale={dpiScale} style={[styles.actionText, { color: "#ff6b6b" }]}>Excluir</DpiScaledText>
+              <Pressable onPress={() => run(onDeletePermanently)} style={({ pressed }) => [styles.action, { backgroundColor: "#121212", borderColor: accentBorder }, pressed && { opacity: 0.72 }]} accessibilityRole="button" accessibilityLabel="Excluir permanentemente">
+                <DpiScaledIcon dpiScale={dpiScale} name="delete-forever" size={22} color={accentColor} />
+                <DpiScaledText dpiScale={dpiScale} style={[styles.actionText, { color: accentColor }]}>Excluir</DpiScaledText>
               </Pressable>
             </>
           )}
@@ -187,5 +186,6 @@ const styles = StyleSheet.create({
   check: { position: "absolute", right: 4, top: 4, width: 20, height: 20, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   actions: { flexDirection: "row", gap: 10 },
   action: { flex: 1, minHeight: 50, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 15, borderWidth: 1 },
+  // Botões 100% escuros: antes eram translúcidos e deixavam o fundo vazar.
   actionText: { fontSize: 14, fontWeight: "700" },
 });

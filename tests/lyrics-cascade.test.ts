@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { getLyricsCenteredScrollOffset, getLyricsEdgePadding, getLyricsScrollTarget, getLyricsTextInset, LYRICS_COMPACT_ROW_HEIGHT, LYRICS_LINE_PADDING_H, LYRICS_PANEL_PADDING_H } from "../lib/lyrics-cascade";
+import { getLyricsCenteredScrollOffset, getLyricsEdgePadding, getLyricsScrollTarget, getLyricsTextInset, getLyricsTopClip, LYRICS_COMPACT_ROW_HEIGHT, LYRICS_LINE_PADDING_H, LYRICS_PANEL_PADDING_H } from "../lib/lyrics-cascade";
 import { LYRICS_FOCUS_RATIO } from "../lib/lyrics-motion";
 
 describe("stable lyrics focus and scroll", () => {
   it("keeps the active lyric at a stable top focus point", () => {
-    expect(LYRICS_FOCUS_RATIO).toBe(0.18);
+    expect(LYRICS_FOCUS_RATIO).toBe(0.15);
     const viewportHeight = 500;
     const lineCenter = 700;
     const scrollOffset = getLyricsCenteredScrollOffset(lineCenter, viewportHeight, 900);
-    expect(scrollOffset).toBe(610);
-    expect(lineCenter - scrollOffset).toBe(90);
+    expect(scrollOffset).toBe(625);
+    expect(lineCenter - scrollOffset).toBe(75);
   });
 
   it("clamps the active lyric to the available content at both edges", () => {
@@ -25,8 +25,15 @@ describe("stable lyrics focus and scroll", () => {
   });
 
   it("adds only the padding needed for the first and last row to reach focus", () => {
-    expect(getLyricsEdgePadding(500)).toEqual({ paddingTop: 38, paddingBottom: 358 });
+    expect(getLyricsEdgePadding(500)).toEqual({ paddingTop: 23, paddingBottom: 373 });
     expect(getLyricsEdgePadding(0)).toEqual({ paddingTop: 8, paddingBottom: 40 });
+  });
+
+  it("clips the top of the panel so the previous line never shows", () => {
+    // Foco (75) menos metade da linha (52) menos o respiro (8).
+    expect(getLyricsTopClip(500)).toBe(15);
+    expect(getLyricsTopClip(0)).toBe(0);
+    expect(getLyricsTopClip(1200)).toBe(120);
   });
 
   it("keeps a comfortable lateral inset so letters never touch the scroll edges", () => {

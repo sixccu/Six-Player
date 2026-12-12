@@ -43,3 +43,10 @@ export function getPlaybackModeLabel(mode: PlaybackMode) {
   if (mode === "repeat") return "Repetir a música atual";
   return "Tocar apenas esta música";
 }
+
+/** Modo de repetição nativo do Media3: 0 = uma faixa, 1 = repete a faixa, 2 = repete a playlist. */
+export function getNativeRepeatMode(mode: PlaybackMode) {
+  if (mode === "repeat") return 1;
+  if (mode === "auto") return 2;
+  return 0;
+}

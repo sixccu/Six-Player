@@ -62,6 +62,7 @@ type SixMedia3NativeModule = {
   setVolume(value: number): Promise<boolean>;
   setPlaybackSpeed(rate: number): Promise<boolean>;
   setRepeatMode(mode: number): Promise<boolean>;
+  setFavorite(value: boolean): Promise<boolean>;
   skipToNext(): Promise<boolean>;
   skipToPrevious(): Promise<boolean>;
   updateMetadata(title: string, artist: string, artwork: string, mediaId: string): Promise<boolean>;
@@ -217,6 +218,19 @@ export class SixMedia3Player {
     } catch {
       return false;
     }
+  }
+
+  /** Atualiza a estrela da notificação (cheia quando a faixa é favorita). */
+  async setFavorite(value: boolean): Promise<void> {
+    if (!nativeModule) return;
+    await this.connect();
+    await nativeModule.setFavorite(value).catch(() => undefined);
+  }
+
+  async setRepeatMode(mode: number): Promise<void> {
+    if (!nativeModule) return;
+    await this.connect();
+    await nativeModule.setRepeatMode(mode).catch(() => undefined);
   }
 
   async replace(source: { uri: string } | string): Promise<boolean> {

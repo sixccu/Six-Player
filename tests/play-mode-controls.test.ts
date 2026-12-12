@@ -21,9 +21,11 @@ describe("play mode controls", () => {
     expect(getTrackEndAction("auto", false)).toBe("next");
     expect(getTrackEndAction("repeat", true)).toBe("repeat");
     expect(getTrackEndAction("repeat", false)).toBe("repeat");
-    expect(playerSource).toContain("const nativeRepeatMode = mode === \"repeat\" ? 1 : mode === \"auto\" ? 2 : 0;");
-    expect(playerSource).toContain('const queueTracks = mode === "off" ? [{ ...track, uri: resolvedUri }] : playlistTracks;');
-    expect(playerSource).toContain("ExoPlayer REPEAT_MODE_OFF still advances within a multi-item playlist.");
+    expect(playerSource).toContain("const nativeRepeatMode = getNativeRepeatMode(mode);");
+    // A fila nativa sempre leva a pasta inteira (notificação com próxima/anterior
+    // e metadados certos em segundo plano); o serviço pausa no fim no modo "off".
+    expect(playerSource).toContain("const queueTracks = playlistTracks.length > 0 ? playlistTracks : [{ ...track, uri: resolvedUri }];");
+    expect(playerSource).toContain("void audioPlayer.setRepeatMode(getNativeRepeatMode(playMode));");
     expect(playerSource).toContain('<DpiScaledIcon name="repeat" size={19}');
     expect(playerSource).toContain('{playMode === "repeat" && <DpiScaledText style={[styles.repeatOneBadge');
     expect(playerSource).toContain(">1</DpiScaledText>");
@@ -49,7 +51,7 @@ describe("play mode controls", () => {
 
   it("delegates repeat and automatic next to the native Media3 queue", () => {
     expect(playerSource).toContain("setNativeQueue");
-    expect(playerSource).toContain("const nativeRepeatMode = mode === \"repeat\" ? 1 : mode === \"auto\" ? 2 : 0;");
+    expect(playerSource).toContain("const nativeRepeatMode = getNativeRepeatMode(mode);");
     expect(playerSource).toContain("nativeQueueConfiguredRef.current = true;");
     expect(playerSource).not.toContain("finishTrackRef");
   });

@@ -47,6 +47,8 @@ export type PlayerLyricsProps = {
   frozen?: boolean;
   /** Ao arrastar o tempo, as letras acompanham o ponto escolhido sem animação. */
   instant?: boolean;
+  /** Distância da borda do painel até o texto (alinha com a capa do cabeçalho). */
+  textInset?: number;
 };
 
 type ActiveLyricsPanelProps = Omit<PlayerLyricsProps, "activeIndex"> & {
@@ -154,14 +156,14 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, 
 });
 
 /** Derive the active LRCLIB cue from the latest native playback position. */
-export const ActiveLyricsPanel = memo(function ActiveLyricsPanel({ result, loading, accentColor, compact = false, error, onRetry, onSeek, onInteraction, currentTime, dpiScale = 1, clipTop, clipBottom, stableViewportHeight, frozen = false, instant = false }: ActiveLyricsPanelProps) {
+export const ActiveLyricsPanel = memo(function ActiveLyricsPanel({ result, loading, accentColor, compact = false, error, onRetry, onSeek, onInteraction, currentTime, dpiScale = 1, clipTop, clipBottom, stableViewportHeight, frozen = false, instant = false, textInset }: ActiveLyricsPanelProps) {
   const lines = result?.lines ?? EMPTY_LINES;
   const safeTime = Number.isFinite(currentTime) ? Math.max(0, currentTime) : 0;
   const activeIndex = useMemo(() => getActiveLyricIndex(lines, safeTime), [lines, safeTime]);
-  return <PlayerLyrics result={result} loading={loading} activeIndex={activeIndex} currentTime={safeTime} accentColor={accentColor} compact={compact} error={error} onRetry={onRetry} onSeek={onSeek} onInteraction={onInteraction} dpiScale={dpiScale} clipTop={clipTop} clipBottom={clipBottom} stableViewportHeight={stableViewportHeight} frozen={frozen} instant={instant} />;
+  return <PlayerLyrics result={result} loading={loading} activeIndex={activeIndex} currentTime={safeTime} accentColor={accentColor} compact={compact} error={error} onRetry={onRetry} onSeek={onSeek} onInteraction={onInteraction} dpiScale={dpiScale} clipTop={clipTop} clipBottom={clipBottom} stableViewportHeight={stableViewportHeight} frozen={frozen} instant={instant} textInset={textInset} />;
 });
 
-export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, activeIndex, currentTime = 0, accentColor, compact = false, error, onRetry, onSeek, onInteraction, dpiScale = 1, clipTop = 0, clipBottom = 0, stableViewportHeight, frozen = false, instant = false }: PlayerLyricsProps) {
+export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, activeIndex, currentTime = 0, accentColor, compact = false, error, onRetry, onSeek, onInteraction, dpiScale = 1, clipTop = 0, clipBottom = 0, stableViewportHeight, frozen = false, instant = false, textInset = 22 }: PlayerLyricsProps) {
   // Cada acesso às letras faz um fade in: o texto já entra centralizado e
   // aparece suavemente, em vez de "pular" para o centro de uma vez.
   const fadeIn = useRef(new Animated.Value(0)).current;
@@ -192,23 +194,44 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
   const compactEdgePadding = useMemo(() => getLyricsEdgePadding(measuredViewportHeight), [measuredViewportHeight]);
   const fixedScrollViewportHeight = compact && Number.isFinite(stableViewportHeight) && (stableViewportHeight ?? 0) > 0 ? stableViewportHeight! : null;
   const scrollTransitionDuration = getLyricsTransitionDuration(activeIndex);
-  const finishManualScroll = useCallback(() => {
+  const activeIndexRef = useRef(activeIndex);
+  activeIndexRef.current = activeIndex;
+  /**
+   * Ao parar de rolar: as letras somem (fade out), a rolagem volta na hora para
+   * a linha que está sendo cantada e o texto reaparece (fade in) já alinhado.
+   * O usuário não vê o "pulo" de centralização.
+   */
+  const settleManualScroll = useCallback(() => {
     if (manualScrollTimer.current) clearTimeout(manualScrollTimer.current);
     manualScrollTimer.current = setTimeout(() => {
-      manualScrollLock.current = false;
-      manualScrollLockedOnUi.value = false;
-      lastAutoScrolledIndex.current = -1;
       manualScrollTimer.current = null;
-    }, 3000);
-  }, [manualScrollLockedOnUi]);
+      const layout = lineLayouts.current[Math.max(0, activeIndexRef.current)];
+      const release = () => {
+        manualScrollLock.current = false;
+        manualScrollLockedOnUi.value = false;
+        lastAutoScrolledIndex.current = -1;
+        if (layout && viewportHeight.current > 0) {
+          const maxScroll = Math.max(0, contentHeight.current - viewportHeight.current);
+          targetScrollOffset.value = getLyricsCenteredScrollOffset(layout.y + layout.height / 2, viewportHeight.current, maxScroll);
+        }
+        Animated.timing(fadeIn, { toValue: 1, duration: 180, useNativeDriver: true }).start();
+      };
+      Animated.timing(fadeIn, { toValue: 0, duration: 130, useNativeDriver: true }).start(({ finished }) => {
+        if (finished) release();
+      });
+    }, 450);
+  }, [fadeIn, manualScrollLockedOnUi, targetScrollOffset]);
   const beginManualScroll = useCallback(() => {
+    // Um novo gesto cancela o fade de assentamento e mostra o texto na hora.
+    fadeIn.stopAnimation();
+    fadeIn.setValue(1);
     manualScrollLock.current = true;
     manualScrollLockedOnUi.value = true;
     cancelAnimation(targetScrollOffset);
     targetScrollOffset.value = currentScrollOffset.value;
     if (manualScrollTimer.current) clearTimeout(manualScrollTimer.current);
     onInteraction?.();
-  }, [currentScrollOffset, manualScrollLockedOnUi, onInteraction, targetScrollOffset]);
+  }, [currentScrollOffset, fadeIn, manualScrollLockedOnUi, onInteraction, targetScrollOffset]);
 
   useLayoutEffect(() => {
     lineLayouts.current = [];
@@ -277,9 +300,9 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
       lastControlRevealTimestamp.value = Date.now();
       runOnJS(beginManualScroll)();
     },
-    onEndDrag: () => { runOnJS(finishManualScroll)(); },
-    onMomentumEnd: () => { runOnJS(finishManualScroll)(); },
-  }, [beginManualScroll, finishManualScroll, lastControlRevealTimestamp, manualScrollLockedOnUi, onInteraction]);
+    onEndDrag: () => { runOnJS(settleManualScroll)(); },
+    onMomentumEnd: () => { runOnJS(settleManualScroll)(); },
+  }, [beginManualScroll, settleManualScroll, lastControlRevealTimestamp, manualScrollLockedOnUi, onInteraction]);
 
   const linesScrollView = <ReanimatedAnimated.ScrollView
     ref={scrollRef}
@@ -313,7 +336,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
   </ReanimatedAnimated.ScrollView>;
 
   return (
-    <Animated.View style={[styles.container, compact && styles.compactContainer, { opacity: fadeIn }]}>
+    <Animated.View style={[styles.container, compact && styles.compactContainer, { paddingHorizontal: textInset, opacity: fadeIn }]}>
       {!compact && <View style={styles.header}>
         <View>
           <DpiScaledText dpiScale={dpiScale} style={styles.eyebrow}>LETRAS</DpiScaledText>
@@ -333,8 +356,8 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
 const styles = StyleSheet.create({
   // O texto acompanha a margem esquerda do painel e a capa do cabeçalho.
   // Não centralizar aqui evita que a letra pareça desconectada do player.
-  container: { flex: 1, minHeight: 0, paddingHorizontal: 22, paddingTop: 20, overflow: "visible" },
-  compactContainer: { paddingHorizontal: 8, paddingTop: 0, overflow: "visible" },
+  container: { flex: 1, minHeight: 0, paddingTop: 20, overflow: "visible" },
+  compactContainer: { paddingTop: 0, overflow: "visible" },
   compactLyricsClipViewport: { flex: 1, minHeight: 0, overflow: "hidden" },
   compactLoading: { flex: 1, alignItems: "flex-start", justifyContent: "flex-start", paddingHorizontal: 8, paddingTop: 16, gap: 10 },
   compactEmptyState: { flex: 0, alignItems: "flex-start", justifyContent: "flex-start", paddingHorizontal: 4, paddingVertical: 8, gap: 5 },
@@ -352,8 +375,8 @@ const styles = StyleSheet.create({
   // O tamanho da fonte e a altura da linha nunca mudam quando a linha fica
   // ativa: só a escala/opacidade animam, então o layout não recalcula e o
   // texto não "treme" ao centralizar.
-   line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32, fontWeight: "700", textAlign: "center", flexShrink: 1, includeFontPadding: false, paddingHorizontal: 0 },
-   compactLine: { fontSize: 25, lineHeight: 35, textAlign: "center" },
+   line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32, fontWeight: "700", textAlign: "left", flexShrink: 1, includeFontPadding: false, paddingHorizontal: 0 },
+   compactLine: { fontSize: 25, lineHeight: 35, textAlign: "left" },
   emptyState: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 22, gap: 10 },
   emptyTitle: { color: "#fff", fontSize: 17, fontWeight: "800", textAlign: "center" },
   emptyText: { color: "rgba(255,255,255,0.52)", fontSize: 13, textAlign: "center" },
