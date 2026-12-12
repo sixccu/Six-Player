@@ -26,10 +26,9 @@ describe("v14: notificação, playlist e letras", () => {
     expect(cascadeSource).toContain("return 0;");
   });
 
-  it("não faz fade ao abrir letras e espera três segundos após o gesto", () => {
+  it("não faz fade ao abrir letras e espera dois segundos após o gesto", () => {
     expect(lyricsSource).toContain("new Animated.Value(1)");
-    expect(lyricsSource).not.toContain("duration: 2000");
-    expect(lyricsSource).toContain("}, 3000);");
+    expect(lyricsSource).toContain("}, 2000);");
     expect(lyricsSource).toContain("duration: 700");
   });
 });

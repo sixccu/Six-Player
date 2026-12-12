@@ -64,11 +64,11 @@ describe("v12: letras", () => {
     expect(lyricsCascadeSource).toContain("return 0;");
   });
 
-  it("ao parar de rolar as letras esperam e centralizam suavemente", () => {
+  it("ao parar de rolar as letras esperam dois segundos e centralizam suavemente", () => {
     expect(lyricsSource).toContain("const settleManualScroll = useCallback(");
     expect(lyricsSource).toContain("duration: 700");
     expect(lyricsSource).toContain("const nextTarget = getLyricsCenteredScrollOffset(layout.y + layout.height / 2, viewportHeight.current, maxScroll)");
-    expect(lyricsSource).toContain("}, 3000);");
+    expect(lyricsSource).toContain("}, 2000);");
   });
 });
 

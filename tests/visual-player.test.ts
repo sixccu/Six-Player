@@ -171,9 +171,9 @@ describe("player visual motion", () => {
     expect(lyricsSource).not.toContain("lineProgressTrack");
     expect(lyricsSource).not.toContain("lineProgressFill");
     expect(lyricsSource).toContain("opacity.value = withDelay(cascadeDelay, withTiming(targetOpacity");
-    // A única animação em JS é o fade suave depois da centralização; a rolagem
-    // e o karaokê continuam no UI thread (withTiming/withDelay do Reanimated).
-    expect((lyricsSource.match(/Animated\.timing/g) ?? []).length).toBe(1);
+    // O fade out e o fade in ficam no JS; a rolagem e o karaokê continuam no
+    // UI thread (withTiming/withDelay do Reanimated).
+    expect((lyricsSource.match(/Animated\.timing/g) ?? []).length).toBe(2);
     expect(lyricsSource).toContain("Animated.timing(fadeIn,");
     expect(lyricsSource).toContain("duration: 700");
     expect(lyricsSource).toContain("verticalOffset");

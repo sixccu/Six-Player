@@ -131,6 +131,9 @@ class SixPlaybackService : MediaSessionService() {
         // notificação inicial antes de conhecer a fila e só mostrar "próxima"
         // depois de uma mudança manual no modo de repetição.
         mediaSession?.setMediaButtonPreferences(notificationButtons())
+        // A troca automática em segundo plano também precisa reconstruir a
+        // notificação para publicar imediatamente título, artista e capa novos.
+        mediaSession?.let { onUpdateNotification(it, false) }
         // "Tocar apenas esta música": o ExoPlayer avançaria para a próxima
         // faixa da fila; aqui ele volta para o fim da faixa que terminou e
         // pausa, preservando o comportamento de tocar uma só.
@@ -146,6 +149,14 @@ class SixPlaybackService : MediaSessionService() {
 
       override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
         mediaSession?.setMediaButtonPreferences(notificationButtons())
+        mediaSession?.let { onUpdateNotification(it, false) }
+      }
+
+      override fun onMediaMetadataChanged(mediaMetadata: androidx.media3.common.MediaMetadata) {
+        // A capa pode ser enriquecida depois que a fila já começou a tocar.
+        // Atualizar aqui evita que a notificação fique com os dados da faixa
+        // anterior quando o app estiver fora da tela.
+        mediaSession?.let { onUpdateNotification(it, false) }
       }
 
       override fun onAudioSessionIdChanged(audioSessionId: Int) {
