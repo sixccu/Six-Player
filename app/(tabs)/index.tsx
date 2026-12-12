@@ -10,7 +10,7 @@ import * as NavigationBar from "expo-navigation-bar";
 import { getSixMedia3Player, isIgnoringBatteryOptimizations, requestIgnoreBatteryOptimizations, useMedia3Status } from "@/lib/media3-player";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -380,6 +380,52 @@ async function readEmbeddedCover(uri?: string) {
   return undefined;
 }
 
+const COVER_URI_CACHE_LIMIT = 160;
+const coverUriCache = new Map<string, string>();
+const coverUriLoads = new Map<string, Promise<string | undefined>>();
+
+function rememberCoverUri(uri: string, coverUri: string) {
+  coverUriCache.delete(uri);
+  coverUriCache.set(uri, coverUri);
+  while (coverUriCache.size > COVER_URI_CACHE_LIMIT) coverUriCache.delete(coverUriCache.keys().next().value as string);
+}
+
+function requestCoverUri(uri?: string) {
+  if (!uri || Platform.OS === "web") return Promise.resolve(undefined);
+  const cached = coverUriCache.get(uri);
+  if (cached) {
+    rememberCoverUri(uri, cached);
+    return Promise.resolve(cached);
+  }
+  const pending = coverUriLoads.get(uri);
+  if (pending) return pending;
+  const load = readEmbeddedCover(uri).then((coverUri) => {
+    if (coverUri) rememberCoverUri(uri, coverUri);
+    return coverUri;
+  }).finally(() => coverUriLoads.delete(uri));
+  coverUriLoads.set(uri, load);
+  return load;
+}
+
+function LazyCoverImage({ sourceUri, coverUri, visible, style, fallback }: { sourceUri?: string; coverUri?: string; visible: boolean; style: ComponentProps<typeof Image>["style"]; fallback?: ReactNode }) {
+  const [resolvedUri, setResolvedUri] = useState(coverUri ?? (sourceUri ? coverUriCache.get(sourceUri) : undefined));
+  useEffect(() => {
+    if (coverUri) {
+      setResolvedUri(coverUri);
+      if (sourceUri) rememberCoverUri(sourceUri, coverUri);
+      return;
+    }
+    if (!visible || !sourceUri || resolvedUri) return;
+    let cancelled = false;
+    void requestCoverUri(sourceUri).then((nextUri) => {
+      if (!cancelled && nextUri) setResolvedUri(nextUri);
+    });
+    return () => { cancelled = true; };
+  }, [coverUri, resolvedUri, sourceUri, visible]);
+  if (!resolvedUri) return <View style={style}>{fallback}</View>;
+  return <Image source={{ uri: resolvedUri }} style={style} resizeMode="cover" resizeMethod="resize" fadeDuration={0} />;
+}
+
 function VolumeSlider({ value, onChange }: { value: number; onChange: (volume: number) => void }) {
   const widthRef = useRef(0);
   const trackLeftRef = useRef(0);
@@ -616,7 +662,7 @@ function TrackFolderCard({ folder, accent, cardWidth, onPress, onLongPress }: { 
   return (
     <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={500} style={({ pressed }) => [styles.folderCard, { width: cardWidth, borderColor: `${accent}66` }, pressed && { opacity: 0.72, transform: [{ scale: 0.97 }] }]} accessibilityRole="button" accessibilityLabel={`Abrir pasta ${folder.title}`}>
       <View style={[styles.folderCover, { width: cardWidth - 20, height: cardWidth - 20, backgroundColor: `${accent}40` }]}>
-        {firstTrack?.coverUri ? <Image source={{ uri: firstTrack.coverUri }} style={styles.folderCoverImage} resizeMode="cover" /> : <DpiScaledIcon name={folder.icon} size={Math.min(34, (cardWidth - 20) * 0.26)} color="#fff" />}
+        <LazyCoverImage sourceUri={firstTrack?.uri} coverUri={firstTrack?.coverUri} visible={Boolean(firstTrack)} style={styles.folderCoverImage} fallback={<DpiScaledIcon name={folder.icon} size={Math.min(34, (cardWidth - 20) * 0.26)} color="#fff" />} />
         <View style={styles.folderBadge}><DpiScaledIcon name={folder.icon} size={14} color="#fff" /></View>
       </View>
       <DpiScaledText numberOfLines={1} style={styles.folderTitle}>{folder.title}</DpiScaledText>
@@ -1394,8 +1440,6 @@ export default function HomeScreen() {
     }).catch(() => undefined);
     return () => { cancelled = true; };
   }, [audioPlayer, openPlayer, resumeStateLoaded, tracks]);
-
-
   const refreshLibrary = useCallback(async (manual = false) => {
     if (libraryRefreshInFlight.current) return;
     const refreshId = ++libraryRefreshId.current;
@@ -1499,9 +1543,6 @@ export default function HomeScreen() {
       }
       void AsyncStorage.setItem("one.metadataCache.v2", JSON.stringify(metadataCache)).catch(() => undefined);
       void AsyncStorage.setItem("one.librarySnapshot.v1", JSON.stringify({ signature: librarySignatureRef.current, tracks: enrichedTracks })).catch(() => undefined);
-      // Capas são resolvidas sob demanda ao tocar uma faixa. Pré-carregar a
-      // biblioteca inteira fazia cada lote atualizar a tela e deixava o toque
-      // em pastas pesado em bibliotecas grandes.
     } catch {
       if (!manual) setTracks([]);
     } finally {
@@ -1564,6 +1605,28 @@ export default function HomeScreen() {
     if (folder && folder.id !== "trash" && (folder.id !== "favorites" || folder.tracks.length > 0)) return folder.tracks;
     return visibleTracks;
   }, [activeListMode, selectedFolder, visibleTracks]);
+  const [playlistCoverIds, setPlaylistCoverIds] = useState<Set<string>>(() => new Set());
+  const playlistTracksRef = useRef<Track[]>([]);
+  playlistTracksRef.current = activeListMode === "playlist" ? panelTracks : visibleTracks;
+  const playlistViewabilityConfig = useRef({ itemVisiblePercentThreshold: 35, minimumViewTime: 80 }).current;
+  const onPlaylistViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: { index?: number | null; item: Track }[] }) => {
+    const next = new Set<string>();
+    const indexes = viewableItems.map(({ index }) => index).filter((index): index is number => typeof index === "number");
+    indexes.forEach((index) => {
+      for (let offset = 0; offset <= 3; offset += 1) {
+        const track = playlistTracksRef.current[index + offset];
+        if (track) next.add(track.id);
+      }
+    });
+    setPlaylistCoverIds(next);
+    const tracksToPrefetch = playlistTracksRef.current.filter((track) => next.has(track.id)).slice(0, 4);
+    void (async () => {
+      for (const track of tracksToPrefetch) await requestCoverUri(track.uri);
+    })();
+  }).current;
+  useEffect(() => {
+    setPlaylistCoverIds(new Set());
+  }, [activeListMode, panelTracks, visibleTracks]);
   const folders = useMemo<TrackFolder[]>(() => {
     const albumGroups = new Map<string, Track[]>();
     visibleTracks.forEach((track) => {
@@ -2708,13 +2771,15 @@ export default function HomeScreen() {
               maxToRenderPerBatch={8}
               windowSize={5}
               removeClippedSubviews={Platform.OS === "android"}
+              onViewableItemsChanged={onPlaylistViewableItemsChanged}
+              viewabilityConfig={playlistViewabilityConfig}
               contentContainerStyle={[styles.playerMusicPanel, { paddingBottom: 24 }]}
               ListHeaderComponent={<>
                 <DpiScaledText style={styles.playerPanelEyebrow}>{activeListMode === "playlist" ? "PLAYLIST" : "MÚSICAS"}</DpiScaledText>
                 <DpiScaledText numberOfLines={1} style={styles.playerPanelTitle}>{activeListMode === "playlist" && selectedFolder && selectedFolder.id !== "trash" && (selectedFolder.id !== "favorites" || selectedFolder.tracks.length > 0) ? selectedFolder.title : "Todas as músicas"}</DpiScaledText>
               </>}
               renderItem={({ item: track }) => <Pressable onPress={() => { void playTrack(track, { openPlayer: false, autoPlay: true }); }} style={({ pressed }) => [styles.playerMusicRow, pressed && styles.playerMusicRowPressed]} accessibilityRole="button" accessibilityLabel={`Tocar ${track.title}`}>
-                {track.coverUri ? <Image source={{ uri: track.coverUri }} style={styles.playerMusicThumb} resizeMode="cover" /> : <View style={styles.playerMusicThumbFallback}><DpiScaledIcon name="music-note" size={18} color="#fff" /></View>}
+                <LazyCoverImage sourceUri={track.uri} coverUri={track.coverUri} visible={playlistCoverIds.has(track.id)} style={styles.playerMusicThumb} fallback={<View style={styles.playerMusicThumbFallback}><DpiScaledIcon name="music-note" size={18} color="#fff" /></View>} />
                 <View style={styles.playerMusicInfo}><DpiScaledText numberOfLines={1} style={styles.playerMusicTitle}>{track.title}</DpiScaledText><DpiScaledText numberOfLines={1} style={styles.playerMusicArtist}>{track.artist}</DpiScaledText></View>
                 {track.id === activeTrack.id && <DpiScaledIcon name="equalizer" size={18} color={wallpaperTheme.accentText} />}
               </Pressable>}

@@ -7,8 +7,11 @@ const nativePluginSource = readFileSync("plugins/with-six-native.cjs", "utf8");
 
 describe("v19: desempenho da biblioteca e estabilidade das letras", () => {
   it("não pré-carrega capas da biblioteca inteira", () => {
-    expect(playerSource).not.toContain("preloadCoversRef.current(enrichedTracks)");
-    expect(playerSource).toContain("const coverPromise = track.coverUri ? Promise.resolve(track.coverUri) : readEmbeddedCover(uri)");
+    expect(playerSource).toContain("const COVER_URI_CACHE_LIMIT = 160");
+    expect(playerSource).toContain("const coverUriLoads = new Map<string, Promise<string | undefined>>();");
+    expect(playerSource).toContain("if (!visible || !sourceUri || resolvedUri) return;");
+    expect(playerSource).toContain("onViewableItemsChanged={onPlaylistViewableItemsChanged}");
+    expect(playerSource).not.toContain("preloadCoversInBackground");
     expect(nativePluginSource).toContain("maxDimension / sampleSize > 512");
     expect(nativePluginSource).toContain("CompressFormat.JPEG, 82");
   });
