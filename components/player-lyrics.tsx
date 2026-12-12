@@ -99,9 +99,10 @@ type LyricsLineItemProps = {
   onInteraction?: () => void;
   onLayout: (event: LayoutChangeEvent) => void;
   dpiScale: number;
+  motionEnabled?: boolean;
 };
 
-const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, karaokeSegments, syncedMode, compact, onSeek, onInteraction, onLayout, dpiScale }: LyricsLineItemProps) {
+const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, karaokeSegments, syncedMode, compact, onSeek, onInteraction, onLayout, dpiScale, motionEnabled = true }: LyricsLineItemProps) {
   const isActive = syncedMode && index === activeIndex;
   const distance = activeIndex < 0 ? Number.POSITIVE_INFINITY : Math.abs(index - activeIndex);
   const targetOpacity = !syncedMode ? 0.82 : activeIndex < 0 ? 0.38 : isActive ? 1 : distance === 1 ? 0.55 : distance === 2 ? 0.38 : 0.24;
@@ -123,6 +124,12 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, 
     cancelAnimation(opacity);
     cancelAnimation(scale);
     cancelAnimation(verticalOffset);
+    if (!motionEnabled) {
+      opacity.value = targetOpacity;
+      scale.value = targetScale;
+      verticalOffset.value = 0;
+      return;
+    }
     // Começa deslocada e sobe até a posição final; a linha ativa não se move.
     verticalOffset.value = rise;
     opacity.value = withDelay(cascadeDelay, withTiming(targetOpacity, {
@@ -142,7 +149,7 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, 
       cancelAnimation(scale);
       cancelAnimation(verticalOffset);
     };
-  }, [activeIndex, distance, index, opacity, scale, targetOpacity, targetScale, verticalOffset]);
+  }, [activeIndex, distance, index, motionEnabled, opacity, scale, targetOpacity, targetScale, verticalOffset]);
 
   const text = (
     <ReanimatedAnimated.View style={[styles.lineMotion, opacityStyle]}>
@@ -184,6 +191,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
   const lastCenteredViewportHeight = useRef(0);
   const [measuredViewportHeight, setMeasuredViewportHeight] = useState(0);
   const [layoutRevision, setLayoutRevision] = useState(0);
+  const [manualSettling, setManualSettling] = useState(false);
   const lastCenteredLayoutRevision = useRef(-1);
   const lines = result?.lines ?? EMPTY_LINES;
   const syncedMode = Boolean(result?.synced);
@@ -201,6 +209,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
     if (manualScrollTimer.current) clearTimeout(manualScrollTimer.current);
     manualScrollTimer.current = setTimeout(() => {
       manualScrollTimer.current = null;
+      setManualSettling(true);
       Animated.timing(fadeIn, {
         toValue: 0,
         duration: 260,
@@ -223,7 +232,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
           duration: 700,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
-        }).start();
+        }).start(() => setManualSettling(false));
       });
     }, 2000);
   }, [fadeIn, manualScrollLockedOnUi, targetScrollOffset]);
@@ -232,6 +241,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
     // que o usuário fica dois segundos sem mover as letras.
     fadeIn.stopAnimation();
     fadeIn.setValue(1);
+    setManualSettling(false);
     manualScrollLock.current = true;
     manualScrollLockedOnUi.value = true;
     cancelAnimation(targetScrollOffset);
@@ -338,7 +348,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
           setLayoutRevision((revision) => revision + 1);
         }
       };
-      return <LyricsLineItem key={`${line.time}-${index}-${line.text}`} line={line} index={index} activeIndex={activeIndex} karaokeSegments={karaokeSegments} syncedMode={syncedMode} compact={compact} onSeek={onSeek} onInteraction={onInteraction} onLayout={onLayout} dpiScale={dpiScale} />;
+      return <LyricsLineItem key={`${line.time}-${index}-${line.text}`} line={line} index={index} activeIndex={activeIndex} karaokeSegments={karaokeSegments} syncedMode={syncedMode} compact={compact} onSeek={onSeek} onInteraction={onInteraction} onLayout={onLayout} dpiScale={dpiScale} motionEnabled={!manualSettling} />;
     })}
   </ReanimatedAnimated.ScrollView>;
 

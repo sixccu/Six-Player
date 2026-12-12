@@ -1093,7 +1093,6 @@ export default function HomeScreen() {
 
   const togglePlayRef = useRef<() => void>(() => undefined);
   const endHandled = useRef(false);
-  const coverScanId = useRef(0);
   const lyricsRequestId = useRef(0);
   const libraryRefreshId = useRef(0);
   const libraryRefreshInFlight = useRef(false);
@@ -1109,7 +1108,6 @@ export default function HomeScreen() {
   const requestedTrackRef = useRef<Track | null>(activeTrack);
   const playbackSpeedRef = useRef(playbackSpeed);
   const trashIdsRef = useRef<Set<string>>(trashIds);
-  const preloadCoversRef = useRef<(items: Track[]) => void>(() => undefined);
   const playTrackRef = useRef<(track: Track, options?: PlayTrackOptions) => void>(() => undefined);
   const playbackResumeRef = useRef<PlaybackResume | null>(null);
   const restoredPlaybackRef = useRef(false);
@@ -1126,7 +1124,6 @@ export default function HomeScreen() {
     screenMountedRef.current = true;
     return () => {
       screenMountedRef.current = false;
-      coverScanId.current += 1;
       libraryRefreshId.current += 1;
       if (seekPreviewFrameRef.current !== null) cancelAnimationFrame(seekPreviewFrameRef.current);
       seekPreviewFrameRef.current = null;
@@ -1399,52 +1396,10 @@ export default function HomeScreen() {
   }, [audioPlayer, openPlayer, resumeStateLoaded, tracks]);
 
 
-  async function preloadCovers(items: Track[]) {
-    const scanId = ++coverScanId.current;
-    const pending = items.filter((track) => !track.coverUri && track.assetId && Platform.OS !== "web");
-    const stored = await AsyncStorage.getItem("one.coverCache.v3").catch(() => null);
-    let cache: Record<string, { uri: string; coverUri: string }> = {};
-    cache = parseStoredRecord<typeof cache>(stored);
-
-    for (let start = 0; start < pending.length; start += 6) {
-      if (scanId !== coverScanId.current) return;
-      const batch = pending.slice(start, start + 6);
-      const resolvedCovers = await Promise.all(batch.map(async (track) => {
-        try {
-          const sourceUri = track.uri;
-          if (!sourceUri) return;
-          const cachedCover = cache[track.id];
-          const coverUri = (isAudioCacheForUri(cachedCover, sourceUri) ? cachedCover.coverUri : undefined) ?? await readEmbeddedCover(sourceUri);
-          if (!coverUri || scanId !== coverScanId.current) return;
-          cache[track.id] = { uri: sourceUri, coverUri };
-          return { id: track.id, coverUri };
-        } catch {
-          // Uma faixa sem capa não interrompe o pré-carregamento das demais.
-        }
-      }));
-      if (scanId !== coverScanId.current) return;
-      const coverMap = new Map(resolvedCovers.filter((item): item is { id: string; coverUri: string } => Boolean(item)).map((item) => [item.id, item.coverUri]));
-      if (coverMap.size > 0) {
-        setTracks((current) => current.map((item) => {
-          const coverUri = coverMap.get(item.id);
-          return coverUri ? { ...item, coverUri } : item;
-        }));
-        setActiveTrack((current) => {
-          if (!current) return current;
-          const coverUri = coverMap.get(current.id);
-          return coverUri ? { ...current, coverUri } : current;
-        });
-      }
-      await AsyncStorage.setItem("one.coverCache.v3", JSON.stringify(cache)).catch(() => undefined);
-      await new Promise<void>((resolve) => setTimeout(resolve, 24));
-    }
-  }
-
   const refreshLibrary = useCallback(async (manual = false) => {
     if (libraryRefreshInFlight.current) return;
     const refreshId = ++libraryRefreshId.current;
     libraryRefreshInFlight.current = true;
-    coverScanId.current += 1;
     const isCurrentRefresh = () => screenMountedRef.current && refreshId === libraryRefreshId.current;
     if (manual) setRefreshing(true);
     else setLoading(true);
@@ -1544,7 +1499,9 @@ export default function HomeScreen() {
       }
       void AsyncStorage.setItem("one.metadataCache.v2", JSON.stringify(metadataCache)).catch(() => undefined);
       void AsyncStorage.setItem("one.librarySnapshot.v1", JSON.stringify({ signature: librarySignatureRef.current, tracks: enrichedTracks })).catch(() => undefined);
-      void preloadCoversRef.current(enrichedTracks);
+      // Capas são resolvidas sob demanda ao tocar uma faixa. Pré-carregar a
+      // biblioteca inteira fazia cada lote atualizar a tela e deixava o toque
+      // em pastas pesado em bibliotecas grandes.
     } catch {
       if (!manual) setTracks([]);
     } finally {
@@ -1586,8 +1543,6 @@ export default function HomeScreen() {
       clearTimeout(timer);
     };
   }, []);
-
-  preloadCoversRef.current = preloadCovers;
 
   useEffect(() => {
     if (Platform.OS === "web") return;
