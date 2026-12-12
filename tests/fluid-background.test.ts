@@ -172,15 +172,17 @@ describe("native cover palette extraction", () => {
     expect(playerSource).toContain("coverColors: embedded?.coverColors");
     expect(playerSource).toContain("coverColors: enrichedTrack.coverColors");
     expect(playerSource).toContain("const activeCover = useMemo(");
-    expect(playerSource).toContain("activeTrack?.coverUri ? { uri: activeTrack.coverUri } : USER_LOGO");
+    expect(playerSource).toContain("const coverUri = pendingMiniTrack ? pendingMiniTrack.coverUri : activeTrack?.coverUri");
   });
 
   it("samples large native artwork and adapts visual complexity without touching audio", () => {
     expect(pluginSource).toContain("inJustDecodeBounds = true");
     expect(pluginSource).toContain("options.inSampleSize = sampleSize");
     expect(pluginSource).toContain("inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888");
-    expect(pluginSource).toContain("bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 94, output)");
-    expect(pluginSource).toContain("result.putString(\"coverUri\", Uri.fromFile(cover).toString())");
+    expect(pluginSource).toContain("bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 100, output)");
+    expect(pluginSource).toContain('File(reactContext.cacheDir, "album-covers")');
+    expect(pluginSource).toContain("artworkUriCache[uriString]");
+    expect(pluginSource).toContain('result.putString("coverUri", coverUri)');
     expect(fieldSource).toContain('quality === "low" ? 3 : quality === "medium" ? 4 : 6');
     expect(backgroundSource).toContain('quality="medium"');
     expect(backgroundSource).toContain("blurRadius={useGpuCoverBlur ? 0 : COVER_BLUR_RADIUS}");

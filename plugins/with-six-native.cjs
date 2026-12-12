@@ -30,6 +30,7 @@ import java.util.concurrent.Executors
 
 class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext) {
   private val executor = Executors.newSingleThreadExecutor()
+  private val artworkUriCache = LinkedHashMap<String, String>(32, 0.75f, true)
   private val audioManager = reactContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
   private var audioDeviceCallback: AudioDeviceCallback? = null
   private var routeReceiver: BroadcastReceiver? = null
@@ -155,8 +156,15 @@ class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) 
         putIfPresent(result, "artist", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST))
         putIfPresent(result, "album", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM))
         putIfPresent(result, "bitrate", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE))
+        val cachedArtwork = artworkUriCache[uriString]?.let { File(it) }?.takeIf { it.exists() && it.length() > 0L }
+          ?: File(File(reactContext.cacheDir, "album-covers"), "one-cover-\${stableHash(uriString)}.jpg").takeIf { it.exists() && it.length() > 0L }
+        if (cachedArtwork != null) {
+          val cachedUri = Uri.fromFile(cachedArtwork).toString()
+          artworkUriCache[uriString] = cachedUri
+          result.putString("coverUri", cachedUri)
+        }
         val picture = retriever.embeddedPicture
-        if (picture != null && picture.isNotEmpty()) {
+        if (cachedArtwork == null && picture != null && picture.isNotEmpty()) {
           // Do not decode a full-resolution embedded artwork just to extract
           // colours. A small sampled bitmap is enough and avoids large heap
           // spikes/OOMs on album art exported at 4K or higher.
@@ -174,9 +182,14 @@ class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) 
             // Persist only the sampled square-friendly source used by the UI and
             // notification. This prevents ImageView/blur from decoding a 4K
             // embedded original during a track change.
-            val cover = File(reactContext.filesDir, "one-cover-\${stableHash(uriString)}.jpg")
-            FileOutputStream(cover).use { output -> bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 94, output) }
-            result.putString("coverUri", Uri.fromFile(cover).toString())
+            val coverDirectory = File(reactContext.cacheDir, "album-covers")
+            if (!coverDirectory.exists()) coverDirectory.mkdirs()
+            val cover = File(coverDirectory, "one-cover-\${stableHash(uriString)}.jpg")
+            FileOutputStream(cover).use { output -> bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 100, output) }
+            val coverUri = Uri.fromFile(cover).toString()
+            artworkUriCache[uriString] = coverUri
+            while (artworkUriCache.size > 128) artworkUriCache.remove(artworkUriCache.keys.first())
+            result.putString("coverUri", coverUri)
             val step = maxOf(1, maxOf(bitmap.width, bitmap.height) / 48)
             var red = 0L
             var green = 0L

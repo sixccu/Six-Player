@@ -54,7 +54,7 @@ describe("player visual motion", () => {
 
   it("uses the current album art in the travelling cover and preloads its image", () => {
     expect(playerSource).toContain("const activeCover = useMemo(");
-    expect(playerSource).toContain("activeTrack?.coverUri ? { uri: activeTrack.coverUri } : USER_LOGO");
+    expect(playerSource).toContain("const coverUri = pendingMiniTrack ? pendingMiniTrack.coverUri : activeTrack?.coverUri");
     expect(playerSource).toContain("Image.prefetch(uri)");
     expect(playerSource).toContain("fadeDuration={0}");
     expect(nativeViewSource).toContain("onWindowVisibilityChanged");

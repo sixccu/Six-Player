@@ -94,6 +94,17 @@ type LyricsLineItemProps = {
   dpiScale: number;
 };
 
+function lyricVisualLane(index: number, activeIndex: number, syncedMode: boolean) {
+  if (!syncedMode) return "plain";
+  if (activeIndex < 0) return "idle";
+  const distance = Math.abs(index - activeIndex);
+  return distance === 0 ? "active" : distance === 1 ? "near" : distance === 2 ? "mid" : "far";
+}
+
+function sameKaraokeSegments(first: LyricKaraokeSegment[], second: LyricKaraokeSegment[]) {
+  return first.length === second.length && first.every((segment, index) => segment.text === second[index]?.text && segment.progress === second[index]?.progress);
+}
+
 const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, karaokeSegments, syncedMode, compact, onSeek, onInteraction, onLayout, dpiScale }: LyricsLineItemProps) {
   const isActive = syncedMode && index === activeIndex;
   const distance = activeIndex < 0 ? Number.POSITIVE_INFINITY : Math.abs(index - activeIndex);
@@ -146,6 +157,14 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, 
   return syncedMode && onSeek
     ? <Pressable onLayout={onLayout} onPress={() => { onInteraction?.(); onSeek(line.time); }} style={lineStyle}>{text}</Pressable>
     : <View onLayout={onLayout} style={lineStyle}>{text}</View>;
+}, (previous, next) => {
+  if (previous.line !== next.line || previous.index !== next.index || previous.syncedMode !== next.syncedMode
+    || previous.compact !== next.compact || previous.onSeek !== next.onSeek || previous.onInteraction !== next.onInteraction
+    || previous.dpiScale !== next.dpiScale) return false;
+  const previousLane = lyricVisualLane(previous.index, previous.activeIndex, previous.syncedMode);
+  const nextLane = lyricVisualLane(next.index, next.activeIndex, next.syncedMode);
+  if (previousLane !== nextLane) return false;
+  return previousLane !== "active" || sameKaraokeSegments(previous.karaokeSegments, next.karaokeSegments);
 });
 
 /** Derive the active LRCLIB cue from the latest native playback position. */
@@ -166,6 +185,9 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
     if (!manualScrollLockedOnUi.value) scrollTo(scrollRef, 0, targetScrollOffset.value, false);
   });
   const lineLayouts = useRef<LineLayout[]>([]);
+  const layoutHandlers = useRef<((event: LayoutChangeEvent) => void)[]>([]);
+  const activeIndexRef = useRef(activeIndex);
+  activeIndexRef.current = activeIndex;
   const viewportHeight = useRef(0);
   const contentHeight = useRef(0);
   const lastAutoScrolledIndex = useRef(-1);
@@ -274,17 +296,17 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
     contentContainerStyle={[styles.lines, compact && styles.compactLines, compact && compactEdgePadding, !compact && { paddingBottom: getLyricsBottomPadding(measuredViewportHeight, 88) }]}
   >
     {lines.map((line, index) => {
-      const karaokeSegments = syncedMode
+      const karaokeSegments = syncedMode && index === activeIndex
         ? getLyricKaraokeSegments(lines, index, currentTime)
         : [{ text: line.text, progress: 0 }];
-      const onLayout = (event: LayoutChangeEvent) => {
+      const onLayout = layoutHandlers.current[index] ?? (layoutHandlers.current[index] = (event: LayoutChangeEvent) => {
         const { y, height } = event.nativeEvent.layout;
         const previous = lineLayouts.current[index];
         lineLayouts.current[index] = { y, height };
-        if (index === activeIndex && (!previous || Math.abs(previous.y - y) > 1 || Math.abs(previous.height - height) > 1)) {
+        if (index === activeIndexRef.current && (!previous || Math.abs(previous.y - y) > 1 || Math.abs(previous.height - height) > 1)) {
           setLayoutRevision((revision) => revision + 1);
         }
-      };
+      });
       return <LyricsLineItem key={`${line.time}-${index}-${line.text}`} line={line} index={index} activeIndex={activeIndex} karaokeSegments={karaokeSegments} syncedMode={syncedMode} compact={compact} onSeek={onSeek} onInteraction={onInteraction} onLayout={onLayout} dpiScale={dpiScale} />;
     })}
   </ReanimatedAnimated.ScrollView>;

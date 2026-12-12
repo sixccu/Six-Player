@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { isLyricsResult, reparseSyncedText, type LyricsResult, type LyricsTrack } from "./lyrics-model";
+import * as FileSystem from "expo-file-system/legacy";
+import { buildLyricsResult, isLyricsResult, reparseSyncedText, type LyricsResult, type LyricsTrack } from "./lyrics-model";
 
 // Versão do formato persistido. Ao mudar o formato, suba o número: as entradas
 // antigas passam a ser ignoradas e removidas, sem risco de ler lixo.
@@ -34,6 +35,45 @@ function hash(value: string) {
 
 function storageKey(key: string) {
   return `${CACHE_PREFIX}${hash(key)}`;
+}
+
+function lrcDirectory() {
+  const root = FileSystem.documentDirectory ?? FileSystem.cacheDirectory;
+  return root ? `${root}cache/lyrics/` : null;
+}
+
+function lrcFile(key: string) {
+  const directory = lrcDirectory();
+  return directory ? `${directory}${hash(key)}.lrc` : null;
+}
+
+async function writeLrcFile(key: string, text: string) {
+  const directory = lrcDirectory();
+  const path = lrcFile(key);
+  if (!directory || !path) return;
+  try {
+    const info = await FileSystem.getInfoAsync(directory);
+    if (!info.exists) await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
+    await FileSystem.writeAsStringAsync(path, text, { encoding: FileSystem.EncodingType.UTF8 });
+  } catch {
+    // AsyncStorage remains a complete fallback if the optional file cache fails.
+  }
+}
+
+async function readLrcFile(key: string): Promise<CachedLyricsEntry | null> {
+  const path = lrcFile(key);
+  if (!path) return null;
+  try {
+    const info = await FileSystem.getInfoAsync(path);
+    if (!info.exists || !info.modificationTime) return null;
+    const cached: CachedLyricsEntry = {
+      savedAt: info.modificationTime * 1000,
+      result: buildLyricsResult({ syncedLyrics: await FileSystem.readAsStringAsync(path, { encoding: FileSystem.EncodingType.UTF8 }) }),
+    };
+    return cached.result && isCachedLyricsFresh(cached) ? cached : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Identidade da faixa no cache: artista, título, álbum e duração (arredondada). */
@@ -101,7 +141,7 @@ export async function readPersistentLyrics(key: string): Promise<CachedLyricsEnt
   const storage = storageKey(key);
   try {
     const raw = await AsyncStorage.getItem(storage);
-    if (!raw) return null;
+    if (!raw) return readLrcFile(key);
     const entry = JSON.parse(raw) as Partial<PersistentLyricsEntry>;
     const savedAt = Number(entry.savedAt);
     if (entry.version !== LYRICS_CACHE_VERSION || !Number.isFinite(savedAt)) {
@@ -119,7 +159,7 @@ export async function readPersistentLyrics(key: string): Promise<CachedLyricsEnt
     const cached: CachedLyricsEntry = { savedAt, result };
     if (!isCachedLyricsFresh(cached)) {
       await removeStorageKeys([storage]);
-      return null;
+      return readLrcFile(key);
     }
     return cached;
   } catch {
@@ -129,6 +169,7 @@ export async function readPersistentLyrics(key: string): Promise<CachedLyricsEnt
 
 /** Persiste o resultado (inclusive "não encontrado") e mantém o limite de entradas. */
 export async function writePersistentLyrics(key: string, result: LyricsResult | null) {
+  if (result?.syncedText) void writeLrcFile(key, result.syncedText);
   const entry: PersistentLyricsEntry = { version: LYRICS_CACHE_VERSION, savedAt: Date.now(), result };
   try {
     await AsyncStorage.setItem(storageKey(key), JSON.stringify(entry));

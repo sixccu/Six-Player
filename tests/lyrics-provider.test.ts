@@ -4,6 +4,15 @@ import { clearLyricsCache, loadLyricsForTrack } from "../lib/lyrics";
 const mockStorage = vi.hoisted(() => new Map<string, string>());
 const mockApiCall = vi.hoisted(() => vi.fn());
 const mockGetApiBaseUrl = vi.hoisted(() => vi.fn(() => "https://api.example"));
+vi.mock("expo-file-system/legacy", () => ({
+  documentDirectory: "file:///documents/",
+  cacheDirectory: "file:///cache/",
+  EncodingType: { UTF8: "utf8" },
+  getInfoAsync: vi.fn(() => Promise.resolve({ exists: false })),
+  makeDirectoryAsync: vi.fn(() => Promise.resolve()),
+  writeAsStringAsync: vi.fn(() => Promise.resolve()),
+  readAsStringAsync: vi.fn(() => Promise.resolve("")),
+}));
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
 vi.mock("@/constants/oauth", () => ({ getApiBaseUrl: mockGetApiBaseUrl }));
 vi.mock("@react-native-async-storage/async-storage", () => ({

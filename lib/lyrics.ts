@@ -72,7 +72,7 @@ export async function loadLyricsForTrack(track: LyricsTrack, options: LoadLyrics
     const result = await lookupLyrics(normalizedTrack);
     const entry: CachedLyricsEntry = { savedAt: Date.now(), result };
     memoryCache.set(key, entry);
-    await writePersistentLyrics(key, result);
+    void writePersistentLyrics(key, result).catch(() => undefined);
     return result;
   })();
   inFlightLookups.set(flightKey, lookup);

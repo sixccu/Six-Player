@@ -14,6 +14,16 @@ import {
 } from "../lib/lyrics-cache";
 
 const mockStorage = vi.hoisted(() => new Map<string, string>());
+const mockFiles = vi.hoisted(() => new Map<string, { text: string; modificationTime: number }>());
+vi.mock("expo-file-system/legacy", () => ({
+  documentDirectory: "file:///documents/",
+  cacheDirectory: "file:///cache/",
+  EncodingType: { UTF8: "utf8" },
+  getInfoAsync: vi.fn((path: string) => Promise.resolve(mockFiles.has(path) ? { exists: true, modificationTime: mockFiles.get(path)!.modificationTime } : { exists: false })),
+  makeDirectoryAsync: vi.fn(() => Promise.resolve()),
+  writeAsStringAsync: vi.fn((path: string, text: string) => { mockFiles.set(path, { text, modificationTime: Date.now() / 1000 }); return Promise.resolve(); }),
+  readAsStringAsync: vi.fn((path: string) => Promise.resolve(mockFiles.get(path)?.text ?? "")),
+}));
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: {
     getItem: vi.fn((key: string) => Promise.resolve(mockStorage.get(key) ?? null)),
@@ -53,6 +63,7 @@ function ageEntries(ageMs: number) {
 describe("cache local de letras", () => {
   beforeEach(() => {
     mockStorage.clear();
+    mockFiles.clear();
     resetLyricsCacheMaintenance();
   });
 
@@ -81,6 +92,18 @@ describe("cache local de letras", () => {
     expect(cached?.result?.lines).toEqual(syncedResult.lines);
     expect(storedKeys()).toHaveLength(1);
     expect(storedKeys()[0]).toMatch(/^one\.lyrics\.lrclib\.v6\./);
+  });
+
+  it("salva LRC UTF-8 em cache/lyrics e consegue recuperá-lo sem a entrada JSON", async () => {
+    const key = lyricsCacheKey({ title: "Estrelas", artist: "Artista" });
+    await writePersistentLyrics(key, syncedResult);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    mockStorage.clear();
+
+    const cached = await readPersistentLyrics(key);
+
+    expect([...mockFiles.values()][0]?.text).toBe("[00:01.00]Olhe para as estrelas");
+    expect(cached?.result?.syncedText).toBe("[00:01.00]Olhe para as estrelas");
   });
 
   it("persiste o cache negativo de 'não encontrado'", async () => {

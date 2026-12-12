@@ -670,6 +670,7 @@ export default function HomeScreen() {
   const wallpaperPickerActiveRef = useRef(false);
   const failedWallpaperUrisRef = useRef(new Set<string>());
   const [activeTrack, setActiveTrack] = useState<Track | null>(null);
+  const [pendingMiniTrack, setPendingMiniTrack] = useState<Track | null>(null);
   const [actionTrack, setActionTrack] = useState<Track | null>(null);
   const actionSheetOffset = useRef(new Animated.Value(0)).current;
   const actionSheetEntrance = useRef(new Animated.Value(1)).current;
@@ -1770,6 +1771,7 @@ export default function HomeScreen() {
 
   async function playTrack(track: Track, options: PlayTrackOptions = {}) {
     debugMediaControl(`track change requested id=${track.id} title=${track.title} autoPlay=${options.autoPlay !== false} openPlayer=${options.openPlayer !== false}`);
+    setPendingMiniTrack(track);
     requestedTrackRef.current = track;
     const previouslyLoadedTrack = audioSourceTrackRef.current;
     const operationId = ++playOperationId.current;
@@ -1793,7 +1795,7 @@ export default function HomeScreen() {
         if (!isCurrentOperation()) return;
         uri = info?.localUri ?? uri;
       }
-      if (!uri) { playbackTransitionRef.current = false; requestedTrackRef.current = activeTrackRef.current; updatePlayIntent(null); return; }
+      if (!uri) { playbackTransitionRef.current = false; requestedTrackRef.current = activeTrackRef.current; setPendingMiniTrack(null); updatePlayIntent(null); return; }
       const nextTrack = { ...track, uri };
       const coverPromise = track.coverUri ? Promise.resolve(track.coverUri) : readEmbeddedCover(uri);
       if (!isCurrentOperation()) return;
@@ -1844,6 +1846,7 @@ export default function HomeScreen() {
       // even if Android takes a moment to acknowledge the native play command.
       playbackTransitionRef.current = false;
       setActiveTrack(nextTrack);
+      setPendingMiniTrack(null);
       syncMediaControlMetadata(nextTrack, audioPlayer.duration || nextTrack.duration || 0);
       const autoPlayAllowed = () => isCurrentOperation() && userPausedOperationRef.current !== operationId;
       if (shouldPlay && autoPlayAllowed() && !(await playAudioWithRetry(autoPlayAllowed)) && autoPlayAllowed()) {
@@ -1868,6 +1871,7 @@ export default function HomeScreen() {
     } catch {
       playbackTransitionRef.current = false;
       if (!isCurrentOperation()) return;
+      setPendingMiniTrack(null);
       updatePlayIntent(null);
       const loadedTrack = audioSourceTrackRef.current;
       if (loadedTrack && audioPlayer.currentStatus?.isLoaded) {
@@ -2027,9 +2031,13 @@ export default function HomeScreen() {
 
 
   const activeCover = useMemo(
-    () => activeTrack?.coverUri ? { uri: activeTrack.coverUri } : USER_LOGO,
-    [activeTrack?.coverUri],
+    () => {
+      const coverUri = pendingMiniTrack ? pendingMiniTrack.coverUri : activeTrack?.coverUri;
+      return coverUri ? { uri: coverUri } : USER_LOGO;
+    },
+    [activeTrack?.coverUri, pendingMiniTrack],
   );
+  const miniTrack = pendingMiniTrack ?? activeTrack;
   useEffect(() => {
     const uri = activeTrack?.coverUri;
     if (!uri) return;
@@ -2187,6 +2195,13 @@ export default function HomeScreen() {
         if (cancelled || requestId !== lyricsRequestId.current) return;
         setLyrics(result);
         setLyricsError(result ? null : "O LRCLIB não encontrou letras para esta faixa.");
+        const queue = selectedFolderRef.current?.tracks ?? tracksRef.current;
+        const currentIndex = queue.findIndex((item) => item.id === lyricsTrackId);
+        const nextTrack = currentIndex >= 0 && queue.length > 1 ? queue[(currentIndex + 1) % queue.length] : null;
+        if (nextTrack) {
+          const nextLyricsTrack = { title: nextTrack.title, artist: nextTrack.artist, album: nextTrack.album, duration: nextTrack.duration };
+          setTimeout(() => { void loadLyricsForTrack(nextLyricsTrack).catch(() => undefined); }, 0);
+        }
       })
       .catch((error: unknown) => {
         if (cancelled || requestId !== lyricsRequestId.current) return;
@@ -2199,7 +2214,7 @@ export default function HomeScreen() {
     return () => {
       cancelled = true;
     };
-  }, [lyricsTrack, lyricsReloadAttempt]);
+  }, [lyricsTrack, lyricsReloadAttempt, lyricsTrackId]);
 
   useEffect(() => {
     // Only portrait panels morph the cover; landscape keeps the artwork on the left.
@@ -2351,11 +2366,11 @@ export default function HomeScreen() {
       </View>
     </ScreenContainer>
       {activeTrack && <ReanimatedAnimated.View {...miniPlayerResponder.panHandlers} style={[styles.miniPlayerBar, { backgroundColor: "transparent", elevation: 0, shadowOpacity: 0, height: playerLayout.miniPlayerHeight, bottom: insets.bottom, left: 0, right: 0, paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }]}>
-        <Pressable onPress={openPlayer} style={styles.miniPlayerTouch} accessibilityRole="button" accessibilityLabel={`Abrir player: ${activeTrack.title}`}>
+        <Pressable onPress={openPlayer} style={styles.miniPlayerTouch} accessibilityRole="button" accessibilityLabel={`Abrir player: ${miniTrack?.title ?? activeTrack.title}`}>
           <View pointerEvents="none" style={styles.miniPlayerCoverSlot} />
           <ReanimatedAnimated.View style={[styles.miniPlayerInfo, miniPlayerContentAnimatedStyle]}>
-            <DpiScaledText numberOfLines={1} style={styles.miniPlayerTitle}>{activeTrack.title}</DpiScaledText>
-            <DpiScaledText numberOfLines={1} style={styles.miniPlayerArtist}>{activeTrack.artist}</DpiScaledText>
+            <DpiScaledText numberOfLines={1} style={styles.miniPlayerTitle}>{miniTrack?.title ?? activeTrack.title}</DpiScaledText>
+            <DpiScaledText numberOfLines={1} style={styles.miniPlayerArtist}>{miniTrack?.artist ?? activeTrack.artist}</DpiScaledText>
           </ReanimatedAnimated.View>
           <ReanimatedAnimated.View style={miniPlayerContentAnimatedStyle}>
             <Pressable onPress={(event) => { event.stopPropagation(); togglePlayRef.current(); }} hitSlop={8} style={styles.miniPlayerPlay} accessibilityRole="button" accessibilityLabel={visualPlaying ? "Pausar" : "Reproduzir"}>
