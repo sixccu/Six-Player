@@ -1,6 +1,6 @@
 import { MaterialIcons as NativeMaterialIcons } from "@expo/vector-icons";
-import { useEffect, useState, type ComponentProps } from "react";
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text as NativeText, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { Animated, Easing, Image, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text as NativeText, View } from "react-native";
 
 function DpiScaledText({ dpiScale, style, ...props }: ComponentProps<typeof NativeText> & { dpiScale: number }) {
   const baseStyle = StyleSheet.flatten(style);
@@ -55,9 +55,32 @@ export function FolderSelectionSheet({
   onDeletePermanently,
 }: FolderSelectionSheetProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  // A folha acompanha o dedo para baixo e fecha quando é arrastada.
+  const translateY = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (visible) setSelectedIds([]);
-  }, [visible, title]);
+    if (visible) {
+      translateY.setValue(0);
+      setSelectedIds([]);
+    }
+  }, [visible, title, translateY]);
+  const closeSheet = useCallback(() => {
+    Animated.timing(translateY, { toValue: 640, duration: 170, easing: Easing.in(Easing.cubic), useNativeDriver: true })
+      .start(({ finished }) => { if (finished) onClose(); });
+  }, [onClose, translateY]);
+  const dragResponder = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: (_, gesture) => gesture.dy > 4 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onPanResponderMove: (_, gesture) => {
+      if (gesture.dy > 0) translateY.setValue(gesture.dy);
+    },
+    onPanResponderRelease: (_, gesture) => {
+      if (gesture.dy > 110 || gesture.vy > 1.1) closeSheet();
+      else Animated.spring(translateY, { toValue: 0, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
+    },
+    onPanResponderTerminate: () => {
+      Animated.spring(translateY, { toValue: 0, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
+    },
+  }), [closeSheet, translateY]);
   const toggleTrack = (id: string) => {
     setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   };
@@ -71,9 +94,10 @@ export function FolderSelectionSheet({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      {/* Sem escuridão: o fundo continua visível enquanto a barra está aberta. */}
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel="Fechar opções da pasta" />
-      <View style={[styles.sheet, { borderColor: accentBorder, backgroundColor: "rgba(12,12,12,0.98)" }]}>
-        <View style={styles.handle} />
+      <Animated.View style={[styles.sheet, { backgroundColor: "rgba(12,12,12,0.98)", transform: [{ translateY }] }]}>
+        <View {...dragResponder.panHandlers} style={styles.dragZone}>
         <View style={styles.headerRow}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <DpiScaledText dpiScale={dpiScale} numberOfLines={1} style={styles.title}>{title}</DpiScaledText>
@@ -88,6 +112,7 @@ export function FolderSelectionSheet({
               <DpiScaledText dpiScale={dpiScale} style={[styles.clearText, { color: accentColor }]}>Limpar</DpiScaledText>
             </Pressable>
           )}
+        </View>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
           {tracks.map((track) => {
@@ -141,15 +166,16 @@ export function FolderSelectionSheet({
             </>
           )}
         </View>
-      </View>
+      </Animated.View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.55)" },
-  sheet: { position: "absolute", left: 0, right: 0, bottom: 0, paddingTop: 10, paddingHorizontal: 18, paddingBottom: 26, borderTopWidth: 1, borderTopLeftRadius: 24, borderTopRightRadius: 24, gap: 14 },
-  handle: { alignSelf: "center", width: 42, height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.35)" },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "transparent" },
+  // Sem borda no topo e sem o tracinho central: a barra é só a superfície escura.
+  sheet: { position: "absolute", left: 0, right: 0, bottom: 0, paddingTop: 4, paddingHorizontal: 18, paddingBottom: 26, borderTopWidth: 0, gap: 14 },
+  dragZone: { paddingTop: 6, paddingBottom: 2 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   title: { color: "#fff", fontSize: 17, fontWeight: "800" },
   hint: { color: "rgba(255,255,255,0.5)", fontSize: 11, marginTop: 3 },

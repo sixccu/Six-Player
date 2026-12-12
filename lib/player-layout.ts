@@ -12,6 +12,12 @@ export type PlayerLayoutInput = {
    * and artwork physically consistent when display density changes.
    */
   dpiScale?: number;
+  /**
+   * Android display density (px per dp). When present, the artwork and the
+   * compact-layout decision are computed in density-normalized units, so the
+   * cover keeps the same physical size at 500 dpi and 600 dpi.
+   */
+  density?: number;
 };
 
 export type PlayerSquare = { x: number; y: number; size: number };
@@ -225,13 +231,19 @@ function stackFromBottom(height: number, bottomInset: number, scale: number, sta
 }
 
 /** Vertical player proportions guided by the supplied screenshot; layout stays safe in compact windows. */
-export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets: rawInsets, fontScale: rawFontScale, dpiScale: rawDpiScale }: PlayerLayoutInput): PlayerLayout {
+export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets: rawInsets, fontScale: rawFontScale, dpiScale: rawDpiScale, density: rawDensity }: PlayerLayoutInput): PlayerLayout {
   const width = Math.max(1, finite(rawWidth, 1));
   const height = Math.max(1, finite(rawHeight, 1));
   const fontScale = finite(rawFontScale ?? 1, 1);
   const insets = safeInsets(rawInsets);
   const requestedScale = finite(rawDpiScale ?? 1, 1);
   const usableHeightRaw = Math.max(1, height - insets.top - insets.bottom);
+  // A densidade entra no cálculo da capa e do layout compacto. Sem isso, uma
+  // janela com mais DPI caía no modo compacto (menos dp na mesma tela física)
+  // e a capa encolhia ao passar de 500 para 600 dpi.
+  const densityScale = getResponsiveDpiScale(finite(rawDensity ?? 2.25, 2.25));
+  const normalizedWidth = width / densityScale;
+  const normalizedHeight = usableHeightRaw / densityScale;
   // Janelas curtas (tela dividida, telas pequenas) comprimem os controles para
   // a capa, o título e o transporte continuarem cabendo sem sobreposição.
   const scale = clamp(Math.min(requestedScale, usableHeightRaw / 620), MIN_UI_SCALE, MAX_UI_SCALE);
@@ -242,7 +254,7 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
   const contentRight = insets.right + 20 * scale;
   const contentWidth = Math.max(1, width - contentLeft - contentRight);
   const usableHeight = usableHeightRaw;
-  const compactLayout = usableHeight < 620;
+  const compactLayout = normalizedHeight < 620;
   // Toda a compressão vem de `scale`; não há segunda escala nos controles.
   const compactControlsScale = 1;
   const buildStack = (roomy: boolean) => stackFromBottom(height, insets.bottom, scale, {
@@ -263,7 +275,11 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
   const coverY = insets.top + usableHeight * (compactLayout ? 0.05 : 0.1);
   // The artwork is sized from the width, so its physical size stays the same
   // when Android raises the density (the dp window shrinks proportionally).
-  const desiredCover = Math.min(contentWidth * 0.95, usableHeight * 0.44, MAX_COVER_SIZE);
+  const desiredCover = Math.min(
+    (contentWidth / densityScale) * 0.95,
+    normalizedHeight * 0.44,
+    MAX_COVER_SIZE,
+  ) * densityScale;
   // Se os respiros grandes apertarem a capa, eles encolhem primeiro: a capa é
   // o elemento que o usuário quer ver sempre no mesmo tamanho.
   const roomWithStack = (candidate: typeof stack) => candidate.progressVisualTop - coverY - (12 + 44 + metaHeight) * scale;
@@ -330,7 +346,7 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
 }
 
 /** Landscape geometry keeps artwork and playback controls on the left and the active panel on the right. */
-export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight, insets: rawInsets, fontScale: rawFontScale, dpiScale: rawDpiScale }: PlayerLayoutInput): PlayerLayout {
+export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight, insets: rawInsets, fontScale: rawFontScale, dpiScale: rawDpiScale, density: rawDensity }: PlayerLayoutInput): PlayerLayout {
   const width = Math.max(1, finite(rawWidth, 1));
   const height = Math.max(1, finite(rawHeight, 1));
   const fontScale = finite(rawFontScale ?? 1, 1);
@@ -340,7 +356,7 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
   // Janelas baixas (split screen deitado) comprimem a pilha de controles para
   // a capa continuar visível, em vez de espremer o transporte.
   const scale = clamp(Math.min(requestedScale, usableHeightRaw / 560), MIN_UI_SCALE, MAX_UI_SCALE);
-  const base = computePlayerLayout({ width, height, insets, fontScale, dpiScale: scale });
+  const base = computePlayerLayout({ width, height, insets, fontScale, dpiScale: scale, density: rawDensity });
   const contentLeft = insets.left + 24 * scale;
   const contentRight = insets.right + 24 * scale;
   const contentWidth = Math.max(1, width - contentLeft - contentRight);

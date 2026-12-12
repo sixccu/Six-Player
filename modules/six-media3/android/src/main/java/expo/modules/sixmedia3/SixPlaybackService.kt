@@ -9,6 +9,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -34,6 +35,7 @@ class SixPlaybackService : MediaSessionService() {
   private var visualizer: Visualizer? = null
   private var notificationDismissed = false
 
+  @OptIn(UnstableApi::class)
   override fun onCreate() {
     super.onCreate()
 
@@ -62,6 +64,9 @@ class SixPlaybackService : MediaSessionService() {
 
     val sessionBuilder = MediaSession.Builder(this, player)
     buildSessionActivity()?.let { sessionBuilder.setSessionActivity(it) }
+    // A notificação recebe a capa já recortada em quadrado, então ela preenche
+    // o espaço reservado mesmo quando o arquivo tem outra proporção.
+    sessionBuilder.setBitmapLoader(SixSquareBitmapLoader(this))
     // Os comandos anterior/play/próxima são derivados do Player. Só estrela e
     // X são customizados, evitando duplicar os controles padrão na notificação.
     sessionBuilder.setMediaButtonPreferences(notificationButtons())

@@ -159,7 +159,7 @@ describe("Android responsive layout profiles", () => {
     expect(homeSource).not.toContain("layoutScale * dpiScale");
     expect(homeSource).toContain("size={21}");
     expect(homeSource).toContain("fontSize: 18");
-    expect(homeSource).toContain("maxHeight: Math.max(180, layoutHeight - insets.top - 24)");
+    expect(homeSource).toContain("maxHeight: Math.max(220, layoutHeight - insets.top - 24)");
     expect(rootLayoutSource).toContain('GestureHandlerRootView style={{ flex: 1, width: "100%", minWidth: 0, minHeight: 0 }}');
     expect(screenContainerSource).toContain('fillWindow: { flex: 1, width: "100%", minWidth: 0, minHeight: 0 }');
     expect(screenContainerSource).toContain("style={[styles.fillWindow, style]}");

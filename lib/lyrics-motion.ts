@@ -1,4 +1,6 @@
-export const LYRICS_FOCUS_RATIO = 0.28;
+// A linha ativa fica no alto do painel (o pedido era centralizar as letras no
+// topo, não na altura do meio/baixo da tela).
+export const LYRICS_FOCUS_RATIO = 0.18;
 
 /**
  * Opacidades das linhas sobre o wallpaper animado (manchas claras/coloridas).

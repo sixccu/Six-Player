@@ -45,13 +45,13 @@ describe("round two fixes", () => {
     expect(playerSource).not.toContain("finishTrackRef");
     expect(playerSource).toContain("playModeRef.current");
     expect(playerSource).toContain("await openBackgroundPlaybackSettings();");
-    expect(playerSource).toContain("currentTime={displayedCurrentTime}");
+    expect(playerSource).toContain("currentTime={lyricsDisplayTime}");
   });
 
-  it("renders visible loading feedback and left-aligned karaoke fill", () => {
+  it("renders visible loading feedback and centered white karaoke fill", () => {
     expect(lyricsComponent).toContain("getLyricKaraokeSegments");
     expect(lyricsComponent).toContain("Buscando letras no LRCLIB");
-    expect(lyricsComponent).toContain('textAlign: "left"');
+    expect(lyricsComponent).toContain('textAlign: "center"');
     // O Build #5 mantém a parte cantada branca e a parte seguinte translúcida.
     expect(lyricsComponent).toContain('run.filled ? "#FFFFFF" : "rgba(255,255,255,0.48)"');
   });

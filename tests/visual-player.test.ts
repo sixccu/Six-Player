@@ -129,7 +129,7 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain("videoMaxDuration");
     expect(settingsSource).toContain("Escolher imagem estática para wallpaper");
     expect(playerSource).toContain("<SpicyDynamicBackground");
-    expect(playerSource).toContain("animationEnabled={isExpanded && appState === \"active\"}");
+    expect(playerSource).toContain("animationEnabled={isExpanded && appState === \"active\" && !playerDragging}");
     expect(playerSource).toContain('coverUri={activeTrack.coverUri ?? APP_LOGO_URI}');
     expect(playerSource).toContain('backgroundColor: "#000" }, playerSheetAnimatedStyle');
     expect(playerSource).toContain('backgroundColor: "transparent", elevation: 0, shadowOpacity: 0, height: playerLayout.miniPlayerHeight');
@@ -171,14 +171,17 @@ describe("player visual motion", () => {
     expect(lyricsSource).not.toContain("lineProgressTrack");
     expect(lyricsSource).not.toContain("lineProgressFill");
     expect(lyricsSource).toContain("opacity.value = withDelay(cascadeDelay, withTiming(targetOpacity");
-    expect(lyricsSource).not.toContain("Animated.timing");
+    // A única animação em JS é o fade in ao abrir as letras; a rolagem e o
+    // karaokê continuam no UI thread (withTiming/withDelay do Reanimated).
+    expect((lyricsSource.match(/Animated\.timing/g) ?? []).length).toBe(1);
+    expect(lyricsSource).toContain("Animated.timing(fadeIn, { toValue: 1, duration: 280");
     expect(lyricsSource).toContain("verticalOffset");
     expect(lyricsSource).toContain("translateY: verticalOffset.value");
     expect(lyricsSource).toContain("getLyricsEdgePadding(measuredViewportHeight)");
     expect(lyricsSource).toContain("getLyricsBottomPadding(measuredViewportHeight, 88)");
     expect(lyricsSource).toContain("getLyricsScrollTarget");
     expect(cascadeSource).toContain("const desiredCenter = Math.max(0, viewportHeight) * LYRICS_FOCUS_RATIO");
-    expect(lyricsMotionSource).toContain("LYRICS_FOCUS_RATIO = 0.28");
+    expect(lyricsMotionSource).toContain("LYRICS_FOCUS_RATIO = 0.18");
     expect(lyricsSource).toContain("getLyricsTransitionDuration(activeIndex)");
     expect(cascadeSource).toContain("export function getLyricsEdgePadding(viewportHeight: number)");
     expect(cascadeSource).toContain("export function getLyricsScrollTarget");
@@ -193,7 +196,7 @@ describe("player visual motion", () => {
     // A linha ativa preserva a escala e fica alinhada à esquerda, sob a capa.
     expect(lyricsSource).toContain("targetScale = 1");
     expect(lyricsSource).toContain('line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32');
-    expect(lyricsSource).toContain('textAlign: "left"');
+    expect(lyricsSource).toContain('textAlign: "center"');
     expect(lyricsSource).toContain('emptyTitle: { color: "#fff", fontSize: 17, fontWeight: "800", textAlign: "center" }');
     expect(lyricsSource).toContain("removeClippedSubviews={false}");
     expect(lyricsSource).not.toContain("useKeepAwake");

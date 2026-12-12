@@ -25,9 +25,9 @@ import {
 import { LYRICS_LINE_PADDING_H, getLyricsTextInset } from "../lib/lyrics-cascade";
 
 describe("lyrics motion", () => {
-  it("keeps the active line below the upper lyrics crop", () => {
-    expect(LYRICS_FOCUS_RATIO).toBe(0.28);
-    expect(getLyricsScrollTarget(400, 500, 1000)).toBe(260);
+  it("keeps the active line at the top of the lyrics panel", () => {
+    expect(LYRICS_FOCUS_RATIO).toBe(0.18);
+    expect(getLyricsScrollTarget(400, 500, 1000)).toBe(310);
   });
 
   it("clamps the top-focused scroll target to content bounds", () => {
@@ -37,7 +37,7 @@ describe("lyrics motion", () => {
   });
 
   it("reserves enough trailing scroll space for the final lyric to reach the same focus", () => {
-    expect(getLyricsBottomPadding(500, 72)).toBeCloseTo(328);
+    expect(getLyricsBottomPadding(500, 72)).toBeCloseTo(378);
     expect(getLyricsBottomPadding(100, 72)).toBe(72);
   });
 

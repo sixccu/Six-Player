@@ -693,13 +693,17 @@ export default function HomeScreen() {
   // janela medida em dp, então aumentar a DPI do Android encolhe os controles
   // enquanto a capa do player mantém o tamanho físico.
   const dpiScale = Platform.OS === "android" ? resolveUiScale(layoutWidth, layoutHeight, PixelRatio.get()) : layoutScale;
+  // Densidade real do Android: mantém a capa no mesmo tamanho físico quando a
+  // DPI sobe de 500 para 600 (a janela em dp diminui, a capa não).
+  const displayDensity = Platform.OS === "android" ? PixelRatio.get() : 1;
   const playerLayout = useMemo(() => (isLandscape ? computeDesktopPlayerLayout : computePlayerLayout)({
     width: layoutWidth,
     height: layoutHeight,
     insets: { top: insets.top, bottom: insets.bottom, left: insets.left, right: insets.right },
     fontScale,
     dpiScale,
-  }), [dpiScale, fontScale, insets.bottom, insets.left, insets.right, insets.top, isLandscape, layoutHeight, layoutWidth]);
+    density: displayDensity,
+  }), [dpiScale, displayDensity, fontScale, insets.bottom, insets.left, insets.right, insets.top, isLandscape, layoutHeight, layoutWidth]);
   const searchBoxHeight = 42 * layoutScale;
   const folderCardWidth = getResponsiveFolderCardWidth(layoutWidth, insets.left, insets.right);
   const playerLayoutRef = useRef(playerLayout);
@@ -724,6 +728,14 @@ export default function HomeScreen() {
   // anterior enquanto o Media3 ainda confirma o seek.
   const [seekCommitTime, setSeekCommitTime] = useState<number | null>(null);
   const [seekActive, setSeekActive] = useState(false);
+  // Enquanto o player é arrastado (abrindo ou fechando) o fundo animado e as
+  // letras ficam congelados: era isso que deixava o gesto lento.
+  const [playerDragging, setPlayerDragging] = useState(false);
+  const frozenLyricsTimeRef = useRef(0);
+  const displayedCurrentTimeRef = useRef(0);
+  const setPlayerDraggingState = useCallback((value: boolean) => {
+    setPlayerDragging(value);
+  }, []);
   const [volume, setVolume] = useState(1);
   // Toda faixa excluída vai para a Lixeira e é apagada de verdade após 30 dias.
   const [trash, setTrash] = useState<TrashedEntry<Track>[]>([]);
@@ -961,6 +973,8 @@ export default function HomeScreen() {
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: () => {
       cancelAnimation(playerDismissOffset);
+      frozenLyricsTimeRef.current = displayedCurrentTimeRef.current;
+      setPlayerDraggingState(true);
     },
     onPanResponderMove: (_, gesture) => {
       const height = playerLayoutRef.current.height;
@@ -969,13 +983,15 @@ export default function HomeScreen() {
     onPanResponderRelease: (_, gesture) => {
       const height = playerLayoutRef.current.height;
       const shouldCollapse = gesture.dy > height * 0.5 || (gesture.vy > 0.75 && gesture.dy > 24);
+      setPlayerDraggingState(false);
       if (shouldCollapse) closePlayerRef.current();
       else playerDismissOffset.value = 0;
     },
     onPanResponderTerminate: () => {
+      setPlayerDraggingState(false);
       playerDismissOffset.value = 0;
     },
-  }), [playerDismissOffset]);
+  }), [playerDismissOffset, setPlayerDraggingState]);
   const miniPlayerResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
     onMoveShouldSetPanResponderCapture: (_, gesture) => !isExpandedRef.current && gesture.dy < -6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
@@ -986,6 +1002,8 @@ export default function HomeScreen() {
       playerDismissOffset.value = playerLayoutRef.current.height;
       isExpandedRef.current = true;
       setIsExpanded(true);
+      frozenLyricsTimeRef.current = displayedCurrentTimeRef.current;
+      setPlayerDraggingState(true);
     },
     onPanResponderMove: (_, gesture) => {
       // The sheet and the cover follow the finger 1:1.
@@ -995,15 +1013,17 @@ export default function HomeScreen() {
     onPanResponderRelease: (_, gesture) => {
       const height = playerLayoutRef.current.height;
       const offset = Math.max(0, Math.min(height, height + gesture.dy));
+      setPlayerDraggingState(false);
       // Past the middle (or a quick flick) the player finishes opening by
       // itself; otherwise it goes back down into the mini player.
       if (offset < height * 0.5 || gesture.vy < -0.6) animatePlayerOpenRef.current();
       else closePlayerRef.current();
     },
     onPanResponderTerminate: () => {
+      setPlayerDraggingState(false);
       closePlayerRef.current();
     },
-  }), [playerDismissOffset]);
+  }), [playerDismissOffset, setPlayerDraggingState]);
   const actionSheetResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: (_, gesture) => gesture.dy > 4 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
@@ -1523,13 +1543,44 @@ export default function HomeScreen() {
       return [...entries, ...added];
     });
     setFavoriteTrackIds((ids) => ids.filter((id) => !unique.some((track) => track.id === id)));
-    const removedActive = activeTrack && unique.some((track) => track.id === activeTrack.id);
-    if (removedActive) {
-      playOperationId.current += 1;
-      audioPlayer.pause();
-      setActiveTrack(null);
-      setIsExpanded(false);
+    const removedActive = Boolean(activeTrack && unique.some((track) => track.id === activeTrack.id));
+    if (!removedActive) return;
+
+    // A faixa excluída estava tocando. O Media3 vive no serviço nativo: sem
+    // parar a fila lá, o áudio continuava e o player ficava preto/congelado.
+    const deletedIds = new Set(unique.map((track) => track.id));
+    const folderTracks = selectedFolderRef.current?.tracks ?? [];
+    const remainingInFolder = folderTracks.filter((track) => !deletedIds.has(track.id));
+    const remainingInLibrary = tracksRef.current.filter((track) => !deletedIds.has(track.id));
+    const nextTrack = remainingInFolder[0] ?? remainingInLibrary[0];
+    // A pasta aberta passa a valer sem a faixa excluída: senão a fila nativa a
+    // montaria de novo e a música apagada voltaria a tocar.
+    if (selectedFolderRef.current) {
+      const cleanedFolder = { ...selectedFolderRef.current, tracks: remainingInFolder };
+      selectedFolderRef.current = cleanedFolder;
+      setSelectedFolder(cleanedFolder);
     }
+
+    playOperationId.current += 1;
+    playbackTransitionRef.current = false;
+    updatePlayIntent(null);
+    requestedTrackRef.current = null;
+    activeTrackRef.current = null;
+    audioSourceTrackRef.current = null;
+    nativeQueueConfiguredRef.current = false;
+    nativeQueueTracksRef.current = [];
+    playbackResumeRef.current = null;
+    void AsyncStorage.removeItem("one.playbackResume.v1").catch(() => undefined);
+    void audioPlayer.stop();
+    // Sai do player junto com a faixa: o mini player some e a tela inicial volta.
+    setShowLyrics(false);
+    setPlayerListMode(null);
+    setActiveTrack(null);
+    setIsExpanded(false);
+    isExpandedRef.current = false;
+    playerDismissOffset.value = playerLayoutRef.current.height;
+    // Se ainda existe música na pasta, ela começa sem reabrir o player.
+    if (nextTrack) void playTrackRef.current(nextTrack, { openPlayer: false, autoPlay: true });
   }
 
   function removeTrackFromLibrary(track: Track) {
@@ -2038,14 +2089,19 @@ export default function HomeScreen() {
   const searchWidth = Math.min(190, Math.max(96, layoutWidth - insets.left - insets.right - 104)) * layoutScale;
   const progressDuration = status?.duration || activeTrack?.duration || 1;
   const displayedCurrentTime = seekPreviewTime ?? seekCommitTime ?? status?.currentTime ?? 0;
+  displayedCurrentTimeRef.current = displayedCurrentTime;
+  // Com o dedo arrastando o player, as letras param no instante em que o gesto
+  // começou; ao soltar, voltam a acompanhar o relógio do player.
+  const lyricsDisplayTime = playerDragging ? frozenLyricsTimeRef.current : displayedCurrentTime;
   const remainingTime = Math.max(0, progressDuration - displayedCurrentTime);
   const progressPercent = Math.max(0, Math.min(100, (displayedCurrentTime / progressDuration) * 100));
   const retryLyrics = useCallback(() => setLyricsReloadAttempt((attempt) => attempt + 1), []);
   const seekToLyric = commitSeek;
   const lyricsPanelTop = playerLayout.panelTop;
   const lyricsPanelHeight = Math.max(1, playerLayout.height - lyricsPanelTop - playerLayout.panelBottom);
-  // O recorte superior remove versos que já passaram; a linha ativa fica abaixo dele.
-  const lyricsClipTop = Math.max(0, Math.min(100 * dpiScale, lyricsPanelHeight * 0.28 - 60 * dpiScale));
+  // O recorte grande do topo foi removido: as letras agora começam no topo do
+  // painel e nenhuma faixa escura/recorte passa por cima do texto.
+  const lyricsClipTop = 0;
   // A geometria não depende da opacidade dos controles. Antes, os botões
   // sumiam depois de 4 s e o viewport das letras mudava de altura, fazendo a
   // cascata recalcular e "bugar". A janela medida continua fixa; só a camada
@@ -2376,7 +2432,7 @@ export default function HomeScreen() {
               style={StyleSheet.absoluteFillObject}
               coverUri={activeTrack.coverUri ?? APP_LOGO_URI}
               isPlaying={visualPlaying}
-              animationEnabled={isExpanded && appState === "active"}
+              animationEnabled={isExpanded && appState === "active" && !playerDragging}
             />
           ) : (
             <Svg pointerEvents="none" width="100%" height="100%" style={StyleSheet.absoluteFillObject}>
@@ -2465,7 +2521,6 @@ export default function HomeScreen() {
                 <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={styles.playerTitle}>{activeTrack.title}</DpiScaledText>
                 <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={[styles.playerArtist, { flexShrink: 1, minWidth: 0 }]}>{activeTrack.artist}</DpiScaledText>
               </View>
-              {infoExpanded && <View style={styles.playerInfoCard}><DpiScaledText style={styles.infoEyebrow}>INFORMAÇÕES</DpiScaledText><DpiScaledText style={styles.infoTitle}>{activeTrack.title}</DpiScaledText><DpiScaledText style={styles.infoArtist}>{activeTrack.artist}</DpiScaledText></View>}
             </View>
           )}
           {!panelMode && isLandscape && <View style={{ position: "absolute", top: playerLayout.metaTop, left: playerLayout.cover.x, width: playerLayout.cover.size, zIndex: 4 }}>
@@ -2555,7 +2610,9 @@ export default function HomeScreen() {
               stableViewportHeight={lyricsPanelHeight}
               onSeek={seekToLyric}
               onInteraction={revealLyricsControls}
-              currentTime={displayedCurrentTime}
+              currentTime={lyricsDisplayTime}
+              frozen={playerDragging}
+              instant={seekActive}
             />}
           </Animated.View>
         </ReanimatedAnimated.View>
@@ -2615,10 +2672,28 @@ export default function HomeScreen() {
       <Modal visible={actionTrack !== null} transparent animationType="slide" onRequestClose={() => { setActionTrack(null); }}>
         <Pressable style={styles.actionSheetOverlay} onPress={() => { setActionTrack(null); }}>
           <Pressable style={styles.actionSheetTouchTarget} onPress={(event) => event.stopPropagation()}>
-            <Animated.View style={[styles.trackActionSheet, { maxHeight: Math.max(180, layoutHeight - insets.top - 24), opacity: actionSheetEntrance, transform: [{ translateY: actionSheetOffset }, { scale: actionSheetEntrance.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }], paddingBottom: Math.max(insets.bottom + 18, 32), backgroundColor: "#000", borderColor: "#161616", overflow: "hidden" }]}>
+            <Animated.View style={[styles.trackActionSheet, { minHeight: Math.min(300, layoutHeight * 0.46), maxHeight: Math.max(220, layoutHeight - insets.top - 24), opacity: actionSheetEntrance, transform: [{ translateY: actionSheetOffset }, { scale: actionSheetEntrance.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }], paddingBottom: Math.max(insets.bottom + 18, 32), backgroundColor: "#000", borderColor: "#161616", overflow: "hidden" }]}>
             <View {...actionSheetResponder.panHandlers} style={styles.actionSheetHandleTouchTarget} accessibilityLabel="Arrastar para fechar">
-              <View style={[styles.actionSheetHandle, { backgroundColor: "rgba(0,0,0,0.72)" }]} />
+              <View style={[styles.actionSheetHandle, { backgroundColor: "rgba(255,255,255,0.42)" }]} />
             </View>
+            {infoExpanded && actionTrack ? (
+              <ScrollView style={styles.actionSheetScroll} contentContainerStyle={styles.actionSheetScrollContent} showsVerticalScrollIndicator={false}>
+                <View style={styles.actionSheetInfoHeader}>
+                  <Pressable onPress={() => setInfoExpanded(false)} hitSlop={10} style={({ pressed }) => [styles.actionSheetInfoBack, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel="Voltar para as opções da faixa">
+                    <DpiScaledIcon name="keyboard-arrow-left" size={24} color="#fff" />
+                  </Pressable>
+                  <DpiScaledText style={styles.actionSheetInfoTitle}>Informações</DpiScaledText>
+                </View>
+                <View style={[styles.metadataPanel, { borderColor: wallpaperTheme.accentBorder, backgroundColor: "#111" }]}>
+                  <MetadataRow label="Título" value={actionTrack.title} />
+                  <MetadataRow label="Artista" value={actionTrack.artist} />
+                  <MetadataRow label="Álbum" value={actionTrack.album || "Não informado"} />
+                  <MetadataRow label="Duração" value={actionTrack.duration ? formatTime(actionTrack.duration) : "Não informado"} />
+                  <MetadataRow label="Bitrate" value={formatBitrateK(actionTrack.bitrateMbps) || "Não informado"} />
+                  <MetadataRow label="Origem" value="Armazenamento local" />
+                </View>
+              </ScrollView>
+            ) : (
             <ScrollView style={styles.actionSheetScroll} contentContainerStyle={styles.actionSheetScrollContent} showsVerticalScrollIndicator keyboardShouldPersistTaps="handled">
             {actionTrack && (
               <View style={styles.actionSheetTrack}>
@@ -2670,25 +2745,15 @@ export default function HomeScreen() {
               </Pressable>
             </View>
             <Pressable
-              onPress={() => setInfoExpanded((expanded) => !expanded)}
-              style={({ pressed }) => [styles.actionSheetInfoButton, { backgroundColor: "#111", borderColor: wallpaperTheme.accentBorder }, infoExpanded && { backgroundColor: wallpaperTheme.accent }, pressed && { opacity: 0.72 }]}
+              onPress={() => setInfoExpanded(true)}
+              style={({ pressed }) => [styles.actionSheetInfoButton, { backgroundColor: "#111", borderColor: wallpaperTheme.accentBorder }, pressed && { opacity: 0.72 }]}
               accessibilityRole="button"
               accessibilityLabel="Ver informações da faixa"
               accessibilityState={{ expanded: infoExpanded }}
             >
-              <DpiScaledIcon name={infoExpanded ? "expand-less" : "info-outline"} size={22} color={wallpaperTheme.accentText} />
+              <DpiScaledIcon name="info-outline" size={22} color={wallpaperTheme.accentText} />
               <DpiScaledText style={[styles.actionSheetDeleteText, { color: wallpaperTheme.accentText }]}>Informações</DpiScaledText>
             </Pressable>
-            {infoExpanded && actionTrack && (
-              <View style={[styles.metadataPanel, { borderColor: wallpaperTheme.accentBorder, backgroundColor: "#111" }]}>
-                <MetadataRow label="Título" value={actionTrack.title} />
-                <MetadataRow label="Artista" value={actionTrack.artist} />
-                <MetadataRow label="Álbum" value={actionTrack.album || "Não informado"} />
-                <MetadataRow label="Duração" value={actionTrack.duration ? formatTime(actionTrack.duration) : "Não informado"} />
-                <MetadataRow label="Bitrate" value={formatBitrateK(actionTrack.bitrateMbps) || "Não informado"} />
-                <MetadataRow label="Origem" value="Armazenamento local" />
-              </View>
-            )}
             {speedOptionsOpen && (
               <View style={[styles.speedOptions, { borderColor: wallpaperTheme.accentBorder, backgroundColor: "#111" }]}>
                 <SpeedSlider
@@ -2699,6 +2764,7 @@ export default function HomeScreen() {
               </View>
             )}
             </ScrollView>
+            )}
             </Animated.View>
           </Pressable>
         </Pressable>
@@ -2751,4 +2817,7 @@ const styles = StyleSheet.create({
   volumeFill: { height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.92)" }, volumeThumb: { position: "absolute", width: 12, height: 12, marginLeft: -6, borderRadius: 6, backgroundColor: "#fff" },
   lyricsOverlayProgress: { paddingHorizontal: 4 },
   lyricsOverlayTransportRow: { height: 72, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 24 },
+  actionSheetInfoHeader: { flexDirection: "row", alignItems: "center", gap: 10, paddingBottom: 12 },
+  actionSheetInfoBack: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: "#161616" },
+  actionSheetInfoTitle: { color: "#fff", fontSize: 17, fontWeight: "800" },
 });
