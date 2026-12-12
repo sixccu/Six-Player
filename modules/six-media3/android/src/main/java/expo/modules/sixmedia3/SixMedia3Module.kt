@@ -168,9 +168,11 @@ class SixMedia3Module : Module() {
           player.repeatMode = safeRepeat
           // Modo "toca só esta música": o serviço pausa no fim da faixa.
           sendStopAfter(player, safeRepeat == Player.REPEAT_MODE_OFF)
-          player.sendCustomCommand(SessionCommand(SixPlaybackService.SHOW_NOTIFICATION_COMMAND, Bundle.EMPTY), Bundle.EMPTY)
           player.prepare()
           if (autoPlay) player.play()
+          // A sessão recebe a fila já preparada, permitindo que a notificação
+          // derive imediatamente os comandos anterior/próxima.
+          player.sendCustomCommand(SessionCommand(SixPlaybackService.SHOW_NOTIFICATION_COMMAND, Bundle.EMPTY), Bundle.EMPTY)
           promise.resolve(true)
         } catch (error: Exception) {
           promise.reject("E_SET_QUEUE", error.message ?: "Falha ao montar a fila.", error)
@@ -602,7 +604,10 @@ class SixMedia3Module : Module() {
 
   private companion object {
     const val FAVORITE_COMMAND = "SIX_FAVORITE"
-    const val PROGRESS_INTERVAL_MS = 150L
+    // As letras usam este relógio para escolher a linha ativa. 150 ms mais a
+    // renderização do React deixava uma defasagem perceptível; 60 ms mantém a
+    // ponte responsiva sem transformar o loop em um envio a cada frame.
+    const val PROGRESS_INTERVAL_MS = 60L
     const val SAMPLE_INTERVAL_MS = 70L
   }
 }

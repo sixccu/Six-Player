@@ -164,13 +164,9 @@ export const ActiveLyricsPanel = memo(function ActiveLyricsPanel({ result, loadi
 });
 
 export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, activeIndex, currentTime = 0, accentColor, compact = false, error, onRetry, onSeek, onInteraction, dpiScale = 1, clipTop = 0, clipBottom = 0, stableViewportHeight, frozen = false, instant = false, textInset = 22 }: PlayerLyricsProps) {
-  // Cada acesso às letras faz um fade in: o texto já entra centralizado e
-  // aparece suavemente, em vez de "pular" para o centro de uma vez.
-  const fadeIn = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    fadeIn.setValue(0);
-    Animated.timing(fadeIn, { toValue: 1, duration: 280, useNativeDriver: true }).start();
-  }, [fadeIn]);
+  // O painel entra já na posição calculada. O fade fica reservado para o
+  // retorno após uma rolagem manual, evitando movimento ao abrir Letras.
+  const fadeIn = useRef(new Animated.Value(1)).current;
   const scrollRef = useAnimatedRef<LyricScrollView>();
   const targetScrollOffset = useSharedValue(0);
   const currentScrollOffset = useSharedValue(0);
@@ -197,43 +193,34 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
   const activeIndexRef = useRef(activeIndex);
   activeIndexRef.current = activeIndex;
   /**
-   * Ao parar de rolar: as letras somem (fade out), a rolagem volta na hora para
-   * a linha que está sendo cantada e o texto reaparece (fade in) já alinhado.
-   * O usuário não vê o "pulo" de centralização.
+   * Ao parar de rolar, espera três segundos e leva o ScrollView até a linha
+   * ativa com uma animação própria. O fade começa depois do deslocamento.
    */
   const settleManualScroll = useCallback(() => {
     if (manualScrollTimer.current) clearTimeout(manualScrollTimer.current);
     manualScrollTimer.current = setTimeout(() => {
       manualScrollTimer.current = null;
       const layout = lineLayouts.current[Math.max(0, activeIndexRef.current)];
-      const release = () => {
-        manualScrollLock.current = false;
-        manualScrollLockedOnUi.value = false;
-        lastAutoScrolledIndex.current = -1;
-        if (layout && viewportHeight.current > 0) {
-          const maxScroll = Math.max(0, contentHeight.current - viewportHeight.current);
-          targetScrollOffset.value = getLyricsCenteredScrollOffset(layout.y + layout.height / 2, viewportHeight.current, maxScroll);
-        }
-        Animated.timing(fadeIn, {
-          toValue: 1,
-          duration: 2000,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }).start();
-      };
+      manualScrollLock.current = false;
+      manualScrollLockedOnUi.value = false;
+      lastAutoScrolledIndex.current = -1;
+      if (layout && viewportHeight.current > 0) {
+        const maxScroll = Math.max(0, contentHeight.current - viewportHeight.current);
+        const nextTarget = getLyricsCenteredScrollOffset(layout.y + layout.height / 2, viewportHeight.current, maxScroll);
+        targetScrollOffset.value = withTiming(nextTarget, { duration: 700, easing: ReanimatedEasing.out(ReanimatedEasing.cubic) });
+      }
       Animated.timing(fadeIn, {
-        toValue: 0,
-        duration: 2000,
-        easing: Easing.in(Easing.cubic),
+        toValue: 1,
+        delay: 720,
+        duration: 700,
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
-      }).start(({ finished }) => {
-        if (finished) release();
-      });
-    }, 2000);
+      }).start();
+    }, 3000);
   }, [fadeIn, manualScrollLockedOnUi, targetScrollOffset]);
   const beginManualScroll = useCallback(() => {
-    // Durante a rolagem todos os textos desaparecem; o gesto não deixa uma
-    // linha visível por cima da posição manual.
+    // Durante a rolagem o texto fica oculto e reaparece somente depois da
+    // centralização suave, sem um segundo fade-out ao final do gesto.
     fadeIn.stopAnimation();
     fadeIn.setValue(0);
     manualScrollLock.current = true;

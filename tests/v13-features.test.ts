@@ -32,9 +32,9 @@ describe("v13: interação e sincronização", () => {
     expect(playerSource).toContain(">six equalizer</DpiScaledText>");
   });
 
-  it("usa dois segundos de espera, saída e entrada nas letras", () => {
-    expect(lyricsSource).toContain("fadeIn.setValue(0)");
-    expect(lyricsSource).toContain("duration: 2000");
-    expect(lyricsSource).toContain("}, 2000);");
+  it("espera três segundos e centraliza as letras suavemente", () => {
+    expect(lyricsSource).toContain("new Animated.Value(1)");
+    expect(lyricsSource).toContain("duration: 700");
+    expect(lyricsSource).toContain("}, 3000);");
   });
 });

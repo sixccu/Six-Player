@@ -1,6 +1,6 @@
 // A linha ativa fica no alto do painel (o pedido era centralizar as letras no
 // topo, não na altura do meio/baixo da tela).
-export const LYRICS_FOCUS_RATIO = 0.15;
+export const LYRICS_FOCUS_RATIO = 0.08;
 
 /**
  * Opacidades das linhas sobre o wallpaper animado (manchas claras/coloridas).
@@ -44,9 +44,9 @@ export const LYRICS_TEXT_SHADOW_OFFSET: { width: number; height: number } = { wi
 export const LYRICS_KARAOKE_FILLED_COLOR = "#FFFFFF";
 export const LYRICS_KARAOKE_WAITING_COLOR = "rgba(255,255,255,0.62)";
 
-const FIRST_LINE_TRANSITION_MS = 360;
-const PER_LINE_TRANSITION_INCREMENT_MS = 32;
-const MAX_LINE_TRANSITION_MS = 900;
+const FIRST_LINE_TRANSITION_MS = 180;
+const PER_LINE_TRANSITION_INCREMENT_MS = 16;
+const MAX_LINE_TRANSITION_MS = 420;
 
 /**
  * Cascata das letras.
@@ -55,11 +55,11 @@ const MAX_LINE_TRANSITION_MS = 900;
  * baixo sobem em sequência perceptível, com incrementos curtos para preservar
  * a sincronização musical. Quanto mais longe do centro, mais tarde a linha sobe.
  */
-export const LYRICS_CASCADE_STEP_MS = 60;
-export const LYRICS_CASCADE_MAX_MS = 360;
+export const LYRICS_CASCADE_STEP_MS = 24;
+export const LYRICS_CASCADE_MAX_MS = 144;
 /** Quanto a linha sobe ao assentar (dp). */
 export const LYRICS_CASCADE_RISE = 14;
-export const LYRICS_CASCADE_DURATION_MS = 420;
+export const LYRICS_CASCADE_DURATION_MS = 180;
 
 /** Place the active lyric near the top while keeping the scroll offset within content bounds. */
 export function getLyricsScrollTarget(lineCenter: number, viewportHeight: number, maxScroll: number): number {

@@ -56,9 +56,9 @@ export function getLyricsEdgePadding(viewportHeight: number) {
  * "vazando" no topo do painel.
  */
 export function getLyricsTopClip(viewportHeight: number, breathingRoom = 8) {
-  if (!Number.isFinite(viewportHeight) || viewportHeight <= 0) return 0;
-  const desiredCenter = viewportHeight * LYRICS_FOCUS_RATIO;
-  const halfRow = LYRICS_COMPACT_ROW_HEIGHT / 2;
-  const room = Math.max(0, breathingRoom);
-  return Math.max(0, desiredCenter - halfRow - room);
+  // O painel já começa abaixo da capa; calcular o recorte a partir da altura
+  // do viewport criava uma faixa grande no topo e empurrava a primeira frase.
+  void viewportHeight;
+  void breathingRoom;
+  return 0;
 }

@@ -126,6 +126,11 @@ class SixPlaybackService : MediaSessionService() {
       override fun onIsPlayingChanged(isPlaying: Boolean) = Unit
 
       override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        // Recalcula os comandos padrão assim que a fila passa a ter uma faixa
+        // anterior/próxima. Sem esta atualização o Android podia publicar a
+        // notificação inicial antes de conhecer a fila e só mostrar "próxima"
+        // depois de uma mudança manual no modo de repetição.
+        mediaSession?.setMediaButtonPreferences(notificationButtons())
         // "Tocar apenas esta música": o ExoPlayer avançaria para a próxima
         // faixa da fila; aqui ele volta para o fim da faixa que terminou e
         // pausa, preservando o comportamento de tocar uma só.
@@ -137,6 +142,10 @@ class SixPlaybackService : MediaSessionService() {
             player.seekTo(previousIndex, (duration - 200L).coerceAtLeast(0L))
           }
         }
+      }
+
+      override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+        mediaSession?.setMediaButtonPreferences(notificationButtons())
       }
 
       override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -158,6 +167,9 @@ class SixPlaybackService : MediaSessionService() {
       stopForeground(STOP_FOREGROUND_REMOVE)
       return
     }
+    // Garante que a atualização ocorra depois de setMediaItems/prepare, quando
+    // hasNextMediaItem() já reflete a fila real.
+    session.setMediaButtonPreferences(notificationButtons())
     super.onUpdateNotification(session, startInForegroundRequired)
   }
 

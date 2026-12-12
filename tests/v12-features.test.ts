@@ -5,6 +5,7 @@ import { getNativeRepeatMode } from "../lib/playback-modes";
 
 const playerSource = readFileSync("app/(tabs)/index.tsx", "utf8");
 const lyricsSource = readFileSync("components/player-lyrics.tsx", "utf8");
+const lyricsCascadeSource = readFileSync("lib/lyrics-cascade.ts", "utf8");
 const folderSheetSource = readFileSync("components/folder-selection-sheet.tsx", "utf8");
 const serviceSource = readFileSync("modules/six-media3/android/src/main/java/expo/modules/sixmedia3/SixPlaybackService.kt", "utf8");
 const moduleSource = readFileSync("modules/six-media3/android/src/main/java/expo/modules/sixmedia3/SixMedia3Module.kt", "utf8");
@@ -55,18 +56,19 @@ describe("v12: letras", () => {
     expect(words[3].time).toBeLessThan(14);
   });
 
-  it("texto alinhado à esquerda com a capa e recorte escondendo a linha de cima", () => {
+  it("texto alinhado à esquerda com a capa e sem faixa de recorte grande", () => {
     expect(lyricsSource).toContain('textAlign: "left"');
     expect(lyricsSource).not.toContain('textAlign: "center", flexShrink: 1');
     expect(lyricsSource).toContain("paddingHorizontal: textInset");
     expect(playerSource).toContain("const lyricsClipTop = getLyricsTopClip(lyricsPanelHeight);");
+    expect(lyricsCascadeSource).toContain("return 0;");
   });
 
-  it("ao parar de rolar as letras fazem fade out, centralizam e voltam com fade in", () => {
+  it("ao parar de rolar as letras esperam e centralizam suavemente", () => {
     expect(lyricsSource).toContain("const settleManualScroll = useCallback(");
-    expect(lyricsSource).toContain("duration: 2000");
-    expect(lyricsSource).toContain("targetScrollOffset.value = getLyricsCenteredScrollOffset(layout.y + layout.height / 2, viewportHeight.current, maxScroll)");
-    expect(lyricsSource).not.toContain("}, 3000);");
+    expect(lyricsSource).toContain("duration: 700");
+    expect(lyricsSource).toContain("const nextTarget = getLyricsCenteredScrollOffset(layout.y + layout.height / 2, viewportHeight.current, maxScroll)");
+    expect(lyricsSource).toContain("}, 3000);");
   });
 });
 

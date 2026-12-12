@@ -26,8 +26,8 @@ import { LYRICS_LINE_PADDING_H, getLyricsTextInset } from "../lib/lyrics-cascade
 
 describe("lyrics motion", () => {
   it("keeps the active line at the top of the lyrics panel", () => {
-    expect(LYRICS_FOCUS_RATIO).toBe(0.15);
-    expect(getLyricsScrollTarget(400, 500, 1000)).toBe(325);
+    expect(LYRICS_FOCUS_RATIO).toBe(0.08);
+    expect(getLyricsScrollTarget(400, 500, 1000)).toBe(360);
   });
 
   it("clamps the top-focused scroll target to content bounds", () => {
@@ -37,24 +37,24 @@ describe("lyrics motion", () => {
   });
 
   it("reserves enough trailing scroll space for the final lyric to reach the same focus", () => {
-    expect(getLyricsBottomPadding(500, 72)).toBeCloseTo(393);
+    expect(getLyricsBottomPadding(500, 72)).toBeCloseTo(428);
     expect(getLyricsBottomPadding(100, 72)).toBe(72);
   });
 
   it("makes each later lyric rise take a little longer, with a safe upper bound", () => {
     const durations = [0, 1, 2, 3].map(getLyricsTransitionDuration);
-    expect(durations).toEqual([360, 392, 424, 456]);
+    expect(durations).toEqual([180, 196, 212, 228]);
     expect(durations.every((duration, index) => index === 0 || duration > durations[index - 1])).toBe(true);
-    expect(getLyricsTransitionDuration(-1)).toBe(360);
-    expect(getLyricsTransitionDuration(100)).toBe(900);
+    expect(getLyricsTransitionDuration(-1)).toBe(180);
+    expect(getLyricsTransitionDuration(100)).toBe(420);
   });
 
   it("uses a visible stagger between lines without letting distant lines lag indefinitely", () => {
-    expect(LYRICS_CASCADE_STEP_MS).toBeGreaterThanOrEqual(50);
-    expect(getLyricsCascadeDelay(1)).toBe(60);
-    expect(getLyricsCascadeDelay(3)).toBe(180);
+    expect(LYRICS_CASCADE_STEP_MS).toBeGreaterThanOrEqual(20);
+    expect(getLyricsCascadeDelay(1)).toBe(24);
+    expect(getLyricsCascadeDelay(3)).toBe(72);
     expect(getLyricsCascadeDelay(20)).toBe(LYRICS_CASCADE_MAX_MS);
-    expect(LYRICS_CASCADE_MAX_MS).toBeLessThanOrEqual(420);
+    expect(LYRICS_CASCADE_MAX_MS).toBeLessThanOrEqual(180);
   });
 });
 

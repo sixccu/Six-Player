@@ -2688,9 +2688,9 @@ export default function HomeScreen() {
           {activeListMode === "playlist" && !isLandscape && (
             // Mesmo "recorte" do painel de letras: os controles ficam sobre
             // uma superfície escura arredondada em vez de flutuar sobre a lista.
-            <View pointerEvents="none" style={[styles.playlistControlsBackdrop, { top: playerLayout.progressTop - 18 * dpiScale, opacity: lyricsControlsOpacity, backgroundColor: "#050505", borderTopLeftRadius: 26, borderTopRightRadius: 26 }]} />
+            <View pointerEvents="none" style={[styles.playlistControlsBackdrop, { top: playerLayout.progressTop - 18 * dpiScale, opacity: lyricsControlsOpacity, backgroundColor: "#050505", borderTopLeftRadius: 26, borderTopRightRadius: 26, zIndex: 4, elevation: 4 }]} />
           )}
-          {<Animated.View onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} style={[styles.progressArea, isLandscape && styles.desktopProgressArea, { opacity: panelMode ? lyricsControlsOpacity : 1, position: "absolute", top: playerLayout.progressTop, left: isLandscape ? playerLayout.cover.x : playerLayout.contentLeft, width: isLandscape ? playerLayout.cover.size : undefined, right: isLandscape ? undefined : playerLayout.contentRight, paddingHorizontal: isLandscape ? 0 : 24, transform: [], zIndex: 6 }]}>
+          {<Animated.View onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} style={[styles.progressArea, isLandscape && styles.desktopProgressArea, { opacity: panelMode ? lyricsControlsOpacity : 1, position: "absolute", top: playerLayout.progressTop, left: isLandscape ? playerLayout.cover.x : playerLayout.contentLeft, width: isLandscape ? playerLayout.cover.size : undefined, right: isLandscape ? undefined : playerLayout.contentRight, paddingHorizontal: isLandscape ? 0 : 24, transform: [], zIndex: 8, elevation: 8 }]}>
             {progressControl}
           </Animated.View>}
           {!isLandscape && (
@@ -2699,16 +2699,16 @@ export default function HomeScreen() {
               <DpiScaledText style={styles.equalizerLabel}>six equalizer</DpiScaledText>
             </Animated.View>
           )}
-          {<Animated.View onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} style={[styles.playerControlRow, { opacity: panelMode ? lyricsControlsOpacity : 1, zIndex: 6, top: playerLayout.transportTop, left: playerLayout.contentLeft, right: isLandscape ? landscapeControlRight : playerLayout.contentRight, transform: [{ scale: dpiScale }] }]} accessibilityLabel="Controles de reprodução">
+          {<Animated.View onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} style={[styles.playerControlRow, { opacity: panelMode ? lyricsControlsOpacity : 1, zIndex: 8, elevation: 8, top: playerLayout.transportTop, left: playerLayout.contentLeft, right: isLandscape ? landscapeControlRight : playerLayout.contentRight, transform: [{ scale: dpiScale }] }]} accessibilityLabel="Controles de reprodução">
             <Pressable onPress={() => skipRef.current(-1, false)} style={({ pressed }) => [styles.playerTransportButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Faixa anterior"><TransportGlyph direction="previous" /></Pressable>
             <Pressable onPress={() => togglePlayRef.current()} style={({ pressed }) => [styles.playerCenterPlayButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel={visualPlaying ? "Pausar música" : "Reproduzir música"}>
               <PlayPauseGlyph playing={visualPlaying} size={48} />
             </Pressable>
             <Pressable onPress={() => skipRef.current(1, false)} style={({ pressed }) => [styles.playerTransportButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Próxima faixa"><TransportGlyph direction="next" /></Pressable>
           </Animated.View>}
-          {<Animated.View onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} style={[styles.volumeControlArea, { opacity: panelMode ? lyricsControlsOpacity : 1, zIndex: 6, top: playerLayout.volumeTop, left: isLandscape ? playerLayout.cover.x : playerLayout.contentLeft, right: isLandscape ? landscapeControlRight : playerLayout.contentRight, transform: [{ scale: dpiScale }] }]}><VolumeSlider value={volume} onChange={applyVolume} /></Animated.View>}
+          {<Animated.View onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} style={[styles.volumeControlArea, { opacity: panelMode ? lyricsControlsOpacity : 1, zIndex: 8, elevation: 8, top: playerLayout.volumeTop, left: isLandscape ? playerLayout.cover.x : playerLayout.contentLeft, right: isLandscape ? landscapeControlRight : playerLayout.contentRight, transform: [{ scale: dpiScale }] }]}><VolumeSlider value={volume} onChange={applyVolume} /></Animated.View>}
           {(
-            <Animated.View onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} style={{ opacity: panelMode ? lyricsControlsOpacity : 1, position: "absolute", top: playerLayout.bottomActionsTop, left: isLandscape ? playerLayout.cover.x : bottomActionRowLeft, right: isLandscape ? landscapeControlRight : undefined, width: isLandscape ? undefined : bottomActionRowWidth, height: 52, paddingHorizontal: 0, flexDirection: "row", alignItems: "center", justifyContent: "space-between", transform: [{ scale: dpiScale }], zIndex: 8 }}>
+            <Animated.View onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} style={{ opacity: panelMode ? lyricsControlsOpacity : 1, position: "absolute", top: playerLayout.bottomActionsTop, left: isLandscape ? playerLayout.cover.x : bottomActionRowLeft, right: isLandscape ? landscapeControlRight : undefined, width: isLandscape ? undefined : bottomActionRowWidth, height: 52, paddingHorizontal: 0, flexDirection: "row", alignItems: "center", justifyContent: "space-between", transform: [{ scale: dpiScale }], zIndex: 10, elevation: 10 }}>
               <Pressable
                 onPress={() => selectPlayerPanel("lyrics")}
                 style={({ pressed }) => [styles.playerBottomAction, pressed && styles.playerBottomActionPressed]}
@@ -2738,7 +2738,7 @@ export default function HomeScreen() {
               </Pressable>
             </Animated.View>
           )}
-          {activeListMode && <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} pointerEvents="auto" style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 3, opacity: playerListReveal, transform: [{ translateY: playerListReveal.interpolate({ inputRange: [0, 1], outputRange: [playerLayout.height * 0.12, 0] }) }] }]}>
+          {activeListMode && <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} pointerEvents="auto" style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 1, elevation: 0, opacity: playerListReveal, transform: [{ translateY: playerListReveal.interpolate({ inputRange: [0, 1], outputRange: [playerLayout.height * 0.12, 0] }) }] }]}>
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.playerMusicPanel, { paddingBottom: playlistControlsInset }]}>
               <DpiScaledText style={styles.playerPanelEyebrow}>{activeListMode === "playlist" ? "PLAYLIST" : "MÚSICAS"}</DpiScaledText>
               <DpiScaledText numberOfLines={1} style={styles.playerPanelTitle}>{activeListMode === "playlist" && selectedFolder && selectedFolder.id !== "trash" && (selectedFolder.id !== "favorites" || selectedFolder.tracks.length > 0) ? selectedFolder.title : "Todas as músicas"}</DpiScaledText>
@@ -2749,7 +2749,7 @@ export default function HomeScreen() {
               </Pressable>)}
             </ScrollView>
           </Animated.View>}
-          <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} pointerEvents={lyricsViewActive ? "auto" : "none"} style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 2, opacity: lyricsViewActive ? 1 : 0 }]}> 
+          <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} pointerEvents={lyricsViewActive ? "auto" : "none"} style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 2, opacity: lyricsViewActive ? 1 : 0 }]}>
             {lyricsViewActive && <ActiveLyricsPanel
               result={lyrics}
               loading={lyricsLoading}

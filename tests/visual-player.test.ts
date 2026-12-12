@@ -66,7 +66,7 @@ describe("player visual motion", () => {
   });
 
   it("uses panel gestures and keeps track metadata clear of the action buttons", () => {
-    expect(playerSource).toContain("styles.playerControlRow, { opacity: panelMode ? lyricsControlsOpacity : 1, zIndex: 6, top: playerLayout.transportTop");
+    expect(playerSource).toContain("styles.playerControlRow, { opacity: panelMode ? lyricsControlsOpacity : 1, zIndex: 8, elevation: 8, top: playerLayout.transportTop");
     expect(playerSource).toContain("styles.playerUtilityActions");
     expect(playerSource).toContain("styles.playerMetaBlock, { top: playerLayout.metaTop");
     expect(playerSource).toContain("const desktopPanelLeft = isLandscape ? playerLayout.panelLeft");
@@ -171,17 +171,18 @@ describe("player visual motion", () => {
     expect(lyricsSource).not.toContain("lineProgressTrack");
     expect(lyricsSource).not.toContain("lineProgressFill");
     expect(lyricsSource).toContain("opacity.value = withDelay(cascadeDelay, withTiming(targetOpacity");
-    // A única animação em JS é o fade in ao abrir as letras; a rolagem e o
-    // karaokê continuam no UI thread (withTiming/withDelay do Reanimated).
-    expect((lyricsSource.match(/Animated\.timing/g) ?? []).length).toBe(3);
-    expect(lyricsSource).toContain("Animated.timing(fadeIn, { toValue: 1, duration: 280");
+    // A única animação em JS é o fade suave depois da centralização; a rolagem
+    // e o karaokê continuam no UI thread (withTiming/withDelay do Reanimated).
+    expect((lyricsSource.match(/Animated\.timing/g) ?? []).length).toBe(1);
+    expect(lyricsSource).toContain("Animated.timing(fadeIn,");
+    expect(lyricsSource).toContain("duration: 700");
     expect(lyricsSource).toContain("verticalOffset");
     expect(lyricsSource).toContain("translateY: verticalOffset.value");
     expect(lyricsSource).toContain("getLyricsEdgePadding(measuredViewportHeight)");
     expect(lyricsSource).toContain("getLyricsBottomPadding(measuredViewportHeight, 88)");
     expect(lyricsSource).toContain("getLyricsScrollTarget");
     expect(cascadeSource).toContain("const desiredCenter = Math.max(0, viewportHeight) * LYRICS_FOCUS_RATIO");
-    expect(lyricsMotionSource).toContain("LYRICS_FOCUS_RATIO = 0.15");
+    expect(lyricsMotionSource).toContain("LYRICS_FOCUS_RATIO = 0.08");
     expect(lyricsSource).toContain("getLyricsTransitionDuration(activeIndex)");
     expect(cascadeSource).toContain("export function getLyricsEdgePadding(viewportHeight: number)");
     expect(cascadeSource).toContain("export function getLyricsScrollTarget");

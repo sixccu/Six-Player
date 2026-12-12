@@ -4,12 +4,12 @@ import { LYRICS_FOCUS_RATIO } from "../lib/lyrics-motion";
 
 describe("stable lyrics focus and scroll", () => {
   it("keeps the active lyric at a stable top focus point", () => {
-    expect(LYRICS_FOCUS_RATIO).toBe(0.15);
+    expect(LYRICS_FOCUS_RATIO).toBe(0.08);
     const viewportHeight = 500;
     const lineCenter = 700;
     const scrollOffset = getLyricsCenteredScrollOffset(lineCenter, viewportHeight, 900);
-    expect(scrollOffset).toBe(625);
-    expect(lineCenter - scrollOffset).toBe(75);
+    expect(scrollOffset).toBe(660);
+    expect(lineCenter - scrollOffset).toBe(40);
   });
 
   it("clamps the active lyric to the available content at both edges", () => {
@@ -25,15 +25,15 @@ describe("stable lyrics focus and scroll", () => {
   });
 
   it("adds only the padding needed for the first and last row to reach focus", () => {
-    expect(getLyricsEdgePadding(500)).toEqual({ paddingTop: 23, paddingBottom: 373 });
+    expect(getLyricsEdgePadding(500)).toEqual({ paddingTop: 8, paddingBottom: 408 });
     expect(getLyricsEdgePadding(0)).toEqual({ paddingTop: 8, paddingBottom: 40 });
   });
 
   it("clips the top of the panel so the previous line never shows", () => {
-    // Foco (75) menos metade da linha (52) menos o respiro (8).
-    expect(getLyricsTopClip(500)).toBe(15);
+    // O recorte superior calculado foi removido para não criar uma faixa grande.
+    expect(getLyricsTopClip(500)).toBe(0);
     expect(getLyricsTopClip(0)).toBe(0);
-    expect(getLyricsTopClip(1200)).toBe(120);
+    expect(getLyricsTopClip(1200)).toBe(0);
   });
 
   it("keeps a comfortable lateral inset so letters never touch the scroll edges", () => {
