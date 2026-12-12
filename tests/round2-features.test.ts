@@ -19,10 +19,10 @@ describe("round two fixes", () => {
     expect(playerSource).toContain("<FolderSelectionSheet");
   });
 
-  it("shows transport controls above a clipped lyrics area when a panel is open", () => {
+  it("keeps transport controls above a fixed lyrics viewport when a panel is open", () => {
     expect(playerSource).toContain("lyricsPanelBottom");
-    expect(playerSource).toContain("playerLayout.height - playerLayout.progressTop + 10");
-    expect(playerSource).toContain("recorte do Build #5");
+    expect(playerSource).toContain("const lyricsPanelBottom = playerLayout.panelBottom;");
+    expect(playerSource).toContain("geometria não depende da opacidade dos controles");
     expect(playerSource).not.toContain("lyricsPlaybackOverlay");
   });
 
@@ -45,14 +45,13 @@ describe("round two fixes", () => {
     expect(playerSource).not.toContain("finishTrackRef");
     expect(playerSource).toContain("playModeRef.current");
     expect(playerSource).toContain("await openBackgroundPlaybackSettings();");
-    expect(playerSource).toContain("currentTime={status?.currentTime ?? 0}");
-    expect(playerSource).not.toContain("currentTime={displayedCurrentTime}");
+    expect(playerSource).toContain("currentTime={displayedCurrentTime}");
   });
 
-  it("renders visible loading feedback and centered karaoke fill", () => {
+  it("renders visible loading feedback and left-aligned karaoke fill", () => {
     expect(lyricsComponent).toContain("getLyricKaraokeSegments");
     expect(lyricsComponent).toContain("Buscando letras no LRCLIB");
-    expect(lyricsComponent).toContain('textAlign: "center"');
+    expect(lyricsComponent).toContain('textAlign: "left"');
     // O Build #5 mantém a parte cantada branca e a parte seguinte translúcida.
     expect(lyricsComponent).toContain('run.filled ? "#FFFFFF" : "rgba(255,255,255,0.48)"');
   });

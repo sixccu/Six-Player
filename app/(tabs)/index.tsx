@@ -719,6 +719,10 @@ export default function HomeScreen() {
   const [infoExpanded, setInfoExpanded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [seekPreviewTime, setSeekPreviewTime] = useState<number | null>(null);
+  // Mantém o alvo do seek na UI até o primeiro estado nativo chegar. Assim a
+  // barra e as letras mudam juntas, sem voltar por um instante para a linha
+  // anterior enquanto o Media3 ainda confirma o seek.
+  const [seekCommitTime, setSeekCommitTime] = useState<number | null>(null);
   const [seekActive, setSeekActive] = useState(false);
   const [volume, setVolume] = useState(1);
   // Toda faixa excluída vai para a Lixeira e é apagada de verdade após 30 dias.
@@ -1056,6 +1060,8 @@ export default function HomeScreen() {
       libraryRefreshId.current += 1;
       if (seekPreviewFrameRef.current !== null) cancelAnimationFrame(seekPreviewFrameRef.current);
       seekPreviewFrameRef.current = null;
+      if (seekCommitTimerRef.current !== null) clearTimeout(seekCommitTimerRef.current);
+      seekCommitTimerRef.current = null;
     };
   }, []);
 
@@ -1139,6 +1145,7 @@ export default function HomeScreen() {
   const seekStartTime = useRef(0);
   const seekPreviewRef = useRef<number | null>(null);
   const seekPreviewFrameRef = useRef<number | null>(null);
+  const seekCommitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playbackTransitionRef = useRef(false);
   const audioSourceTrackRef = useRef<Track | null>(null);
   const skipRef = useRef<(direction: 1 | -1, openPlayer?: boolean) => void>(() => undefined);
@@ -1928,6 +1935,21 @@ export default function HomeScreen() {
     });
   }
 
+  const commitSeek = useCallback((time: number) => {
+    const duration = statusRef.current?.duration || activeTrackRef.current?.duration || 0;
+    const target = Math.max(0, Math.min(
+      duration > 0 ? duration : Number.MAX_SAFE_INTEGER,
+      Number.isFinite(time) ? time : 0,
+    ));
+    setSeekCommitTime(target);
+    void audioPlayer.seekTo(target);
+    if (seekCommitTimerRef.current !== null) clearTimeout(seekCommitTimerRef.current);
+    seekCommitTimerRef.current = setTimeout(() => {
+      seekCommitTimerRef.current = null;
+      setSeekCommitTime(null);
+    }, 1400);
+  }, [audioPlayer]);
+
   const seekTrackLeftRef = useRef(0);
   seekTrackLeftRef.current = playerLayout.progressTrackLeft;
   const seekTimeAt = (pageX: number) => {
@@ -1945,6 +1967,7 @@ export default function HomeScreen() {
     onPanResponderGrant: (event) => {
       const tappedTime = seekTimeAt(event.nativeEvent.pageX) ?? statusRef.current?.currentTime ?? 0;
       seekStartTime.current = tappedTime;
+      setSeekCommitTime(null);
       setSeekActive(true);
       publishSeekPreview(tappedTime);
     },
@@ -1956,7 +1979,7 @@ export default function HomeScreen() {
     onPanResponderRelease: () => {
       const finalTime = seekPreviewRef.current;
       if (finalTime !== null) {
-        audioPlayer.seekTo(finalTime);
+        commitSeek(finalTime);
       }
       seekStartTime.current = finalTime ?? statusRef.current?.currentTime ?? seekStartTime.current;
       publishSeekPreview(null);
@@ -1965,9 +1988,10 @@ export default function HomeScreen() {
     onPanResponderTerminate: () => {
       seekStartTime.current = statusRef.current?.currentTime ?? seekStartTime.current;
       publishSeekPreview(null);
+      setSeekCommitTime(null);
       setSeekActive(false);
     },
-  }), [audioPlayer]);
+  }), [commitSeek]);
 
   function skip(direction: 1 | -1, openPlayer = true) {
     ignoreCoverTapUntilRef.current = Date.now() + 520;
@@ -2005,20 +2029,32 @@ export default function HomeScreen() {
   }, [activeTrack?.coverUri]);
   const searchWidth = Math.min(190, Math.max(96, layoutWidth - insets.left - insets.right - 104)) * layoutScale;
   const progressDuration = status?.duration || activeTrack?.duration || 1;
-  const displayedCurrentTime = seekPreviewTime ?? status?.currentTime ?? 0;
+  const displayedCurrentTime = seekPreviewTime ?? seekCommitTime ?? status?.currentTime ?? 0;
   const remainingTime = Math.max(0, progressDuration - displayedCurrentTime);
   const progressPercent = Math.max(0, Math.min(100, (displayedCurrentTime / progressDuration) * 100));
   const retryLyrics = useCallback(() => setLyricsReloadAttempt((attempt) => attempt + 1), []);
-  const seekToLyric = useCallback((time: number) => audioPlayer.seekTo(time), [audioPlayer]);
+  const seekToLyric = commitSeek;
   const lyricsPanelTop = playerLayout.panelTop;
-  // Réplica do recorte do Build #5: enquanto os controles temporários estão
-  // visíveis, as letras terminam acima da barra de tempo; ao desaparecerem,
-  // o painel recupera sua altura original sem pintar uma máscara preta.
-  const lyricsPanelBottom = panelMode && lyricsControlsVisible
-    ? Math.max(playerLayout.panelBottom, playerLayout.height - playerLayout.progressTop + 10)
-    : playerLayout.panelBottom;
+  // A geometria não depende da opacidade dos controles. Antes, os botões
+  // sumiam depois de 4 s e o viewport das letras mudava de altura, fazendo a
+  // cascata recalcular e "bugar". Os controles apenas desaparecem por cima do
+  // mesmo painel fixo.
+  const lyricsPanelBottom = playerLayout.panelBottom;
   const lyricsViewActive = isExpanded && lyricsPanelSelected && appState === "active";
   const visualPlaying = playIntent ?? Boolean(status?.playing);
+
+  // O estado nativo é a autoridade do relógio. O override otimista permanece
+  // até o Media3 chegar perto do ponto solicitado ou até o timer expirar.
+  useEffect(() => {
+    if (seekCommitTime === null) return undefined;
+    const liveTime = status?.currentTime;
+    if (Number.isFinite(liveTime) && Math.abs((liveTime ?? 0) - seekCommitTime) <= 0.45) {
+      if (seekCommitTimerRef.current !== null) clearTimeout(seekCommitTimerRef.current);
+      seekCommitTimerRef.current = null;
+      setSeekCommitTime(null);
+    }
+    return undefined;
+  }, [seekCommitTime, status?.currentTime]);
 
   const revealLyricsControls = useCallback(() => {
     setLyricsControlsVisible(true);
@@ -2502,7 +2538,7 @@ export default function HomeScreen() {
               dpiScale={dpiScale}
               onSeek={seekToLyric}
               onInteraction={revealLyricsControls}
-              currentTime={status?.currentTime ?? 0}
+              currentTime={displayedCurrentTime}
             />}
           </Animated.View>
         </ReanimatedAnimated.View>

@@ -15,6 +15,10 @@ module.exports = function withAndroidResizableActivity(config) {
     );
     if (mainActivity) {
       mainActivity.$["android:resizeableActivity"] = "true";
+      // Preserve o task ao voltar de outro app ou ao reaplicar a configuração
+      // de densidade/tamanho da tela.
+      mainActivity.$["android:alwaysRetainTaskState"] = "true";
+      mainActivity.$["android:finishOnTaskLaunch"] = "false";
       // Sem isto o Android RECRIA o app inteiro quando a densidade/tamanho da
       // tela muda nas configurações — era isso que fazia o player "reiniciar".
       // Com estas flags a Activity recebe a mudança e o React Native só

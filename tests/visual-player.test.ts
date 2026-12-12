@@ -190,10 +190,11 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("scrollTo(scrollRef, 0, targetScrollOffset.value, false)");
     expect(lyricsSource).not.toContain("scaleY");
     expect(lyricsSource).not.toContain("activeLineTranslateY");
-    // O Build #5 usa escala e deslocamento vertical atrasado na linha ativa.
+    // A linha ativa preserva a escala e fica alinhada à esquerda, sob a capa.
     expect(lyricsSource).toContain("targetScale = 1");
     expect(lyricsSource).toContain('line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32');
-    expect(lyricsSource).toContain('textAlign: "center"');
+    expect(lyricsSource).toContain('textAlign: "left"');
+    expect(lyricsSource).toContain('emptyTitle: { color: "#fff", fontSize: 17, fontWeight: "800", textAlign: "center" }');
     expect(lyricsSource).toContain("removeClippedSubviews={false}");
     expect(lyricsSource).not.toContain("useKeepAwake");
     expect(lyricsSource).not.toContain("shouldStartLyricsCascadeEntrance");
@@ -209,6 +210,10 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain('textBreakStrategy="simple"');
     expect(lyricsSource).toContain("lineHeight: 32");
     expect(lyricsSource).toContain("targetScale = 1");
+    expect(playerSource).toContain("const displayedCurrentTime = seekPreviewTime ?? seekCommitTime ?? status?.currentTime ?? 0;");
+    expect(playerSource).toContain("const lyricsPanelBottom = playerLayout.panelBottom;");
+    expect(playerSource).toContain("const commitSeek = useCallback");
+    expect(playerSource).toContain("seekCommitTimerRef");
   });
   it("keeps touch playback and cover gestures while hiding obsolete power settings", () => {
     expect(playerSource).toContain("sourceTransitionQueueRef");

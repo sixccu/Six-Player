@@ -303,7 +303,11 @@ export class SixMedia3Player {
       || next.duration !== this.status.duration
       || next.isLoaded !== this.status.isLoaded
       || next.playbackState !== this.status.playbackState
-      || next.mediaItemIndex !== this.status.mediaItemIndex;
+      || next.mediaItemIndex !== this.status.mediaItemIndex
+      || next.mediaItemUri !== this.status.mediaItemUri
+      || next.mediaItemId !== this.status.mediaItemId
+      || next.mediaItemTitle !== this.status.mediaItemTitle
+      || next.mediaItemArtist !== this.status.mediaItemArtist;
     this.status = next;
     if (!changed) return;
     this.statusListeners.forEach((listener) => listener(next));

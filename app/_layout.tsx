@@ -32,6 +32,10 @@ TextWithDefaults.defaultProps = {
 
 const DEFAULT_WEB_INSETS: EdgeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 const DEFAULT_WEB_FRAME: Rect = { x: 0, y: 0, width: 0, height: 0 };
+// A configuração da Activity pode recriar a árvore React quando o Android
+// reaplica a janela. O splash interno deve aparecer só no primeiro boot do
+// processo, não toda vez que o usuário volta de outro app.
+let startupOverlayAlreadyShown = false;
 
 const styles = StyleSheet.create({
   startupOverlay: {
@@ -51,7 +55,9 @@ const styles = StyleSheet.create({
 function StartupOverlay() {
   const scale = useRef(new Animated.Value(0.72)).current;
   const opacity = useRef(new Animated.Value(1)).current;
-  const [visible, setVisible] = useState(true);
+  const firstMountShouldShow = useRef(!startupOverlayAlreadyShown).current;
+  if (firstMountShouldShow) startupOverlayAlreadyShown = true;
+  const [visible, setVisible] = useState(firstMountShouldShow);
   const { width, height } = useWindowDimensions();
 
   useEffect(() => {

@@ -68,6 +68,9 @@ class SixMedia3Module : Module() {
           "artist" to (mediaItem?.mediaMetadata?.artist?.toString() ?: ""),
         ),
       )
+      // Uma troca automática pode ocorrer sem uma mudança de play/pause.
+      // Emitir o estado completo atualiza título, artista, capa e índice na UI.
+      emitState()
     }
   }
 
@@ -262,11 +265,9 @@ class SixMedia3Module : Module() {
             .setTitle(title)
             .setArtist(artist)
             .apply {
-              if (artwork.isNotEmpty()) {
-                val artworkUri = Uri.parse(artwork)
-                setArtworkUri(artworkUri)
-                readArtworkBytes(artworkUri)?.let { setArtworkData(it) }
-              }
+              val artworkUri = if (artwork.isNotEmpty()) Uri.parse(artwork) else fallbackArtworkUri()
+              setArtworkUri(artworkUri)
+              if (artwork.isNotEmpty()) readArtworkBytes(artworkUri)?.let { setArtworkData(it) }
             }
             .build()
           player.replaceMediaItem(itemIndex, item.buildUpon().setMediaMetadata(metadata).build())
@@ -491,7 +492,7 @@ class SixMedia3Module : Module() {
         .setIsBrowsable(false)
         .setIsPlayable(true)
         .apply {
-          if (artwork.isNotEmpty()) setArtworkUri(Uri.parse(artwork))
+          setArtworkUri(if (artwork.isNotEmpty()) Uri.parse(artwork) else fallbackArtworkUri())
         }
         .build()
       items.add(
@@ -503,6 +504,11 @@ class SixMedia3Module : Module() {
       )
     }
     return items
+  }
+
+  private fun fallbackArtworkUri(): Uri {
+    val packageName = appContext.reactContext?.packageName ?: "com.app.onemusicplayer"
+    return Uri.parse("android.resource://$packageName/${R.drawable.six_app_logo}")
   }
 
   /** Lê e centraliza a capa em bitmap quadrado para o largeIcon da notificação. */

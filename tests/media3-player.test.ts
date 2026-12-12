@@ -64,6 +64,8 @@ describe("Media3 playback engine", () => {
     expect(media3ModuleSource).toContain("AsyncFunction(\"setQueue\")");
     expect(media3ModuleSource).toContain("AsyncFunction(\"updateMetadata\")");
     expect(media3ModuleSource).toContain("player.replaceMediaItem(");
+    expect(media3ModuleSource).toContain("fallbackArtworkUri()");
+    expect(media3ModuleSource).toContain("emitState()");
     expect(media3ModuleSource).toContain("Events(\"onProgress\", \"onPlaybackState\", \"onTrackChanged\", \"onQueueEnded\", \"onAudioSample\")");
   });
 
@@ -90,6 +92,12 @@ describe("Media3 playback engine", () => {
     expect(playerSource).not.toContain("setIsAudioActiveAsync");
     expect(configSource).not.toContain('"expo-audio"');
     expect(configSource).not.toContain('"expo-media-control"');
+  });
+
+  it("propagates metadata-only Media3 changes to the React adapter", () => {
+    expect(adapterSource).toContain("next.mediaItemUri !== this.status.mediaItemUri");
+    expect(adapterSource).toContain("next.mediaItemTitle !== this.status.mediaItemTitle");
+    expect(adapterSource).toContain("next.mediaItemArtist !== this.status.mediaItemArtist");
   });
 
   it("keeps the three playback modes wired to the native repeat mode", () => {

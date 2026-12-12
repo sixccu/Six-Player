@@ -299,7 +299,8 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
 });
 
 const styles = StyleSheet.create({
-  // Sem recorte horizontal: a linha ativa cresce 3% e precisa de folga nos dois lados.
+  // O texto acompanha a margem esquerda do painel e a capa do cabeçalho.
+  // Não centralizar aqui evita que a letra pareça desconectada do player.
   container: { flex: 1, minHeight: 0, paddingHorizontal: 22, paddingTop: 20, overflow: "visible" },
   compactContainer: { paddingHorizontal: 8, paddingTop: 0, overflow: "visible" },
   compactLoading: { flex: 1, alignItems: "flex-start", justifyContent: "flex-start", paddingHorizontal: 8, paddingTop: 16, gap: 10 },
@@ -318,8 +319,8 @@ const styles = StyleSheet.create({
   // O tamanho da fonte e a altura da linha nunca mudam quando a linha fica
   // ativa: só a escala/opacidade animam, então o layout não recalcula e o
   // texto não "treme" ao centralizar.
-   line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32, fontWeight: "700", textAlign: "center", flexShrink: 1, includeFontPadding: false, paddingHorizontal: 0 },
-   compactLine: { fontSize: 25, lineHeight: 35, textAlign: "center" },
+   line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32, fontWeight: "700", textAlign: "left", flexShrink: 1, includeFontPadding: false, paddingHorizontal: 0 },
+   compactLine: { fontSize: 25, lineHeight: 35, textAlign: "left" },
   emptyState: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 22, gap: 10 },
   emptyTitle: { color: "#fff", fontSize: 17, fontWeight: "800", textAlign: "center" },
   emptyText: { color: "rgba(255,255,255,0.52)", fontSize: 13, textAlign: "center" },
