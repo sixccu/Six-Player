@@ -1003,13 +1003,20 @@ export default function HomeScreen() {
   }), [selectPlayerPanel]);
   // Touches inside the Lyrics/Playlist scroll area keep scrolling the list.
   const isPlayerPanelTouch = (pageY: number) => panelModeRef.current && pageY >= playerLayoutRef.current.panelTop;
+  // O cabeçalho continua interativo quando Letras está aberto. Sem esta
+  // exceção, o responder vertical do player capturava o toque antes dos
+  // botões de repetir, favorito, opções e fechar.
+  const isPlayerHeaderTouch = (pageY: number) => {
+    const layout = playerLayoutRef.current;
+    return pageY >= layout.headerTop && pageY <= layout.headerTop + layout.headerHeight;
+  };
   const playerVerticalResponder = useMemo(() => PanResponder.create({
     // Reference architecture: the whole expanded player (including the empty
     // background) is the draggable surface. Claiming empty-surface touches at
     // touch-down makes the drag work even when no button is under the finger.
-    onStartShouldSetPanResponder: (event) => isExpandedRef.current && !isPlayerPanelTouch(event.nativeEvent.pageY),
-    onMoveShouldSetPanResponderCapture: (_, gesture) => isExpandedRef.current && !isPlayerPanelTouch(touchStartYRef.current) && gesture.dy > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
-    onMoveShouldSetPanResponder: (_, gesture) => isExpandedRef.current && !isPlayerPanelTouch(touchStartYRef.current) && gesture.dy > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onStartShouldSetPanResponder: (event) => isExpandedRef.current && !isPlayerPanelTouch(event.nativeEvent.pageY) && !isPlayerHeaderTouch(event.nativeEvent.pageY),
+    onMoveShouldSetPanResponderCapture: (_, gesture) => isExpandedRef.current && !isPlayerPanelTouch(touchStartYRef.current) && !isPlayerHeaderTouch(touchStartYRef.current) && gesture.dy > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onMoveShouldSetPanResponder: (_, gesture) => isExpandedRef.current && !isPlayerPanelTouch(touchStartYRef.current) && !isPlayerHeaderTouch(touchStartYRef.current) && gesture.dy > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: () => {
       cancelAnimation(playerDismissOffset);

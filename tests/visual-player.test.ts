@@ -299,8 +299,8 @@ describe("player visual motion", () => {
     // O slider de volume mede a trilha na tela para acertar o arrasto.
     expect(playerSource).toContain("measureInWindow");
     expect(playerSource).toContain("bottom: 0");
-    expect(playerSource).toContain("onMoveShouldSetPanResponderCapture: (_, gesture) => isExpandedRef.current && !isPlayerPanelTouch(touchStartYRef.current) && gesture.dy > 8");
-    expect(playerSource).toContain("onStartShouldSetPanResponder: (event) => isExpandedRef.current && !isPlayerPanelTouch(event.nativeEvent.pageY)");
+    expect(playerSource).toContain("onMoveShouldSetPanResponderCapture: (_, gesture) => isExpandedRef.current && !isPlayerPanelTouch(touchStartYRef.current) && !isPlayerHeaderTouch(touchStartYRef.current) && gesture.dy > 8");
+    expect(playerSource).toContain("onStartShouldSetPanResponder: (event) => isExpandedRef.current && !isPlayerPanelTouch(event.nativeEvent.pageY) && !isPlayerHeaderTouch(event.nativeEvent.pageY)");
     expect(playerSource).toContain("playerDismissOffset.value = 0;");
     expect(playerSource).toContain("playerTransportButton: { width: 48, height: 56");
     expect(playerSource).not.toContain("playerDismissGesture");
