@@ -12,13 +12,13 @@ describe("v19: desempenho da biblioteca e estabilidade das letras", () => {
     expect(playerSource).toContain("if (!visible || !sourceUri || resolvedUri) return;");
     expect(playerSource).toContain("onViewableItemsChanged={onPlaylistViewableItemsChanged}");
     expect(playerSource).not.toContain("preloadCoversInBackground");
-    expect(nativePluginSource).toContain("maxDimension / sampleSize > 512");
-    expect(nativePluginSource).toContain("CompressFormat.JPEG, 82");
+    expect(nativePluginSource).toContain("maxDimension / sampleSize > 1024");
+    expect(nativePluginSource).toContain("CompressFormat.JPEG, 94");
   });
 
   it("suspende a cascata individual durante o fade de centralização", () => {
     expect(lyricsSource).toContain("motionEnabled?: boolean");
     expect(lyricsSource).toContain("if (!motionEnabled)");
-    expect(lyricsSource).toContain("motionEnabled={!manualSettling}");
+    expect(lyricsSource).toContain("motionEnabled={false}");
   });
 });

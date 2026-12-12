@@ -191,7 +191,6 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
   const lastCenteredViewportHeight = useRef(0);
   const [measuredViewportHeight, setMeasuredViewportHeight] = useState(0);
   const [layoutRevision, setLayoutRevision] = useState(0);
-  const [manualSettling, setManualSettling] = useState(false);
   const lastCenteredLayoutRevision = useRef(-1);
   const lines = result?.lines ?? EMPTY_LINES;
   const syncedMode = Boolean(result?.synced);
@@ -209,7 +208,6 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
     if (manualScrollTimer.current) clearTimeout(manualScrollTimer.current);
     manualScrollTimer.current = setTimeout(() => {
       manualScrollTimer.current = null;
-      setManualSettling(true);
       Animated.timing(fadeIn, {
         toValue: 0,
         duration: 260,
@@ -232,7 +230,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
           duration: 700,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
-        }).start(() => setManualSettling(false));
+        }).start();
       });
     }, 2000);
   }, [fadeIn, manualScrollLockedOnUi, targetScrollOffset]);
@@ -241,7 +239,6 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
     // que o usuário fica dois segundos sem mover as letras.
     fadeIn.stopAnimation();
     fadeIn.setValue(1);
-    setManualSettling(false);
     manualScrollLock.current = true;
     manualScrollLockedOnUi.value = true;
     cancelAnimation(targetScrollOffset);
@@ -348,7 +345,10 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
           setLayoutRevision((revision) => revision + 1);
         }
       };
-      return <LyricsLineItem key={`${line.time}-${index}-${line.text}`} line={line} index={index} activeIndex={activeIndex} karaokeSegments={karaokeSegments} syncedMode={syncedMode} compact={compact} onSeek={onSeek} onInteraction={onInteraction} onLayout={onLayout} dpiScale={dpiScale} motionEnabled={!manualSettling} />;
+      // A rolagem do painel continua sincronizada, mas as linhas não fazem
+      // animações individuais de opacidade/posição. Isso evitava o efeito de
+      // pisca quando o relógio nativo atualizava a linha ativa várias vezes.
+      return <LyricsLineItem key={`${line.time}-${index}-${line.text}`} line={line} index={index} activeIndex={activeIndex} karaokeSegments={karaokeSegments} syncedMode={syncedMode} compact={compact} onSeek={onSeek} onInteraction={onInteraction} onLayout={onLayout} dpiScale={dpiScale} motionEnabled={false} />;
     })}
   </ReanimatedAnimated.ScrollView>;
 
