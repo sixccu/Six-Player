@@ -271,7 +271,9 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("{...coverSwipeResponder.panHandlers}");
     expect(playerSource).toContain("playerUtilityActions");
     expect(playerSource).toContain("playerListMode");
-    expect(playerSource).toContain("{activeListMode && <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} pointerEvents=\"auto\"");
+    expect(playerSource).toContain("{activeListMode && <Animated.View pointerEvents=\"auto\"");
+    expect(playerSource).toContain("<FlatList");
+    expect(playerSource).toContain("initialNumToRender={12}");
     expect(playerSource).toContain("playerMusicPanel: { paddingTop: 4, paddingHorizontal: 12");
     expect(playerSource).toContain("lyricsPlaylistSwipeResponder");
     expect(playerSource).not.toContain('accessibilityLabel="Recolher player"');

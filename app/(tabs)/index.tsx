@@ -17,6 +17,7 @@ import {
   Alert,
   AppState,
   Easing,
+  FlatList,
   RefreshControl,
   Image,
   Modal,
@@ -1595,6 +1596,12 @@ export default function HomeScreen() {
     if (!query) return availableTracks;
     return availableTracks.filter((track) => `${track.title} ${track.artist}`.toLowerCase().includes(query));
   }, [trashIds, tracks, searchQuery]);
+  const panelTracks = useMemo(() => {
+    if (activeListMode !== "playlist") return [];
+    const folder = selectedFolder;
+    if (folder && folder.id !== "trash" && (folder.id !== "favorites" || folder.tracks.length > 0)) return folder.tracks;
+    return visibleTracks;
+  }, [activeListMode, selectedFolder, visibleTracks]);
   const folders = useMemo<TrackFolder[]>(() => {
     const albumGroups = new Map<string, Track[]>();
     visibleTracks.forEach((track) => {
@@ -2738,16 +2745,26 @@ export default function HomeScreen() {
               </Pressable>
             </Animated.View>
           )}
-          {activeListMode && <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} pointerEvents="auto" style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 1, elevation: 0, opacity: playerListReveal, transform: [{ translateY: playerListReveal.interpolate({ inputRange: [0, 1], outputRange: [playerLayout.height * 0.12, 0] }) }] }]}>
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.playerMusicPanel, { paddingBottom: playlistControlsInset }]}>
-              <DpiScaledText style={styles.playerPanelEyebrow}>{activeListMode === "playlist" ? "PLAYLIST" : "MÚSICAS"}</DpiScaledText>
-              <DpiScaledText numberOfLines={1} style={styles.playerPanelTitle}>{activeListMode === "playlist" && selectedFolder && selectedFolder.id !== "trash" && (selectedFolder.id !== "favorites" || selectedFolder.tracks.length > 0) ? selectedFolder.title : "Todas as músicas"}</DpiScaledText>
-              {(activeListMode === "playlist" ? (selectedFolder && selectedFolder.id !== "trash" && (selectedFolder.id !== "favorites" || selectedFolder.tracks.length > 0) ? selectedFolder.tracks : visibleTracks) : visibleTracks).map((track) => <Pressable key={track.id} onPress={() => { void playTrack(track, { openPlayer: false, autoPlay: true }); }} style={({ pressed }) => [styles.playerMusicRow, pressed && styles.playerMusicRowPressed]} accessibilityRole="button" accessibilityLabel={`Tocar ${track.title}`}>
+          {activeListMode && <Animated.View pointerEvents="auto" style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 1, elevation: 0, opacity: playerListReveal, transform: [{ translateY: playerListReveal.interpolate({ inputRange: [0, 1], outputRange: [playerLayout.height * 0.12, 0] }) }] }]}> 
+            <FlatList
+              data={activeListMode === "playlist" ? panelTracks : visibleTracks}
+              keyExtractor={(track) => track.id}
+              showsVerticalScrollIndicator={false}
+              initialNumToRender={12}
+              maxToRenderPerBatch={8}
+              windowSize={5}
+              removeClippedSubviews={Platform.OS === "android"}
+              contentContainerStyle={[styles.playerMusicPanel, { paddingBottom: playlistControlsInset }]}
+              ListHeaderComponent={<>
+                <DpiScaledText style={styles.playerPanelEyebrow}>{activeListMode === "playlist" ? "PLAYLIST" : "MÚSICAS"}</DpiScaledText>
+                <DpiScaledText numberOfLines={1} style={styles.playerPanelTitle}>{activeListMode === "playlist" && selectedFolder && selectedFolder.id !== "trash" && (selectedFolder.id !== "favorites" || selectedFolder.tracks.length > 0) ? selectedFolder.title : "Todas as músicas"}</DpiScaledText>
+              </>}
+              renderItem={({ item: track }) => <Pressable onPress={() => { void playTrack(track, { openPlayer: false, autoPlay: true }); }} style={({ pressed }) => [styles.playerMusicRow, pressed && styles.playerMusicRowPressed]} accessibilityRole="button" accessibilityLabel={`Tocar ${track.title}`}>
                 {track.coverUri ? <Image source={{ uri: track.coverUri }} style={styles.playerMusicThumb} resizeMode="cover" /> : <View style={styles.playerMusicThumbFallback}><DpiScaledIcon name="music-note" size={18} color="#fff" /></View>}
                 <View style={styles.playerMusicInfo}><DpiScaledText numberOfLines={1} style={styles.playerMusicTitle}>{track.title}</DpiScaledText><DpiScaledText numberOfLines={1} style={styles.playerMusicArtist}>{track.artist}</DpiScaledText></View>
                 {track.id === activeTrack.id && <DpiScaledIcon name="equalizer" size={18} color={wallpaperTheme.accentText} />}
-              </Pressable>)}
-            </ScrollView>
+              </Pressable>}
+            />
           </Animated.View>}
           <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} pointerEvents={lyricsViewActive ? "auto" : "none"} style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 2, opacity: lyricsViewActive ? 1 : 0 }]}>
             {lyricsViewActive && <ActiveLyricsPanel
