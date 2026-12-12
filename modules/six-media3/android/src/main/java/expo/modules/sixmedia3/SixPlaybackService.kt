@@ -167,7 +167,8 @@ class SixPlaybackService : MediaSessionService() {
   private fun restoreNotificationAfterPlaybackChange() {
     if (!notificationDismissed) return
     notificationDismissed = false
-    triggerNotificationUpdate()
+    // Media3 1.6.1 atualiza a notificação a partir da próxima mudança do Player;
+    // não há triggerNotificationUpdate() nesta versão.
   }
 
   /** Apenas ações customizadas; os botões de reprodução vêm do estado do Player. */

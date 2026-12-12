@@ -118,14 +118,15 @@ class SixMedia3Module : Module() {
         }
         try {
           val token = SessionToken(context, ComponentName(context, SixPlaybackService::class.java))
-          val newFuture = MediaController.Builder(context, token).buildAsync()
+          val newFuture = MediaController.Builder(context, token)
+            .setListener(favoriteCommandListener)
+            .buildAsync()
           connectFuture = newFuture
           newFuture.addListener({
             try {
               val connected = newFuture.get()
               controller = connected
               connected.addListener(playerListener)
-              connected.addListener(favoriteCommandListener)
               startProgressLoop()
               promise.resolve(true)
             } catch (error: Exception) {
@@ -362,7 +363,6 @@ class SixMedia3Module : Module() {
       controller?.let { connected ->
         try {
           connected.removeListener(playerListener)
-          connected.removeListener(favoriteCommandListener)
         } catch (_: Exception) {
         }
       }
