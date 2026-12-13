@@ -27,6 +27,7 @@ describe("round three fixes", () => {
     expect(player).toContain("<Animated.View onTouchStart={beginLyricsControlTouch}");
     expect(player).toContain("pointerEvents={panelUiVisible ? \"auto\" : \"none\"}");
     expect(player).toContain("overflow: \"hidden\", top: lyricsPanelTop");
+    expect(player).toContain("bottom: lyricsControlsVisible && !isLandscape ? Math.max(lyricsPanelBottom");
     expect(player).toContain("playerPanelBody: { position: \"absolute\", overflow: \"visible\" }");
     expect(player).toContain("onTouchStart={beginLyricsControlTouch}");
     expect(player).toContain("setTimeout(() => {");
