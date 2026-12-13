@@ -62,7 +62,7 @@ import { waitForReplacedSource } from "@/lib/player-transition";
 import { getNextQueueIndex } from "@/lib/playback-controls";
 import { cyclePlaybackMode, getPlaybackModeLabel } from "@/lib/playback-modes";
 import { isAudioCacheForUri } from "@/lib/audio-metadata";
-import { computeDesktopPlayerLayout, computePlayerLayout, getResponsiveFolderCardWidth, getResponsiveLayoutScale, MINI_PLAYER_COVER_RADIUS, PLAYER_COVER_RADIUS, resolvePlayerFrame, resolveUiScale } from "@/lib/player-layout";
+import { computeDesktopPlayerLayout, computePlayerLayout, getResponsiveFolderCardWidth, getResponsiveLayoutScale, MINI_PLAYER_COVER_RADIUS, PLAYER_COVER_RADIUS, PLAYER_DRAG_HANDLE_WIDTH, resolvePlayerFrame, resolveUiScale } from "@/lib/player-layout";
 import { createTrashedEntry, parseStoredTrash, pruneTrash, type TrashedEntry } from "@/lib/trash";
 
 
@@ -714,7 +714,9 @@ export default function HomeScreen() {
   // Estrela + "mais opções" dividem a linha do título: dois botões de
   // 34 * uiScale separados por 12 * uiScale.
   const landscapeMetaActionsWidth = 80 * playerLayout.uiScale + 2;
-  const landscapePanelWidth = Math.min(430, Math.max(260, layoutWidth * 0.44));
+  // As barras dos 3 pontinhos/da faixa de letras cobrem exatamente o painel da
+  // direita, começando logo depois do tracinho central.
+  const landscapePanelWidth = Math.round(isLandscape ? playerLayout.panelWidth : Math.min(430, Math.max(260, layoutWidth * 0.44)));
   const bottomActionRowWidth = Math.min(240, playerLayout.contentWidth);
   const bottomActionRowLeft = playerLayout.contentLeft + (playerLayout.contentWidth - bottomActionRowWidth) / 2;
   const [playMode, setPlayMode] = useState<PlaybackMode>("off");
@@ -2336,6 +2338,8 @@ export default function HomeScreen() {
           accentSurface={wallpaperTheme.accentSurface}
           accentBorder={wallpaperTheme.accentBorder}
           dpiScale={dpiScale}
+          landscape={isLandscape}
+          landscapePanelWidth={landscapePanelWidth}
           onClose={() => setSelectionFolder(null)}
           onFavorite={favoriteSelection}
           onDeleteFolder={trashSelection}
@@ -2417,7 +2421,7 @@ export default function HomeScreen() {
             <View
               pointerEvents="none"
               accessibilityElementsHidden
-              style={{ position: "absolute", top: Math.max(8, insets.top + 4), left: (layoutWidth - 38) / 2, width: 38, height: 5, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.58)", zIndex: 12 }}
+              style={{ position: "absolute", top: Math.max(8, insets.top + 4), left: (layoutWidth - PLAYER_DRAG_HANDLE_WIDTH) / 2, width: PLAYER_DRAG_HANDLE_WIDTH, height: 5, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.58)", zIndex: 12 }}
             />
           )}
           <Animated.View pointerEvents={panelUiVisible ? "auto" : "none"} style={[styles.playerPanelHeaderBar, { opacity: panelMode ? 1 : panelReveal, top: playerLayout.headerTop, height: playerLayout.headerHeight, left: desktopPanelLeft, right: desktopPanelRight, flexDirection: "row", alignItems: "center", justifyContent: isLandscape ? "space-between" : "flex-start", gap: isLandscape ? 10 : 6 }]}>
@@ -2588,7 +2592,7 @@ export default function HomeScreen() {
       <Modal visible={actionFolder !== null} transparent animationType="slide" onRequestClose={() => setActionFolder(null)}>
         <Pressable style={[styles.actionSheetOverlay, isLandscape && styles.actionSheetOverlayLandscape]} onPress={() => setActionFolder(null)}>
           <Pressable style={[styles.actionSheetTouchTarget, isLandscape && { width: landscapePanelWidth, height: "100%" }]} onPress={(event) => event.stopPropagation()}>
-            <View style={[styles.trackActionSheet, isLandscape && styles.trackActionSheetLandscape, { width: isLandscape ? landscapePanelWidth : undefined, paddingTop: isLandscape ? insets.top + 16 : 10, paddingBottom: Math.max(insets.bottom + 18, 32), backgroundColor: isLandscape ? "#080808" : "#000" }]}>
+            <View style={[styles.trackActionSheet, isLandscape && styles.trackActionSheetLandscape, { width: isLandscape ? landscapePanelWidth : undefined, marginRight: isLandscape ? desktopPanelRight : 0, paddingTop: isLandscape ? insets.top + 16 : 10, paddingBottom: Math.max(insets.bottom + 18, 32), backgroundColor: isLandscape ? "#080808" : "#000" }]}>
               <View style={styles.actionSheetHandleTouchTarget} accessibilityLabel="Arrastar para fechar">
                 <View style={[styles.actionSheetHandle, { backgroundColor: "rgba(0,0,0,0.72)" }]} />
               </View>
@@ -2623,7 +2627,7 @@ export default function HomeScreen() {
       <Modal visible={actionTrack !== null} transparent animationType="slide" onRequestClose={() => { setActionTrack(null); }}>
         <Pressable style={[styles.actionSheetOverlay, isLandscape && styles.actionSheetOverlayLandscape]} onPress={() => { setActionTrack(null); }}>
           <Pressable style={[styles.actionSheetTouchTarget, isLandscape && { width: landscapePanelWidth, height: "100%" }]} onPress={(event) => event.stopPropagation()}>
-            <Animated.View style={[styles.trackActionSheet, isLandscape && styles.trackActionSheetLandscape, { width: isLandscape ? landscapePanelWidth : undefined, maxHeight: Math.max(180, layoutHeight - insets.top - 24), opacity: actionSheetEntrance, transform: [{ translateY: actionSheetOffset }, { scale: actionSheetEntrance.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }], paddingTop: isLandscape ? insets.top + 16 : 10, paddingBottom: Math.max(insets.bottom + 18, 32), backgroundColor: isLandscape ? "#080808" : "#000", borderColor: "#161616", overflow: "hidden" }]}>
+            <Animated.View style={[styles.trackActionSheet, isLandscape && styles.trackActionSheetLandscape, { width: isLandscape ? landscapePanelWidth : undefined, marginRight: isLandscape ? desktopPanelRight : 0, maxHeight: Math.max(180, layoutHeight - insets.top - 24), opacity: actionSheetEntrance, transform: [{ translateY: actionSheetOffset }, { scale: actionSheetEntrance.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }], paddingTop: isLandscape ? insets.top + 16 : 10, paddingBottom: Math.max(insets.bottom + 18, 32), backgroundColor: isLandscape ? "#080808" : "#000", borderColor: "#161616", overflow: "hidden" }]}>
             <View {...actionSheetResponder.panHandlers} style={styles.actionSheetHandleTouchTarget} accessibilityLabel="Arrastar para fechar">
               <View style={[styles.actionSheetHandle, { backgroundColor: "rgba(0,0,0,0.72)" }]} />
             </View>

@@ -2,6 +2,7 @@ import { MaterialIcons as NativeMaterialIcons } from "@expo/vector-icons";
 import { useEffect, useState, type ComponentProps } from "react";
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text as NativeText, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { computeDesktopPlayerLayout } from "@/lib/player-layout";
 
 function DpiScaledText({ dpiScale, style, ...props }: ComponentProps<typeof NativeText> & { dpiScale: number }) {
   const baseStyle = StyleSheet.flatten(style);
@@ -30,6 +31,8 @@ export type FolderSelectionSheetProps = {
   dpiScale: number;
   /** Paisagem: a barra vira um painel na metade direita em vez de cobrir a tela toda. */
   landscape?: boolean;
+  /** Largura do painel direito na paisagem (a mesma do painel de letras/playlist). */
+  landscapePanelWidth?: number;
   onClose: () => void;
   onFavorite: (trackIds: string[]) => void;
   onDeleteFolder: (trackIds: string[]) => void;
@@ -52,6 +55,7 @@ export function FolderSelectionSheet({
   accentBorder,
   dpiScale,
   landscape = false,
+  landscapePanelWidth,
   onClose,
   onFavorite,
   onDeleteFolder,
@@ -72,15 +76,24 @@ export function FolderSelectionSheet({
     onClose();
   };
   const size = Math.round(74 * dpiScale);
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  // A coluna do player (capa e botões) fica livre: a barra só ocupa a direita.
-  const landscapeWidth = Math.min(430, Math.max(280, windowWidth * 0.44));
+  // A coluna do player (capa e botões) fica livre: a barra só ocupa a direita,
+  // começando logo depois do tracinho central — a mesma geometria do painel.
+  const landscapeGeometry = computeDesktopPlayerLayout({
+    width: windowWidth,
+    height: windowHeight,
+    insets,
+    fontScale: 1,
+    dpiScale,
+  });
+  const landscapeWidth = landscapePanelWidth ?? landscapeGeometry.panelWidth;
+  const landscapeRight = landscapeGeometry.contentRight;
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={[styles.backdrop, landscape && { backgroundColor: "transparent" }]} onPress={onClose} accessibilityRole="button" accessibilityLabel="Fechar opções da pasta" />
-      <View style={[styles.sheet, landscape && styles.sheetLandscape, { borderColor: accentBorder, backgroundColor: "rgba(12,12,12,0.98)" }, landscape && { width: landscapeWidth, paddingTop: insets.top + 16, paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
+      <View style={[styles.sheet, landscape && styles.sheetLandscape, { borderColor: accentBorder, backgroundColor: "rgba(12,12,12,0.98)" }, landscape && { width: landscapeWidth, right: landscapeRight, paddingTop: insets.top + 16, paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
         <View style={styles.handle} />
         <View style={styles.headerRow}>
           <View style={{ flex: 1, minWidth: 0 }}>

@@ -6,6 +6,7 @@ import {
   mixPlayerSquare,
   MINI_PLAYER_COVER_SIZE,
   PLAYER_BOTTOM_ACTIONS_HEIGHT,
+  PLAYER_DRAG_HANDLE_WIDTH,
   PLAYER_META_HEIGHT,
   PLAYER_MODE_BUTTONS_HEIGHT,
   PLAYER_SEEK_AREA_HEIGHT,
@@ -146,10 +147,27 @@ describe("player layout", () => {
       expect(layout.panelWidth).toBe(layout.panelRight - layout.panelLeft);
       expect(layout.panelWidth).toBeGreaterThanOrEqual(250);
       expect(layout.panelWidth).toBeLessThanOrEqual(620);
+      // O painel começa logo à direita do tracinho central: quase encostado,
+      // mas sem invadir o tracinho.
+      const dragHandleRight = layout.width / 2 + PLAYER_DRAG_HANDLE_WIDTH / 2;
+      expect(layout.panelLeft).toBeGreaterThan(dragHandleRight);
+      expect(layout.panelLeft - dragHandleRight).toBeLessThanOrEqual(16);
       expect(layout.headerHeight).toBeGreaterThanOrEqual(44);
       expect(layout.panelTop).toBeCloseTo(layout.headerTop + layout.headerHeight + 8 * scale, 5);
       expect(layout.panelTop).toBeLessThan(layout.height - window.insets.bottom);
     }
+  });
+
+  it("starts the landscape panel right beside the centre drag handle", () => {
+    const layout = computeDesktopPlayerLayout({ width: 1140, height: 513, insets: { top: 24, bottom: 0, left: 52, right: 0 }, dpiScale: 1 });
+    const dragHandleRight = layout.width / 2 + PLAYER_DRAG_HANDLE_WIDTH / 2;
+    // Respiro pequeno: o painel encosta quase no tracinho sem cobri-lo.
+    expect(layout.panelLeft - dragHandleRight).toBeGreaterThan(4);
+    expect(layout.panelLeft - dragHandleRight).toBeLessThan(16);
+    expect(layout.panelLeft).toBe(Math.round(dragHandleRight + 10 * layout.uiScale));
+    // A capa e os controles continuam inteiramente à esquerda do painel.
+    expect(layout.cover.x + layout.cover.size).toBeLessThan(layout.panelLeft);
+    expect(layout.playerColumnLeft + layout.playerColumnWidth).toBeLessThan(layout.panelLeft);
   });
 });
 

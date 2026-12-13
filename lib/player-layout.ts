@@ -75,6 +75,8 @@ export const PLAYER_PROGRESS_TO_TRANSPORT = 28;
 /** Respiro entre o transporte e o slider de volume (dp). */
 export const PLAYER_TRANSPORT_TO_VOLUME = 30;
 export const PLAYER_HEADER_HEIGHT = 42;
+/** Largura do tracinho de arraste desenhado no topo do player em tela cheia. */
+export const PLAYER_DRAG_HANDLE_WIDTH = 38;
 export const PLAYER_PANEL_HEADER_OFFSET = 36;
 export const PLAYER_PANEL_COVER_SIZE = 36;
 export const PLAYER_COVER_RADIUS = 20;
@@ -355,6 +357,8 @@ const LANDSCAPE_PROGRESS_TRANSPORT_GAP = 14;
 const LANDSCAPE_TRANSPORT_VOLUME_GAP = 8;
 const LANDSCAPE_VOLUME_ACTIONS_GAP = 4;
 const LANDSCAPE_HEADER_HEIGHT = 48;
+/** Largura mínima do painel de letras/playlist na paisagem. */
+const MIN_LANDSCAPE_PANEL_WIDTH = 250;
 
 /**
  * Paisagem: o player fica na coluna da esquerda (capa, título, progresso,
@@ -378,11 +382,16 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
   const contentRight = insets.right + 22 * scale;
   const contentWidth = Math.max(1, width - contentLeft - contentRight);
   const gutter = 22 * scale;
-  // Painel da direita: letras/playlist ocupam um pouco mais da metade e nunca
-  // invadem a coluna do player.
-  const panelWidth = Math.round(clamp(contentWidth * 0.55, 250, 620));
   const panelRight = width - contentRight;
-  const panelLeft = Math.max(contentLeft + 150, panelRight - panelWidth);
+  // O painel da direita (cabeçalho + letras/playlist) começa logo à direita do
+  // tracinho de arraste que fica no meio do topo: quase encostado, com um
+  // respiro pequeno. Em janelas estreitas ele recua para manter 250 dp úteis.
+  const dragHandleRight = width / 2 + PLAYER_DRAG_HANDLE_WIDTH / 2;
+  const panelGap = 10 * scale;
+  const panelLeft = Math.round(Math.max(
+    contentLeft + 150,
+    Math.min(panelRight - MIN_LANDSCAPE_PANEL_WIDTH, dragHandleRight + panelGap),
+  ));
   const playerPaneLeft = contentLeft;
   const playerPaneWidth = Math.max(140, panelLeft - contentLeft - gutter);
 
