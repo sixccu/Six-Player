@@ -711,9 +711,6 @@ export default function HomeScreen() {
   // controles compartilham a mesma borda esquerda e a mesma largura.
   const playerColumnLeft = isLandscape ? playerLayout.playerColumnLeft : playerLayout.contentLeft;
   const playerColumnWidth = isLandscape ? playerLayout.playerColumnWidth : playerLayout.contentWidth;
-  // Estrela + "mais opções" dividem a linha do título: dois botões de
-  // 34 * uiScale separados por 12 * uiScale.
-  const landscapeMetaActionsWidth = 80 * playerLayout.uiScale + 2;
   // As barras dos 3 pontinhos/da faixa de letras cobrem exatamente o painel da
   // direita, começando logo depois do tracinho central.
   const landscapePanelWidth = Math.round(isLandscape ? playerLayout.panelWidth : Math.min(430, Math.max(260, layoutWidth * 0.44)));
@@ -748,6 +745,16 @@ export default function HomeScreen() {
   const lyricsControlsOpacity = useRef(new Animated.Value(1)).current;
   const [showLyrics, setShowLyrics] = useState(false);
   const [lyricsControlsVisible, setLyricsControlsVisible] = useState(true);
+  const [landscapeControlsVisible, setLandscapeControlsVisible] = useState(true);
+  const [coverGestureOverlay, setCoverGestureOverlay] = useState<{ kind: "seek" | "volume"; value: number } | null>(null);
+  const landscapeControlsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const coverGestureStartXRef = useRef(0);
+  const coverGestureStartTimeRef = useRef(0);
+  const coverGestureStartVolumeRef = useRef(1);
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
+  const coverGestureValueRef = useRef(0);
+  const coverGestureKindRef = useRef<"seek" | "volume" | null>(null);
   const lyricsControlsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lyricsControlTouchActiveRef = useRef(false);
   const [playerListMode, setPlayerListMode] = useState<"playlist" | "tracks" | null>(null);
@@ -935,19 +942,103 @@ export default function HomeScreen() {
     Alert.alert("Transmitir áudio", "A seleção de destinos de transmissão não está disponível nesta plataforma.");
   }, []);
 
+  const showLandscapeControls = useCallback(() => {
+    if (landscapeControlsTimerRef.current !== null) clearTimeout(landscapeControlsTimerRef.current);
+    landscapeControlsTimerRef.current = null;
+    setLandscapeControlsVisible(true);
+  }, []);
+  const scheduleLandscapeControlsHide = useCallback(() => {
+    if (landscapeControlsTimerRef.current !== null) clearTimeout(landscapeControlsTimerRef.current);
+    landscapeControlsTimerRef.current = null;
+    if (isLandscape && isExpandedRef.current) {
+      landscapeControlsTimerRef.current = setTimeout(() => {
+        landscapeControlsTimerRef.current = null;
+        setLandscapeControlsVisible(false);
+      }, 3000);
+    }
+  }, [isLandscape]);
+
+  useEffect(() => {
+    if (isLandscape && isExpanded) {
+      showLandscapeControls();
+      scheduleLandscapeControlsHide();
+    }
+    else {
+      if (landscapeControlsTimerRef.current !== null) clearTimeout(landscapeControlsTimerRef.current);
+      landscapeControlsTimerRef.current = null;
+      setLandscapeControlsVisible(true);
+      setCoverGestureOverlay(null);
+    }
+    return () => {
+      if (landscapeControlsTimerRef.current !== null) clearTimeout(landscapeControlsTimerRef.current);
+    };
+  }, [isExpanded, isLandscape, scheduleLandscapeControlsHide, showLandscapeControls]);
+
   const coverSwipeResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => isExpandedRef.current,
-    onMoveShouldSetPanResponder: (_, gesture) => isExpandedRef.current && (isVerticalCoverSwipe(gesture.dx, gesture.dy) || isHorizontalCoverSwipe(gesture.dx, gesture.dy)),
+    onMoveShouldSetPanResponder: (_, gesture) => isExpandedRef.current && (isLandscape || isVerticalCoverSwipe(gesture.dx, gesture.dy) || isHorizontalCoverSwipe(gesture.dx, gesture.dy)),
     // A downward drag that starts on the artwork belongs to the sheet.
-    onPanResponderTerminationRequest: (_, gesture) => gesture.dy > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onPanResponderTerminationRequest: (_, gesture) => !isLandscape && gesture.dy > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onPanResponderGrant: (event) => {
+      showLandscapeControls();
+      coverGestureStartXRef.current = event.nativeEvent.locationX;
+      coverGestureStartTimeRef.current = statusRef.current?.currentTime ?? 0;
+      coverGestureStartVolumeRef.current = volumeRef.current;
+      coverGestureKindRef.current = null;
+      coverGestureValueRef.current = 0;
+      setCoverGestureOverlay(null);
+    },
+    onPanResponderMove: (_, gesture) => {
+      if (!isLandscape) return;
+      const duration = statusRef.current?.duration || activeTrackRef.current?.duration || 0;
+      const coverSize = Math.max(1, playerLayoutRef.current.cover.size);
+      if (Math.abs(gesture.dy) > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx)) {
+        coverGestureKindRef.current = "seek";
+        const next = Math.max(0, Math.min(duration, coverGestureStartTimeRef.current - gesture.dy * Math.max(0.1, duration / coverSize)));
+        coverGestureValueRef.current = next;
+        setCoverGestureOverlay({ kind: "seek", value: next });
+        setSeekPreviewTime(next);
+      } else if (Math.abs(gesture.dx) > 8 && Math.abs(gesture.dx) > Math.abs(gesture.dy)) {
+        coverGestureKindRef.current = "volume";
+        const next = Math.max(0, Math.min(1, coverGestureStartVolumeRef.current + gesture.dx / coverSize));
+        coverGestureValueRef.current = next;
+        applyVolume(next);
+        setCoverGestureOverlay({ kind: "volume", value: next });
+      }
+      showLandscapeControls();
+    },
     onPanResponderRelease: (_, gesture) => {
+      scheduleLandscapeControlsHide();
+      if (isLandscape) {
+        const kind = coverGestureKindRef.current;
+        if (kind === "seek") {
+          const target = coverGestureValueRef.current;
+          setSeekCommitTime(target);
+          void audioPlayer.seekTo(target);
+          setSeekPreviewTime(null);
+          setTimeout(() => setSeekCommitTime(null), 1400);
+        } else if (!kind && Math.abs(gesture.dx) < 12 && Math.abs(gesture.dy) < 12) {
+          const width = Math.max(1, playerLayoutRef.current.cover.size);
+          if (coverGestureStartXRef.current < width / 2) skipRef.current(-1, false);
+          else if (coverGestureStartXRef.current > width / 2) skipRef.current(1, false);
+          else togglePlayRef.current();
+        }
+        coverGestureKindRef.current = null;
+        setCoverGestureOverlay(null);
+        return;
+      }
       const action = getCoverSwipeAction(gesture.dx, gesture.dy, gesture.vx, gesture.vy);
       if (action === "show-lyrics") selectPlayerPanel("lyrics");
       else if (action === "show-playlist") selectPlayerPanel("playlist");
       else if (action === "collapse-player") closePlayerRef.current();
       else if (Math.abs(gesture.dx) < 12 && Math.abs(gesture.dy) < 12 && Date.now() >= ignoreCoverTapUntilRef.current) togglePlayRef.current();
     },
-  }), [selectPlayerPanel]);
+    onPanResponderTerminate: () => {
+      coverGestureKindRef.current = null;
+      setCoverGestureOverlay(null);
+      setSeekPreviewTime(null);
+    },
+  }), [applyVolume, audioPlayer, isLandscape, scheduleLandscapeControlsHide, selectPlayerPanel, showLandscapeControls]);
   const lyricsPlaylistSwipeResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
     onMoveShouldSetPanResponderCapture: (_, gesture) => panelModeRef.current && isHorizontalCoverSwipe(gesture.dx, gesture.dy),
@@ -2397,7 +2488,7 @@ export default function HomeScreen() {
         onTouchStart={(event) => { touchStartYRef.current = event.nativeEvent.pageY; }}
         {...playerVerticalResponder.panHandlers}
       >
-        <ReanimatedAnimated.View pointerEvents={isExpanded ? "auto" : "none"} accessibilityViewIsModal={isExpanded} style={[styles.playerScreen, { height: playerLayout.height, backgroundColor: "#000" }, playerSheetAnimatedStyle]}>
+        <ReanimatedAnimated.View onTouchStart={showLandscapeControls} onTouchEnd={scheduleLandscapeControlsHide} pointerEvents={isExpanded ? "auto" : "none"} accessibilityViewIsModal={isExpanded} style={[styles.playerScreen, { height: playerLayout.height, backgroundColor: "#000" }, playerSheetAnimatedStyle]}>
           {Platform.OS === "android" ? (
             <SpicyDynamicBackground
               style={StyleSheet.absoluteFillObject}
@@ -2486,11 +2577,11 @@ export default function HomeScreen() {
               {infoExpanded && <View style={styles.playerInfoCard}><DpiScaledText style={styles.infoEyebrow}>INFORMAÇÕES</DpiScaledText><DpiScaledText style={styles.infoTitle}>{activeTrack.title}</DpiScaledText><DpiScaledText style={styles.infoArtist}>{activeTrack.artist}</DpiScaledText></View>}
             </View>
           )}
-          {!panelMode && isLandscape && <View style={{ position: "absolute", top: playerLayout.metaTop, left: playerColumnLeft, width: Math.max(40, playerColumnWidth - landscapeMetaActionsWidth), zIndex: 4 }}>
+          {!panelMode && isLandscape && <View style={{ position: "absolute", top: playerLayout.metaTop, left: playerColumnLeft, width: playerColumnWidth, zIndex: 4 }}>
             <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={{ color: "#fff", fontSize: 14, lineHeight: 17, fontWeight: "800", textAlign: "left" }}>{activeTrack.title}</DpiScaledText>
             <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={{ color: "rgba(255,255,255,0.68)", fontSize: 12, lineHeight: 15, marginTop: 2, textAlign: "left" }}>{activeTrack.artist}</DpiScaledText>
           </View>}
-          {!panelMode && <View style={[styles.playerUtilityActions, { zIndex: 12, top: isLandscape ? playerLayout.utilityActionsTop : playerLayout.metaTop + 2, left: isLandscape ? playerColumnLeft + playerColumnWidth - landscapeMetaActionsWidth : playerLayout.contentLeft, right: isLandscape ? undefined : playerLayout.contentRight + 4, width: isLandscape ? landscapeMetaActionsWidth : undefined, justifyContent: "flex-end", transform: isLandscape ? [] : [{ scale: dpiScale }] }]} accessibilityLabel="Favoritos e opções da faixa">
+          {!panelMode && !isLandscape && <View style={[styles.playerUtilityActions, { zIndex: 12, top: playerLayout.metaTop + 2, left: playerLayout.contentLeft, right: playerLayout.contentRight + 4, justifyContent: "flex-end", transform: [{ scale: dpiScale }] }]} accessibilityLabel="Favoritos e opções da faixa">
             <View style={[styles.playerTrailingActions, isLandscape && { gap: 12 * playerLayout.uiScale }]}>
               <Pressable onPress={() => toggleFavorite(activeTrack)} style={({ pressed }) => [styles.playerUtilityButton, isLandscape && { width: 34 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} accessibilityState={{ selected: favoriteTrackIds.includes(activeTrack.id) }}>
                 <DpiScaledIcon name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={isLandscape ? 22 : 25} color="#fff" />
@@ -2500,19 +2591,19 @@ export default function HomeScreen() {
               </Pressable>
             </View>
           </View>}
-          {<Animated.View onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} style={[styles.progressArea, isLandscape && styles.desktopProgressArea, { opacity: panelMode ? lyricsControlsOpacity : 1, position: "absolute", top: playerLayout.progressTop, left: playerColumnLeft, width: playerColumnWidth, right: undefined, paddingHorizontal: isLandscape ? 0 : 24, transform: [], zIndex: 6 }]}>
+          {!isLandscape && <Animated.View onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} style={[styles.progressArea, { opacity: panelMode ? lyricsControlsOpacity : 1, position: "absolute", top: playerLayout.progressTop, left: playerColumnLeft, width: playerColumnWidth, right: undefined, paddingHorizontal: 24, transform: [], zIndex: 6 }]}>
             {progressControl}
           </Animated.View>}
-          {<Animated.View onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} style={[styles.playerControlRow, { opacity: panelMode ? lyricsControlsOpacity : 1, zIndex: 6, top: playerLayout.transportTop, left: playerColumnLeft, right: isLandscape ? undefined : playerLayout.contentRight, width: isLandscape ? playerColumnWidth : undefined, height: isLandscape ? 72 * playerLayout.uiScale : undefined, gap: isLandscape ? 40 * playerLayout.uiScale : 44, transform: isLandscape ? [] : [{ scale: dpiScale }] }]} accessibilityLabel="Controles de reprodução">
-            <Pressable onPress={() => skipRef.current(-1, false)} style={({ pressed }) => [styles.playerTransportButton, isLandscape && { width: 48 * playerLayout.uiScale, height: 56 * playerLayout.uiScale }, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Faixa anterior"><TransportGlyph direction="previous" scale={isLandscape ? playerLayout.uiScale : 1} /></Pressable>
-            <Pressable onPress={() => togglePlayRef.current()} style={({ pressed }) => [styles.playerCenterPlayButton, isLandscape && { width: 64 * playerLayout.uiScale, height: 64 * playerLayout.uiScale }, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel={visualPlaying ? "Pausar música" : "Reproduzir música"}>
-              <PlayPauseGlyph playing={visualPlaying} size={48 * (isLandscape ? playerLayout.uiScale : 1)} />
+          {!isLandscape && <Animated.View onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} style={[styles.playerControlRow, { opacity: panelMode ? lyricsControlsOpacity : 1, zIndex: 6, top: playerLayout.transportTop, left: playerColumnLeft, right: playerLayout.contentRight, gap: 44, transform: [{ scale: dpiScale }] }]} accessibilityLabel="Controles de reprodução">
+            <Pressable onPress={() => skipRef.current(-1, false)} style={({ pressed }) => [styles.playerTransportButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Faixa anterior"><TransportGlyph direction="previous" scale={1} /></Pressable>
+            <Pressable onPress={() => togglePlayRef.current()} style={({ pressed }) => [styles.playerCenterPlayButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel={visualPlaying ? "Pausar música" : "Reproduzir música"}>
+              <PlayPauseGlyph playing={visualPlaying} size={48} />
             </Pressable>
-            <Pressable onPress={() => skipRef.current(1, false)} style={({ pressed }) => [styles.playerTransportButton, isLandscape && { width: 48 * playerLayout.uiScale, height: 56 * playerLayout.uiScale }, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Próxima faixa"><TransportGlyph direction="next" scale={isLandscape ? playerLayout.uiScale : 1} /></Pressable>
+            <Pressable onPress={() => skipRef.current(1, false)} style={({ pressed }) => [styles.playerTransportButton, pressed && styles.appleTransportPressed]} accessibilityRole="button" accessibilityLabel="Próxima faixa"><TransportGlyph direction="next" scale={1} /></Pressable>
           </Animated.View>}
-          {<Animated.View onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} style={[styles.volumeControlArea, { opacity: panelMode ? lyricsControlsOpacity : 1, zIndex: 6, top: playerLayout.volumeTop, left: playerColumnLeft, right: isLandscape ? undefined : playerLayout.contentRight, width: isLandscape ? playerColumnWidth : undefined, height: isLandscape ? 40 * playerLayout.uiScale : undefined, transform: isLandscape ? [] : [{ scale: dpiScale }] }]}><VolumeSlider value={volume} onChange={applyVolume} /></Animated.View>}
+          {!isLandscape && <Animated.View onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} style={[styles.volumeControlArea, { opacity: panelMode ? lyricsControlsOpacity : 1, zIndex: 6, top: playerLayout.volumeTop, left: playerColumnLeft, right: playerLayout.contentRight, transform: [{ scale: dpiScale }] }]}><VolumeSlider value={volume} onChange={applyVolume} /></Animated.View>}
           {(
-            <Animated.View onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} style={{ opacity: panelMode ? lyricsControlsOpacity : 1, position: "absolute", top: playerLayout.bottomActionsTop, left: isLandscape ? playerColumnLeft : bottomActionRowLeft, right: undefined, width: isLandscape ? playerColumnWidth : bottomActionRowWidth, height: isLandscape ? 52 * playerLayout.uiScale : 52, paddingHorizontal: isLandscape ? 6 * playerLayout.uiScale : 0, flexDirection: "row", alignItems: "center", justifyContent: "space-between", transform: isLandscape ? [] : [{ scale: dpiScale }], zIndex: 8 }}>
+            <Animated.View pointerEvents={isLandscape && !landscapeControlsVisible ? "none" : "auto"} onTouchStart={isLandscape ? showLandscapeControls : beginLyricsControlTouch} onTouchEnd={isLandscape ? scheduleLandscapeControlsHide : endLyricsControlTouch} onTouchCancel={isLandscape ? scheduleLandscapeControlsHide : endLyricsControlTouch} style={{ opacity: isLandscape ? (landscapeControlsVisible ? 1 : 0) : panelMode ? lyricsControlsOpacity : 1, position: "absolute", top: playerLayout.bottomActionsTop, left: isLandscape ? 12 * playerLayout.uiScale : bottomActionRowLeft, right: undefined, width: isLandscape ? layoutWidth - 24 * playerLayout.uiScale : bottomActionRowWidth, height: isLandscape ? 52 * playerLayout.uiScale : 52, paddingHorizontal: isLandscape ? 0 : 0, flexDirection: "row", alignItems: "center", justifyContent: "space-between", transform: isLandscape ? [] : [{ scale: dpiScale }], zIndex: 8 }}>
               <Pressable
                 onPress={() => selectPlayerPanel("lyrics")}
                 style={({ pressed }) => [styles.playerBottomAction, isLandscape && { width: 52 * playerLayout.uiScale, height: 52 * playerLayout.uiScale, minHeight: 52 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]}
@@ -2522,24 +2613,21 @@ export default function HomeScreen() {
               >
                 <LyricsGlyph size={26 * (isLandscape ? playerLayout.uiScale : 1)} color={lyricsPanelSelected ? wallpaperTheme.accentText : "#fff"} />
               </Pressable>
-              <Pressable
-                onPress={showAudioOutputOptions}
-                style={({ pressed }) => [styles.playerBottomAction, isLandscape && { width: 52 * playerLayout.uiScale, height: 52 * playerLayout.uiScale, minHeight: 52 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]}
-                accessibilityRole="button"
-                accessibilityLabel="Opções de saída de áudio"
-                accessibilityHint="Abre o seletor de saída de mídia do Android."
-              >
-                <DpiScaledIcon name="cast" size={24} color="#fff" />
-              </Pressable>
-              <Pressable
-                onPress={() => selectPlayerPanel("playlist")}
-                style={({ pressed }) => [styles.playerBottomAction, isLandscape && { width: 52 * playerLayout.uiScale, height: 52 * playerLayout.uiScale, minHeight: 52 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]}
-                accessibilityRole="button"
-                accessibilityLabel="Acessar playlist"
-                accessibilityState={{ selected: activeListMode === "playlist" }}
-              >
-                <QueueGlyph color={activeListMode === "playlist" ? wallpaperTheme.accentText : "#fff"} size={26 * (isLandscape ? playerLayout.uiScale : 1)} />
-              </Pressable>
+              {isLandscape ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 18 * playerLayout.uiScale }}>
+                  <Pressable onPress={showAudioOutputOptions} style={({ pressed }) => [styles.playerBottomAction, { width: 44 * playerLayout.uiScale, height: 48 * playerLayout.uiScale, minHeight: 48 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Opções de saída de áudio" accessibilityHint="Abre o seletor de saída de mídia do Android.">
+                    <DpiScaledIcon name="cast" size={24} color="#fff" />
+                  </Pressable>
+                  <Pressable onPress={() => selectPlayerPanel("playlist")} style={({ pressed }) => [styles.playerBottomAction, { width: 44 * playerLayout.uiScale, height: 48 * playerLayout.uiScale, minHeight: 48 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Acessar playlist" accessibilityState={{ selected: activeListMode === "playlist" }}>
+                    <QueueGlyph color={activeListMode === "playlist" ? wallpaperTheme.accentText : "#fff"} size={26 * playerLayout.uiScale} />
+                  </Pressable>
+                </View>
+              ) : (
+                <>
+                  <Pressable onPress={showAudioOutputOptions} style={({ pressed }) => [styles.playerBottomAction, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Opções de saída de áudio" accessibilityHint="Abre o seletor de saída de mídia do Android."><DpiScaledIcon name="cast" size={24} color="#fff" /></Pressable>
+                  <Pressable onPress={() => selectPlayerPanel("playlist")} style={({ pressed }) => [styles.playerBottomAction, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Acessar playlist" accessibilityState={{ selected: activeListMode === "playlist" }}><QueueGlyph color={activeListMode === "playlist" ? wallpaperTheme.accentText : "#fff"} size={26} /></Pressable>
+                </>
+              )}
             </Animated.View>
           )}
           {activeListMode && <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} pointerEvents="auto" style={[styles.playerPanelBody, { overflow: "hidden", top: lyricsPanelTop, bottom: lyricsControlsVisible && !isLandscape ? Math.max(lyricsPanelBottom, playerLayout.height - (playerLayout.progressTop - 10 * dpiScale)) : lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 3, opacity: playerListReveal, transform: [{ translateY: playerListReveal.interpolate({ inputRange: [0, 1], outputRange: [playerLayout.height * 0.12, 0] }) }] }]}>
@@ -2574,13 +2662,25 @@ export default function HomeScreen() {
         {/* One cover travels between the mini player, the player and the Lyrics/Playlist header. */}
         <ReanimatedAnimated.View
           {...coverSwipeResponder.panHandlers}
+          onTouchStart={showLandscapeControls}
+          onTouchEnd={scheduleLandscapeControlsHide}
           pointerEvents={isExpanded && !panelMode ? "auto" : "none"}
           accessibilityRole="button"
           accessibilityLabel={visualPlaying ? "Pausar música" : "Retomar música"}
-          accessibilityHint="Arraste para a esquerda para abrir Letras ou para a direita para abrir Playlist."
+          accessibilityHint={isLandscape ? "Deslize para cima ou para baixo para mudar o tempo, para os lados para ajustar o volume; toque à esquerda para voltar faixa e à direita para avançar." : "Arraste para a esquerda para abrir Letras ou para a direita para abrir Playlist."}
           style={[styles.cover, { left: playerLayout.cover.x, top: playerLayout.cover.y, width: playerCoverSize, height: playerCoverSize }, coverMorphAnimatedStyle]}
         >
           <Image source={activeCover} style={styles.coverImage} resizeMode="cover" resizeMethod="scale" fadeDuration={0} />
+          {isLandscape && coverGestureOverlay && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.34)" }}>
+            {coverGestureOverlay.kind === "seek" ? (
+              <DpiScaledText style={{ color: "#fff", fontSize: 22, fontWeight: "800", textShadowColor: "rgba(0,0,0,0.7)", textShadowRadius: 6 }}>{formatTime(coverGestureOverlay.value)}</DpiScaledText>
+            ) : (
+              <View style={{ alignItems: "center", gap: 6 }}>
+                <DpiScaledIcon name={coverGestureOverlay.value <= 0.01 ? "volume-off" : "volume-up"} size={34} color="#fff" />
+                <DpiScaledText style={{ color: "#fff", fontSize: 20, fontWeight: "800", textShadowColor: "rgba(0,0,0,0.7)", textShadowRadius: 6 }}>{Math.round(coverGestureOverlay.value * 100)}%</DpiScaledText>
+              </View>
+            )}
+          </View>}
         </ReanimatedAnimated.View>
       </View>}
       {activeTrack && <ReanimatedAnimated.View

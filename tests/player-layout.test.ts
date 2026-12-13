@@ -135,11 +135,10 @@ describe("player layout", () => {
       expect(layout.utilityActionsTop).toBeCloseTo(layout.metaTop - 2 * scale, 5);
       expect(layout.progressTrackLeft).toBe(layout.playerColumnLeft);
       expect(layout.progressTrackWidth).toBe(layout.playerColumnWidth);
-      // Na paisagem as caixas já são desenhadas no tamanho final (sem
-      // `transform`), então os topos devolvidos são visuais.
-      expect(layout.progressTop + PLAYER_SEEK_AREA_HEIGHT * scale).toBeLessThanOrEqual(layout.transportTop + 0.001);
-      expect(layout.transportTop + PLAYER_TRANSPORT_HEIGHT * scale).toBeLessThanOrEqual(layout.volumeTop + 0.001);
-      expect(layout.volumeTop + PLAYER_VOLUME_CONTROL_HEIGHT * scale).toBeLessThanOrEqual(layout.bottomActionsTop + 0.001);
+      // A capa está centralizada na metade esquerda e os três atalhos ficam
+      // alinhados à borda inferior; seek/volume são feitos por gestos na capa.
+      expect(layout.cover.x + layout.cover.size / 2).toBeCloseTo(layout.playerColumnLeft + layout.playerColumnWidth / 2, 0);
+      expect(layout.bottomActionsTop).toBeGreaterThan(layout.cover.y);
       expect(layout.bottomActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT * scale).toBeLessThanOrEqual(layout.height - window.insets.bottom + 0.001);
       // O painel da direita começa depois da coluna do player e nunca invade.
       expect(layout.panelLeft).toBeGreaterThan(layout.playerColumnLeft + layout.playerColumnWidth);
@@ -174,7 +173,8 @@ describe("player layout", () => {
 describe("track change playback state", () => {
   it("keeps the play/pause button steady while the next song loads", () => {
     expect(playerSource).toContain("const visualPlaying = playIntent ?? Boolean(status?.playing);");
-    expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={48 * (isLandscape ? playerLayout.uiScale : 1)} />');
+    expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={48} />');
+    expect(playerSource).toContain("else togglePlayRef.current();");
     expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={34} />');
     expect(playerSource).toContain("updatePlayIntent(shouldPlay ? true : null);");
     expect(playerSource).not.toContain("playing={Boolean(status?.playing)}");

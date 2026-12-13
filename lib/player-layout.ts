@@ -400,37 +400,22 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
   const panelTop = headerTop + headerHeight + 8 * scale;
   const panelBottom = insets.bottom + 8 * scale;
 
-  const coverTopOffset = 8 * scale;
-  const stackLogicalHeight = LANDSCAPE_META_HEIGHT
-    + LANDSCAPE_COVER_META_GAP
-    + PLAYER_SEEK_AREA_HEIGHT
-    + LANDSCAPE_META_PROGRESS_GAP
-    + PLAYER_TRANSPORT_HEIGHT
-    + LANDSCAPE_PROGRESS_TRANSPORT_GAP
-    + PLAYER_VOLUME_CONTROL_HEIGHT
-    + LANDSCAPE_TRANSPORT_VOLUME_GAP
-    + PLAYER_BOTTOM_ACTIONS_HEIGHT
-    + LANDSCAPE_VOLUME_ACTIONS_GAP;
-  const coverRoom = Math.max(40, usableHeight - coverTopOffset - stackLogicalHeight * scale - 6 * scale);
-  const desiredCover = Math.min(playerPaneWidth * 0.82, usableHeight * 0.46, 340);
-  const coverSize = Math.floor(Math.max(40, Math.min(desiredCover, coverRoom)));
-  const columnWidth = Math.max(coverSize, Math.min(playerPaneWidth, 280 * scale));
-  // A coluna é ancorada à esquerda (o usuário pediu a capa mais para o lado
-  // esquerdo), com a mesma margem segura do resto do app.
+  const bottomActionsHeight = PLAYER_BOTTOM_ACTIONS_HEIGHT * scale;
+  const bottomActionsVisualTop = height - insets.bottom - bottomActionsHeight - 8 * scale;
   const columnLeft = playerPaneLeft + 6 * scale;
-  // Dentro da coluna a capa fica um pouco à esquerda do centro.
-  const coverX = Math.max(contentLeft, Math.floor(columnLeft + (columnWidth - coverSize) / 2 - 8 * scale));
-  const coverY = insets.top + coverTopOffset;
+  const columnWidth = Math.max(1, playerPaneWidth - 12 * scale);
+  // Paisagem minimalista: centralizar a capa na metade esquerda, tanto
+  // horizontalmente como no espaço vertical acima dos atalhos inferiores.
+  const coverSize = Math.floor(Math.max(40, Math.min(columnWidth * 0.72, usableHeight * 0.58, 340)));
+  const coverX = Math.floor(columnLeft + (columnWidth - coverSize) / 2);
+  const upperContentBottom = bottomActionsVisualTop - 38 * scale;
+  const upperContentTop = insets.top + 8 * scale;
+  const coverY = Math.round(upperContentTop + Math.max(0, (upperContentBottom - upperContentTop - coverSize) / 2));
 
   const metaTop = coverY + coverSize + LANDSCAPE_COVER_META_GAP * scale;
   const progressTop = metaTop + (LANDSCAPE_META_HEIGHT + LANDSCAPE_META_PROGRESS_GAP) * scale;
-  const transportVisualTop = progressTop + (PLAYER_SEEK_AREA_HEIGHT + LANDSCAPE_PROGRESS_TRANSPORT_GAP) * scale;
-  const volumeVisualTop = transportVisualTop + (PLAYER_TRANSPORT_HEIGHT + LANDSCAPE_TRANSPORT_VOLUME_GAP) * scale;
-  const bottomActionsVisualTop = volumeVisualTop + (PLAYER_VOLUME_CONTROL_HEIGHT + LANDSCAPE_VOLUME_ACTIONS_GAP) * scale;
-  // Na paisagem os controles recebem largura/altura já multiplicadas por
-  // `scale` (sem `transform`), então o topo devolvido é o topo visual.
-  const transportTop = transportVisualTop;
-  const volumeTop = volumeVisualTop;
+  const transportTop = progressTop + (PLAYER_SEEK_AREA_HEIGHT + LANDSCAPE_PROGRESS_TRANSPORT_GAP) * scale;
+  const volumeTop = transportTop + (PLAYER_TRANSPORT_HEIGHT + LANDSCAPE_TRANSPORT_VOLUME_GAP) * scale;
   const bottomActionsTop = bottomActionsVisualTop;
 
   return {
@@ -469,7 +454,7 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
     panelTop,
     panelBottom,
     headerHeight,
-    compressed: coverSize + 1 < desiredCover || usableHeight < 300,
+    compressed: coverSize + 1 < Math.min(columnWidth * 0.72, usableHeight * 0.58, 340) || usableHeight < 300,
     compactControlsScale: 1,
   };
 }

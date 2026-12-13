@@ -190,8 +190,13 @@ describe("Android responsive layout profiles", () => {
           expect(layout.metaTop).toBeGreaterThanOrEqual(layout.cover.y + layout.cover.size - 0.01);
           expect(layout.metaTop + metaHeight * s).toBeLessThanOrEqual(layout.progressTop + 0.01);
           expect(layout.progressTop + PLAYER_SEEK_AREA_HEIGHT * s).toBeLessThanOrEqual(visualTop(layout.transportTop, PLAYER_TRANSPORT_HEIGHT) + 0.01);
-          expect(visualTop(layout.transportTop, PLAYER_TRANSPORT_HEIGHT) + PLAYER_TRANSPORT_HEIGHT * s).toBeLessThanOrEqual(visualTop(layout.volumeTop, PLAYER_VOLUME_CONTROL_HEIGHT) + 0.01);
-          expect(visualTop(layout.volumeTop, PLAYER_VOLUME_CONTROL_HEIGHT) + PLAYER_VOLUME_CONTROL_HEIGHT * s).toBeLessThanOrEqual(visualTop(layout.bottomActionsTop, PLAYER_BOTTOM_ACTIONS_HEIGHT) + 0.01);
+          if (!isLandscape) {
+            expect(visualTop(layout.transportTop, PLAYER_TRANSPORT_HEIGHT) + PLAYER_TRANSPORT_HEIGHT * s).toBeLessThanOrEqual(visualTop(layout.volumeTop, PLAYER_VOLUME_CONTROL_HEIGHT) + 0.01);
+            expect(visualTop(layout.volumeTop, PLAYER_VOLUME_CONTROL_HEIGHT) + PLAYER_VOLUME_CONTROL_HEIGHT * s).toBeLessThanOrEqual(visualTop(layout.bottomActionsTop, PLAYER_BOTTOM_ACTIONS_HEIGHT) + 0.01);
+          } else {
+            expect(Math.abs(layout.cover.x + layout.cover.size / 2 - (layout.playerColumnLeft + layout.playerColumnWidth / 2))).toBeLessThan(1);
+            expect(layout.bottomActionsTop).toBeGreaterThan(layout.cover.y);
+          }
           expect(visualTop(layout.bottomActionsTop, PLAYER_BOTTOM_ACTIONS_HEIGHT) + PLAYER_BOTTOM_ACTIONS_HEIGHT * s).toBeLessThanOrEqual(layout.height - 16 + 0.01);
         }
       }
