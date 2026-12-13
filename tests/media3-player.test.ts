@@ -56,6 +56,8 @@ describe("Media3 playback engine", () => {
 
   it("uses Player-derived playback controls and only custom favorite/close actions", () => {
     expect(serviceSource).toContain("setMediaButtonPreferences(notificationButtons())");
+    expect(serviceSource).toContain(".setSlots(CommandButton.SLOT_BACK_SECONDARY)");
+    expect(serviceSource).toContain(".setSlots(CommandButton.SLOT_FORWARD_SECONDARY)");
     expect(serviceSource).not.toContain("setCustomLayout");
     expect(serviceSource).not.toContain("ICON_PREVIOUS");
     expect(serviceSource).not.toContain("ICON_PLAY");

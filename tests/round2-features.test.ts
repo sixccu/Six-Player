@@ -26,11 +26,11 @@ describe("round two fixes", () => {
     expect(playerSource).not.toContain("lyricsPlaybackOverlay");
   });
 
-  it("keeps generous gaps between time, transport, volume and equalizer", () => {
+  it("keeps generous gaps between time, transport and volume", () => {
     expect(layoutSource).toContain("PLAYER_PROGRESS_TO_TRANSPORT = 28");
     expect(layoutSource).toContain("PLAYER_TRANSPORT_TO_VOLUME = 30");
-    expect(layoutSource).toContain("equalizerTop");
-    expect(playerSource).toContain("Six equalizer");
+    expect(playerSource).not.toContain("Six equalizer");
+    expect(playerSource).not.toContain("EQUALIZER_SYMBOL");
   });
 
   it("survives DPI changes without recreating the activity", () => {

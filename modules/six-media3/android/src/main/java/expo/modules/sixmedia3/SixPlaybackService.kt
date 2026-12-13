@@ -75,8 +75,8 @@ class SixPlaybackService : MediaSessionService() {
 
     val sessionBuilder = MediaSession.Builder(this, player)
     buildSessionActivity()?.let { sessionBuilder.setSessionActivity(it) }
-    // Os comandos anterior/play/próxima são derivados do Player. Só estrela e
-    // X são customizados, evitando duplicar os controles padrão na notificação.
+    // Mantém os comandos padrão anterior/play/próxima nos slots principais;
+    // estrela e X usam apenas os slots secundários, sem substituir avançar.
     sessionBuilder.setMediaButtonPreferences(notificationButtons())
     sessionBuilder.setCallback(object : MediaSession.Callback {
       private val favoriteCommand = SessionCommand("SIX_FAVORITE", Bundle.EMPTY)
@@ -286,13 +286,13 @@ class SixPlaybackService : MediaSessionService() {
       .setCustomIconResId(R.drawable.ic_notification_favorite_off)
       .setSessionCommand(SessionCommand("SIX_FAVORITE", Bundle.EMPTY))
       .setDisplayName("Favorito")
-      .setSlots(CommandButton.SLOT_OVERFLOW)
+      .setSlots(CommandButton.SLOT_BACK_SECONDARY)
       .build(),
     CommandButton.Builder(CommandButton.ICON_UNDEFINED)
       .setCustomIconResId(R.drawable.ic_notification_close)
       .setSessionCommand(SessionCommand("SIX_CLOSE_NOTIFICATION", Bundle.EMPTY))
       .setDisplayName("Fechar")
-      .setSlots(CommandButton.SLOT_OVERFLOW)
+      .setSlots(CommandButton.SLOT_FORWARD_SECONDARY)
       .build(),
   )
 

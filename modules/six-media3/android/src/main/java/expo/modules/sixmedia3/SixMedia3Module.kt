@@ -4,7 +4,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.content.Intent
+import android.graphics.Paint
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -554,17 +557,28 @@ class SixMedia3Module : Module() {
           inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         val source = BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, sourceOptions) ?: return null
-        val side = minOf(source.width, source.height)
-        val left = (source.width - side) / 2
-        val top = (source.height - side) / 2
-        val square = if (source.width == source.height) source
-        else Bitmap.createBitmap(source, left, top, side, side)
-        val normalized = Bitmap.createScaledBitmap(square, 768, 768, true)
+        val normalized = Bitmap.createBitmap(768, 768, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(normalized)
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { alpha = 72 }
+        val fullBounds = Rect(0, 0, normalized.width, normalized.height)
+        // The soft, low-contrast full-bleed backing fills Media3's square art
+        // slot while the complete source cover is fitted on top without crop.
+        canvas.drawBitmap(source, null, fullBounds, fillPaint)
+        val fitRatio = minOf(normalized.width.toFloat() / source.width, normalized.height.toFloat() / source.height)
+        val fittedWidth = (source.width * fitRatio).toInt().coerceAtLeast(1)
+        val fittedHeight = (source.height * fitRatio).toInt().coerceAtLeast(1)
+        val fitBounds = Rect(
+          (normalized.width - fittedWidth) / 2,
+          (normalized.height - fittedHeight) / 2,
+          (normalized.width + fittedWidth) / 2,
+          (normalized.height + fittedHeight) / 2,
+        )
+        val coverPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(source, null, fitBounds, coverPaint)
         val result = ByteArrayOutputStream()
         normalized.compress(Bitmap.CompressFormat.JPEG, 100, result)
-        if (square !== source) square.recycle()
-        if (normalized !== square) normalized.recycle()
-        if (source !== square) source.recycle()
+        normalized.recycle()
+        source.recycle()
         result.toByteArray()
       }
     } catch (_: Exception) {
