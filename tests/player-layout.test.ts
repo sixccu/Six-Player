@@ -129,7 +129,7 @@ describe("player layout", () => {
       const columnCenter = layout.playerColumnLeft + layout.playerColumnWidth / 2;
       expect(coverCenter).toBeLessThanOrEqual(columnCenter + 0.001);
       // Título logo abaixo da capa, progresso abaixo do título.
-      expect(layout.metaTop).toBeCloseTo(layout.cover.y + layout.cover.size + 6 * scale, 5);
+      expect(layout.metaTop).toBeCloseTo(layout.cover.y + layout.cover.size + 12 * scale, 5);
       expect(layout.progressTop).toBeCloseTo(layout.metaTop + 44 * scale, 5);
       // Estrela e "mais opções" alinhadas com a primeira linha do título.
       expect(layout.utilityActionsTop).toBeCloseTo(layout.metaTop - 2 * scale, 5);

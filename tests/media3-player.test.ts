@@ -106,6 +106,23 @@ describe("Media3 playback engine", () => {
     }
   });
 
+  it("reduces background UI work while preserving the foreground playback service", () => {
+    expect(media3ModuleSource).toContain('AsyncFunction("setProgressUpdatesEnabled")');
+    expect(media3ModuleSource).toContain("if (!progressUpdatesEnabled || controller == null || progressRunnable != null) return");
+    expect(adapterSource).toContain("setProgressUpdatesEnabled(enabled)");
+    expect(playerSource).toContain('audioPlayer.setProgressUpdatesEnabled(nextState === "active")');
+    expect(playerSource).toContain('appState !== "active"');
+    expect(serviceSource).toContain("return START_STICKY");
+    expect(serviceSource).toContain("STATE_PERSIST_INTERVAL_MS = 10_000L");
+  });
+
+  it("uses a square center-cropped notification icon even for small or non-square art", () => {
+    expect(notificationProviderSource).toContain("Canvas(square).drawBitmap(source, null, bounds");
+    expect(notificationProviderSource).toContain("Bitmap.createBitmap(ARTWORK_MAX_SIZE, ARTWORK_MAX_SIZE");
+    expect(media3ModuleSource).toContain("canvas.drawBitmap(source, null, fillBounds, fillPaint)");
+    expect(media3ModuleSource).not.toContain("fitRatio");
+  });
+
   it("keeps the Six equalizer on the real ExoPlayer audio session", () => {
     expect(effectsSource).toContain("LoudnessEnhancer(audioSessionId)");
     expect(effectsSource).toContain("setTargetGain(500)");

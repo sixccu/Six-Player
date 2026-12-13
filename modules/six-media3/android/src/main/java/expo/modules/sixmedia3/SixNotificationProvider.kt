@@ -8,6 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -151,12 +154,20 @@ class SixNotificationProvider(private val service: SixPlaybackService) : MediaNo
   }
 
   private fun scaleForNotification(source: Bitmap): Bitmap {
-    val largest = maxOf(source.width, source.height)
-    if (largest <= ARTWORK_MAX_SIZE) return source
-    val ratio = ARTWORK_MAX_SIZE.toFloat() / largest
-    val width = (source.width * ratio).toInt().coerceAtLeast(1)
-    val height = (source.height * ratio).toInt().coerceAtLeast(1)
-    return Bitmap.createScaledBitmap(source, width, height, true)
+    if (source.width <= 0 || source.height <= 0) return source
+    if (source.width == ARTWORK_MAX_SIZE && source.height == ARTWORK_MAX_SIZE) return source
+    val square = Bitmap.createBitmap(ARTWORK_MAX_SIZE, ARTWORK_MAX_SIZE, Bitmap.Config.ARGB_8888)
+    val scale = maxOf(ARTWORK_MAX_SIZE.toFloat() / source.width, ARTWORK_MAX_SIZE.toFloat() / source.height)
+    val width = source.width * scale
+    val height = source.height * scale
+    val bounds = RectF(
+      (ARTWORK_MAX_SIZE - width) / 2f,
+      (ARTWORK_MAX_SIZE - height) / 2f,
+      (ARTWORK_MAX_SIZE + width) / 2f,
+      (ARTWORK_MAX_SIZE + height) / 2f,
+    )
+    Canvas(square).drawBitmap(source, null, bounds, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+    return square
   }
 
   private fun ensureChannel() {

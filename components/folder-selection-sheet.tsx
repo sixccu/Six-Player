@@ -2,7 +2,6 @@ import { MaterialIcons as NativeMaterialIcons } from "@expo/vector-icons";
 import { useEffect, useState, type ComponentProps } from "react";
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text as NativeText, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { computeDesktopPlayerLayout } from "@/lib/player-layout";
 
 function DpiScaledText({ dpiScale, style, ...props }: ComponentProps<typeof NativeText> & { dpiScale: number }) {
   const baseStyle = StyleSheet.flatten(style);
@@ -29,10 +28,6 @@ export type FolderSelectionSheetProps = {
   accentSurface: string;
   accentBorder: string;
   dpiScale: number;
-  /** Paisagem: a barra vira um painel na metade direita em vez de cobrir a tela toda. */
-  landscape?: boolean;
-  /** Largura do painel direito na paisagem (a mesma do painel de letras/playlist). */
-  landscapePanelWidth?: number;
   onClose: () => void;
   onFavorite: (trackIds: string[]) => void;
   onDeleteFolder: (trackIds: string[]) => void;
@@ -54,8 +49,6 @@ export function FolderSelectionSheet({
   accentSurface,
   accentBorder,
   dpiScale,
-  landscape = false,
-  landscapePanelWidth,
   onClose,
   onFavorite,
   onDeleteFolder,
@@ -78,23 +71,14 @@ export function FolderSelectionSheet({
   const size = Math.round(74 * dpiScale);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  // A coluna do player (capa e botões) fica livre: a barra só ocupa a direita,
-  // começando logo depois do tracinho central — a mesma geometria do painel.
-  const landscapeGeometry = computeDesktopPlayerLayout({
-    width: windowWidth,
-    height: windowHeight,
-    insets,
-    fontScale: 1,
-    dpiScale,
-  });
-  const landscapeWidth = landscapePanelWidth ?? landscapeGeometry.panelWidth;
-  const landscapeRight = landscapeGeometry.contentRight;
+  const panelWidth = Math.max(0, Math.min(windowWidth - 32, 460 * dpiScale));
+  const panelMaxHeight = Math.max(180, windowHeight - insets.top - insets.bottom - 40);
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={[styles.backdrop, landscape && { backgroundColor: "transparent" }]} onPress={onClose} accessibilityRole="button" accessibilityLabel="Fechar opções da pasta" />
-      <View style={[styles.sheet, landscape && styles.sheetLandscape, { borderColor: accentBorder, backgroundColor: "rgba(12,12,12,0.98)" }, landscape && { width: landscapeWidth, right: landscapeRight, paddingTop: insets.top + 16, paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
-        <View style={styles.handle} />
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.overlay}>
+        <Pressable style={[styles.backdrop, { backgroundColor: "rgba(0,0,0,0.52)" }]} onPress={onClose} accessibilityRole="button" accessibilityLabel="Fechar opções da pasta" />
+        <View style={[styles.sheet, { width: panelWidth, maxHeight: panelMaxHeight, borderColor: accentBorder, backgroundColor: "rgba(12,12,12,0.98)" }]} accessibilityViewIsModal>
         <View style={styles.headerRow}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <DpiScaledText dpiScale={dpiScale} numberOfLines={1} style={styles.title}>{title}</DpiScaledText>
@@ -162,16 +146,16 @@ export function FolderSelectionSheet({
             </>
           )}
         </View>
+        </View>
       </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.55)" },
-  sheet: { position: "absolute", left: 0, right: 0, bottom: 0, paddingTop: 10, paddingHorizontal: 18, paddingBottom: 26, borderTopWidth: 1, borderTopLeftRadius: 24, borderTopRightRadius: 24, gap: 14 },
-  sheetLandscape: { left: undefined, right: 0, top: 0, bottom: 0, justifyContent: "flex-start", borderTopWidth: 0, borderLeftWidth: 1, borderTopLeftRadius: 0, borderTopRightRadius: 0 },
-  handle: { alignSelf: "center", width: 42, height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.35)" },
+  overlay: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 16, paddingVertical: 20 },
+  backdrop: { ...StyleSheet.absoluteFillObject },
+  sheet: { alignSelf: "center", paddingTop: 18, paddingHorizontal: 18, paddingBottom: 20, borderWidth: 1, borderRadius: 24, gap: 14 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   title: { color: "#fff", fontSize: 17, fontWeight: "800" },
   hint: { color: "rgba(255,255,255,0.5)", fontSize: 11, marginTop: 3 },

@@ -351,7 +351,7 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
 /** Linha de título/ações da coluna esquerda no modo paisagem (dp antes da escala). */
 const LANDSCAPE_META_HEIGHT = 36;
 /** Respiros lógicos entre as caixas da coluna esquerda no modo paisagem. */
-const LANDSCAPE_COVER_META_GAP = 6;
+const LANDSCAPE_COVER_META_GAP = 12;
 const LANDSCAPE_META_PROGRESS_GAP = 8;
 const LANDSCAPE_PROGRESS_TRANSPORT_GAP = 14;
 const LANDSCAPE_TRANSPORT_VOLUME_GAP = 8;

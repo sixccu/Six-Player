@@ -47,6 +47,7 @@ class SixMedia3Module : Module() {
   private var controller: MediaController? = null
   private var connectFuture: ListenableFuture<MediaController>? = null
   private var progressRunnable: Runnable? = null
+  private var progressUpdatesEnabled = true
   private var sampleRunnable: Runnable? = null
   private var lastEndedNotified = false
   private val favoriteCommandListener = object : MediaController.Listener {
@@ -323,6 +324,15 @@ class SixMedia3Module : Module() {
       true
     }
 
+    /** Interrompe o polling visual de 150 ms fora de foreground sem tocar no serviço de áudio. */
+    AsyncFunction("setProgressUpdatesEnabled") { enabled: Boolean, promise: Promise ->
+      runOnMain {
+        progressUpdatesEnabled = enabled
+        if (enabled) startProgressLoop() else stopProgressLoop()
+        promise.resolve(true)
+      }
+    }
+
     AsyncFunction("isIgnoringBatteryOptimizations") { promise: Promise ->
       runOnMain {
         val context = appContext.reactContext
@@ -406,7 +416,7 @@ class SixMedia3Module : Module() {
   }
 
   private fun startProgressLoop() {
-    if (progressRunnable != null) return
+    if (!progressUpdatesEnabled || controller == null || progressRunnable != null) return
     val runnable = object : Runnable {
       override fun run() {
         val player = controller
@@ -598,17 +608,6 @@ class SixMedia3Module : Module() {
           (normalized.height + fillHeight) / 2f,
         )
         canvas.drawBitmap(source, null, fillBounds, fillPaint)
-        val fitRatio = minOf(normalized.width.toFloat() / source.width, normalized.height.toFloat() / source.height)
-        val fittedWidth = (source.width * fitRatio).toInt().coerceAtLeast(1)
-        val fittedHeight = (source.height * fitRatio).toInt().coerceAtLeast(1)
-        val fitBounds = Rect(
-          (normalized.width - fittedWidth) / 2,
-          (normalized.height - fittedHeight) / 2,
-          (normalized.width + fittedWidth) / 2,
-          (normalized.height + fittedHeight) / 2,
-        )
-        val coverPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        canvas.drawBitmap(source, null, fitBounds, coverPaint)
         val result = ByteArrayOutputStream()
         normalized.compress(Bitmap.CompressFormat.JPEG, 100, result)
         normalized.recycle()

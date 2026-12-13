@@ -671,7 +671,6 @@ export default function HomeScreen() {
   const [activeTrack, setActiveTrack] = useState<Track | null>(null);
   const [pendingMiniTrack, setPendingMiniTrack] = useState<Track | null>(null);
   const [actionTrack, setActionTrack] = useState<Track | null>(null);
-  const actionSheetOffset = useRef(new Animated.Value(0)).current;
   const actionSheetEntrance = useRef(new Animated.Value(1)).current;
   const searchReveal = useRef(new Animated.Value(0)).current;
   // Shared values drive the sheet, the travelling cover and the panel morph on
@@ -711,9 +710,6 @@ export default function HomeScreen() {
   // controles compartilham a mesma borda esquerda e a mesma largura.
   const playerColumnLeft = isLandscape ? playerLayout.playerColumnLeft : playerLayout.contentLeft;
   const playerColumnWidth = isLandscape ? playerLayout.playerColumnWidth : playerLayout.contentWidth;
-  // As barras dos 3 pontinhos/da faixa de letras cobrem exatamente o painel da
-  // direita, começando logo depois do tracinho central.
-  const landscapePanelWidth = Math.round(isLandscape ? playerLayout.panelWidth : Math.min(430, Math.max(260, layoutWidth * 0.44)));
   const bottomActionRowWidth = Math.min(240, playerLayout.contentWidth);
   const bottomActionRowLeft = playerLayout.contentLeft + (playerLayout.contentWidth - bottomActionRowWidth) / 2;
   const [playMode, setPlayMode] = useState<PlaybackMode>("off");
@@ -921,10 +917,9 @@ export default function HomeScreen() {
   useEffect(() => {
     setSpeedOptionsOpen(false);
     setInfoExpanded(false);
-    actionSheetOffset.setValue(0);
     actionSheetEntrance.setValue(0);
     if (actionTrack) Animated.spring(actionSheetEntrance, { toValue: 1, useNativeDriver: true, speed: 20, bounciness: 5 }).start();
-  }, [actionTrack, actionSheetEntrance, actionSheetOffset]);
+  }, [actionTrack, actionSheetEntrance]);
   useEffect(() => {
     Animated.timing(searchReveal, { toValue: searchOpen ? 1 : 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [searchOpen, searchReveal]);
@@ -1104,26 +1099,6 @@ export default function HomeScreen() {
       closePlayerRef.current();
     },
   }), [playerDismissOffset]);
-  const actionSheetResponder = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: (_, gesture) => gesture.dy > 4 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
-    onPanResponderMove: (_, gesture) => {
-      if (gesture.dy > 0) actionSheetOffset.setValue(gesture.dy);
-    },
-    onPanResponderRelease: (_, gesture) => {
-      if (gesture.dy > 110 || gesture.vy > 1.2) {
-        Animated.timing(actionSheetOffset, { toValue: 520, duration: 180, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(({ finished }) => {
-          if (finished) setActionTrack(null);
-        });
-      } else {
-        Animated.spring(actionSheetOffset, { toValue: 0, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
-      }
-    },
-    onPanResponderTerminate: () => {
-      Animated.spring(actionSheetOffset, { toValue: 0, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
-    },
-  }), [actionSheetOffset]);
-
   const togglePlayRef = useRef<() => void>(() => undefined);
   const endHandled = useRef(false);
   const coverScanId = useRef(0);
@@ -1299,17 +1274,19 @@ export default function HomeScreen() {
   }, []);
 
   useEffect(() => {
-    if (!activeTrack?.id || !status?.isLoaded) return;
+    if (!activeTrack?.id || !status?.isLoaded || appState !== "active") return;
     const interval = setInterval(() => {
       void savePlaybackResume();
     }, 5000);
     return () => clearInterval(interval);
-  }, [activeTrack?.id, savePlaybackResume, status?.isLoaded]);
+  }, [activeTrack?.id, appState, savePlaybackResume, status?.isLoaded]);
 
   useEffect(() => {
     if (Platform.OS === "web") return;
+    audioPlayer.setProgressUpdatesEnabled(AppState.currentState === "active");
     const subscription = AppState.addEventListener("change", (nextState) => {
       setAppState(nextState);
+      audioPlayer.setProgressUpdatesEnabled(nextState === "active");
       debugMediaControl(`app state: ${nextState} track=${activeTrackRef.current?.id ?? "none"} playing=${statusRef.current?.playing ?? false} position=${statusRef.current?.currentTime ?? 0} duration=${statusRef.current?.duration ?? 0}`);
       if (nextState === "background" || nextState === "inactive") {
         if (statusRef.current?.playing) backgroundPlaybackIntentRef.current = true;
@@ -2429,8 +2406,6 @@ export default function HomeScreen() {
           accentSurface={wallpaperTheme.accentSurface}
           accentBorder={wallpaperTheme.accentBorder}
           dpiScale={dpiScale}
-          landscape={isLandscape}
-          landscapePanelWidth={landscapePanelWidth}
           onClose={() => setSelectionFolder(null)}
           onFavorite={favoriteSelection}
           onDeleteFolder={trashSelection}
@@ -2568,18 +2543,12 @@ export default function HomeScreen() {
               )}
             </View>
           </Animated.View>
-          {!panelMode && !isLandscape && (
-            <View style={[styles.playerMetaBlock, { top: playerLayout.metaTop, left: playerLayout.progressTrackLeft, right: playerLayout.contentRight + 104 }]}>
-              <View style={[styles.playerMeta, { minWidth: 0, overflow: "hidden" }]}>
-                <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={styles.playerTitle}>{activeTrack.title}</DpiScaledText>
-                <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={[styles.playerArtist, { flexShrink: 1, minWidth: 0 }]}>{activeTrack.artist}</DpiScaledText>
-              </View>
-              {infoExpanded && <View style={styles.playerInfoCard}><DpiScaledText style={styles.infoEyebrow}>INFORMAÇÕES</DpiScaledText><DpiScaledText style={styles.infoTitle}>{activeTrack.title}</DpiScaledText><DpiScaledText style={styles.infoArtist}>{activeTrack.artist}</DpiScaledText></View>}
+          {!panelMode && <View style={[styles.playerMetaBlock, { top: playerLayout.metaTop, left: playerLayout.contentLeft, width: playerLayout.contentWidth, alignItems: "center", zIndex: 4 }]}>
+            <View style={[styles.playerMeta, { width: "100%", minWidth: 0, overflow: "hidden", alignItems: "center" }]}>
+              <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={[styles.playerTitle, { width: "100%", textAlign: "center" }, isLandscape && { fontSize: 14, lineHeight: 17 }]}>{activeTrack.title}</DpiScaledText>
+              <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={[styles.playerArtist, { width: "100%", flexShrink: 1, minWidth: 0, textAlign: "center" }, isLandscape && { fontSize: 12, lineHeight: 15, marginTop: 2 }]}>{activeTrack.artist}</DpiScaledText>
             </View>
-          )}
-          {!panelMode && isLandscape && <View style={{ position: "absolute", top: playerLayout.metaTop, left: playerColumnLeft, width: playerColumnWidth, zIndex: 4 }}>
-            <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={{ color: "#fff", fontSize: 14, lineHeight: 17, fontWeight: "800", textAlign: "left" }}>{activeTrack.title}</DpiScaledText>
-            <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={{ color: "rgba(255,255,255,0.68)", fontSize: 12, lineHeight: 15, marginTop: 2, textAlign: "left" }}>{activeTrack.artist}</DpiScaledText>
+            {!isLandscape && infoExpanded && <View style={styles.playerInfoCard}><DpiScaledText style={styles.infoEyebrow}>INFORMAÇÕES</DpiScaledText><DpiScaledText style={styles.infoTitle}>{activeTrack.title}</DpiScaledText><DpiScaledText style={styles.infoArtist}>{activeTrack.artist}</DpiScaledText></View>}
           </View>}
           {!panelMode && !isLandscape && <View style={[styles.playerUtilityActions, { zIndex: 12, top: playerLayout.metaTop + 2, left: playerLayout.contentLeft, right: playerLayout.contentRight + 4, justifyContent: "flex-end", transform: [{ scale: dpiScale }] }]} accessibilityLabel="Favoritos e opções da faixa">
             <View style={[styles.playerTrailingActions, isLandscape && { gap: 12 * playerLayout.uiScale }]}>
@@ -2689,13 +2658,10 @@ export default function HomeScreen() {
       >
         <Image source={activeCover} style={styles.miniPlayerCoverImage} resizeMode="cover" resizeMethod="scale" fadeDuration={0} />
       </ReanimatedAnimated.View>}
-      <Modal visible={actionFolder !== null} transparent animationType="slide" onRequestClose={() => setActionFolder(null)}>
-        <Pressable style={[styles.actionSheetOverlay, isLandscape && styles.actionSheetOverlayLandscape]} onPress={() => setActionFolder(null)}>
-          <Pressable style={[styles.actionSheetTouchTarget, isLandscape && { width: landscapePanelWidth, height: "100%" }]} onPress={(event) => event.stopPropagation()}>
-            <View style={[styles.trackActionSheet, isLandscape && styles.trackActionSheetLandscape, { width: isLandscape ? landscapePanelWidth : undefined, marginRight: isLandscape ? desktopPanelRight : 0, paddingTop: isLandscape ? insets.top + 16 : 10, paddingBottom: Math.max(insets.bottom + 18, 32), backgroundColor: isLandscape ? "#080808" : "#000" }]}>
-              <View style={styles.actionSheetHandleTouchTarget} accessibilityLabel="Arrastar para fechar">
-                <View style={[styles.actionSheetHandle, { backgroundColor: "rgba(0,0,0,0.72)" }]} />
-              </View>
+      <Modal visible={actionFolder !== null} transparent animationType="fade" onRequestClose={() => setActionFolder(null)}>
+        <Pressable style={[styles.actionSheetOverlay, { justifyContent: "center", alignItems: "center", backgroundColor: "rgba(0,0,0,0.48)", paddingHorizontal: 18, paddingVertical: 20 }]} onPress={() => setActionFolder(null)}>
+          <Pressable style={[styles.actionSheetTouchTarget, { width: "100%", maxWidth: 460 }]} onPress={(event) => event.stopPropagation()}>
+            <View style={[styles.trackActionSheet, { width: "100%", maxHeight: Math.max(180, layoutHeight - insets.top - insets.bottom - 40), alignSelf: "center", borderRadius: 24, borderWidth: 1, borderColor: wallpaperTheme.accentBorder, paddingTop: 18, paddingBottom: 18, backgroundColor: "#101010" }]}>
               {actionFolder && (
                 <View style={styles.actionSheetTrack}>
                   <View style={[styles.actionSheetCover, { backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }]}>
@@ -2724,14 +2690,11 @@ export default function HomeScreen() {
           </Pressable>
         </Pressable>
       </Modal>
-      <Modal visible={actionTrack !== null} transparent animationType="slide" onRequestClose={() => { setActionTrack(null); }}>
-        <Pressable style={[styles.actionSheetOverlay, isLandscape && styles.actionSheetOverlayLandscape]} onPress={() => { setActionTrack(null); }}>
-          <Pressable style={[styles.actionSheetTouchTarget, isLandscape && { width: landscapePanelWidth, height: "100%" }]} onPress={(event) => event.stopPropagation()}>
-            <Animated.View style={[styles.trackActionSheet, isLandscape && styles.trackActionSheetLandscape, { width: isLandscape ? landscapePanelWidth : undefined, marginRight: isLandscape ? desktopPanelRight : 0, maxHeight: Math.max(180, layoutHeight - insets.top - 24), opacity: actionSheetEntrance, transform: [{ translateY: actionSheetOffset }, { scale: actionSheetEntrance.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }], paddingTop: isLandscape ? insets.top + 16 : 10, paddingBottom: Math.max(insets.bottom + 18, 32), backgroundColor: isLandscape ? "#080808" : "#000", borderColor: "#161616", overflow: "hidden" }]}>
-            <View {...actionSheetResponder.panHandlers} style={styles.actionSheetHandleTouchTarget} accessibilityLabel="Arrastar para fechar">
-              <View style={[styles.actionSheetHandle, { backgroundColor: "rgba(0,0,0,0.72)" }]} />
-            </View>
-            <ScrollView style={[styles.actionSheetScroll, isLandscape && { flex: 1 }]} contentContainerStyle={styles.actionSheetScrollContent} showsVerticalScrollIndicator keyboardShouldPersistTaps="handled">
+      <Modal visible={actionTrack !== null} transparent animationType="fade" onRequestClose={() => { setActionTrack(null); }}>
+        <Pressable style={[styles.actionSheetOverlay, { justifyContent: "center", alignItems: "center", backgroundColor: "rgba(0,0,0,0.48)", paddingHorizontal: 18, paddingVertical: 20 }]} onPress={() => { setActionTrack(null); }}>
+          <Pressable style={[styles.actionSheetTouchTarget, { width: "100%", maxWidth: 460 }]} onPress={(event) => event.stopPropagation()}>
+            <Animated.View style={[styles.trackActionSheet, { width: "100%", maxHeight: Math.max(180, layoutHeight - insets.top - insets.bottom - 40), alignSelf: "center", opacity: actionSheetEntrance, transform: [{ scale: actionSheetEntrance.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }], paddingTop: 18, paddingBottom: 18, backgroundColor: "#101010", borderColor: wallpaperTheme.accentBorder, borderWidth: 1, borderRadius: 24, overflow: "hidden" }]}>
+            <ScrollView style={styles.actionSheetScroll} contentContainerStyle={styles.actionSheetScrollContent} showsVerticalScrollIndicator keyboardShouldPersistTaps="handled">
             {actionTrack && (
               <View style={styles.actionSheetTrack}>
                 <View style={[styles.actionSheetCover, { backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder }]}>

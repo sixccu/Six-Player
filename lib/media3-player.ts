@@ -67,6 +67,7 @@ type SixMedia3NativeModule = {
   updateMetadata(title: string, artist: string, artwork: string, mediaId: string): Promise<boolean>;
   getStatus(): Promise<NativeStatusPayload>;
   setAudioSamplingEnabled(enabled: boolean): Promise<boolean>;
+  setProgressUpdatesEnabled(enabled: boolean): Promise<boolean>;
   isIgnoringBatteryOptimizations(): Promise<boolean>;
   requestIgnoreBatteryOptimizations(): Promise<boolean>;
   addListener(event: string, listener: (payload: never) => void): { remove(): void };
@@ -144,6 +145,7 @@ export class SixMedia3Player {
   private connecting: Promise<boolean> | null = null;
   private volumeValue = 1;
   private samplingEnabled = false;
+  private progressUpdatesEnabled = true;
   private subscriptions: Subscription[] = [];
   private eventBindings = false;
 
@@ -270,6 +272,12 @@ export class SixMedia3Player {
     this.samplingEnabled = enabled;
     // Sem ninguém ouvindo, o nativo não precisa montar o evento a cada 70 ms.
     void nativeModule?.setAudioSamplingEnabled(enabled).catch(() => undefined);
+  }
+
+  setProgressUpdatesEnabled(enabled: boolean): void {
+    if (this.progressUpdatesEnabled === enabled) return;
+    this.progressUpdatesEnabled = enabled;
+    void nativeModule?.setProgressUpdatesEnabled(enabled).catch(() => undefined);
   }
 
   addListener(event: "playbackStatusUpdate", listener: StatusListener): Subscription;

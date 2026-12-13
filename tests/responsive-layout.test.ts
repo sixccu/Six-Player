@@ -158,7 +158,7 @@ describe("Android responsive layout profiles", () => {
     expect(homeSource).not.toContain("layoutScale * dpiScale");
     expect(homeSource).toContain("size={21}");
     expect(homeSource).toContain("fontSize: 18");
-    expect(homeSource).toContain("maxHeight: Math.max(180, layoutHeight - insets.top - 24)");
+    expect(homeSource).toContain("maxHeight: Math.max(180, layoutHeight - insets.top - insets.bottom - 40)");
     expect(rootLayoutSource).toContain('GestureHandlerRootView style={{ flex: 1, width: "100%", minWidth: 0, minHeight: 0 }}');
     expect(screenContainerSource).toContain('fillWindow: { flex: 1, width: "100%", minWidth: 0, minHeight: 0 }');
     expect(screenContainerSource).toContain("style={[styles.fillWindow, style]}");
@@ -205,7 +205,7 @@ describe("Android responsive layout profiles", () => {
 
   it("does not disable Android font scaling and scrolls text-heavy overlays", () => {
     expect(lyricsSource).not.toContain("allowFontScaling={false}");
-    expect(homeSource).toContain("<ScrollView style={[styles.actionSheetScroll, isLandscape && { flex: 1 }]}");
+    expect(homeSource).toContain("<ScrollView style={styles.actionSheetScroll}");
     expect(settingsSource).toContain("<ScrollView");
     expect(callbackSource).toContain("<ScrollView");
     expect(appSettingsSource).toContain("minWidth: 0, flexShrink: 1");

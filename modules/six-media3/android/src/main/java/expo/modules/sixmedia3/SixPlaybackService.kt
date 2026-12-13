@@ -364,6 +364,6 @@ class SixPlaybackService : MediaSessionService() {
     private const val KEY_INDEX = "index"
     private const val KEY_POSITION_MS = "position_ms"
     private const val KEY_REPEAT_MODE = "repeat_mode"
-    private const val STATE_PERSIST_INTERVAL_MS = 2_000L
+    private const val STATE_PERSIST_INTERVAL_MS = 10_000L
   }
 }

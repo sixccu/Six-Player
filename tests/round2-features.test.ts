@@ -19,6 +19,14 @@ describe("round two fixes", () => {
     expect(playerSource).toContain("<FolderSelectionSheet");
   });
 
+  it("shows folder actions in a compact centered card in both orientations", () => {
+    expect(sheetSource).toContain('animationType="fade"');
+    expect(sheetSource).toContain('justifyContent: "center"');
+    expect(sheetSource).toContain('Math.min(windowWidth - 32, 460 * dpiScale)');
+    expect(sheetSource).toContain('borderRadius: 24');
+    expect(sheetSource).not.toContain("sheetLandscape");
+  });
+
   it("keeps transport controls above a fixed lyrics viewport when a panel is open", () => {
     expect(playerSource).toContain("lyricsPanelBottom");
     expect(playerSource).toContain("const lyricsPanelBottom = playerLayout.panelBottom;");
