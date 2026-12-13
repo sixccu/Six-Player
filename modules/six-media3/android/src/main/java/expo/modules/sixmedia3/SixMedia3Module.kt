@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.content.Intent
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -559,11 +560,19 @@ class SixMedia3Module : Module() {
         val source = BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, sourceOptions) ?: return null
         val normalized = Bitmap.createBitmap(768, 768, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(normalized)
-        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { alpha = 72 }
-        val fullBounds = Rect(0, 0, normalized.width, normalized.height)
-        // The soft, low-contrast full-bleed backing fills Media3's square art
-        // slot while the complete source cover is fitted on top without crop.
-        canvas.drawBitmap(source, null, fullBounds, fillPaint)
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        // Fill the complete square with a proportional center-crop backing so
+        // Media3 never shows empty/black bands for non-square source artwork.
+        val fillScale = maxOf(normalized.width.toFloat() / source.width, normalized.height.toFloat() / source.height)
+        val fillWidth = source.width * fillScale
+        val fillHeight = source.height * fillScale
+        val fillBounds = RectF(
+          (normalized.width - fillWidth) / 2f,
+          (normalized.height - fillHeight) / 2f,
+          (normalized.width + fillWidth) / 2f,
+          (normalized.height + fillHeight) / 2f,
+        )
+        canvas.drawBitmap(source, null, fillBounds, fillPaint)
         val fitRatio = minOf(normalized.width.toFloat() / source.width, normalized.height.toFloat() / source.height)
         val fittedWidth = (source.width * fitRatio).toInt().coerceAtLeast(1)
         val fittedHeight = (source.height * fitRatio).toInt().coerceAtLeast(1)

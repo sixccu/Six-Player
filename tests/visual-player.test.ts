@@ -178,7 +178,7 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("getLyricsBottomPadding(measuredViewportHeight, 88)");
     expect(lyricsSource).toContain("getLyricsScrollTarget");
     expect(cascadeSource).toContain("const desiredCenter = Math.max(0, viewportHeight) * LYRICS_FOCUS_RATIO");
-    expect(lyricsMotionSource).toContain("LYRICS_FOCUS_RATIO = 0.18");
+    expect(lyricsMotionSource).toContain("LYRICS_FOCUS_RATIO = 0.14");
     expect(lyricsSource).toContain("getLyricsTransitionDuration(activeIndex)");
     expect(cascadeSource).toContain("export function getLyricsEdgePadding(viewportHeight: number)");
     expect(cascadeSource).toContain("export function getLyricsScrollTarget");

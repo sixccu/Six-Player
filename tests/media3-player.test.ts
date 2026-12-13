@@ -97,6 +97,8 @@ describe("Media3 playback engine", () => {
     expect(media3ModuleSource).toContain("setArtworkData(it, null)");
     expect(media3ModuleSource).toContain("inSampleSize = sampleSize");
     expect(media3ModuleSource).toContain("normalized.compress(Bitmap.CompressFormat.JPEG, 100, result)");
+    expect(media3ModuleSource).toContain("val fillScale = maxOf(normalized.width.toFloat() / source.width, normalized.height.toFloat() / source.height)");
+    expect(media3ModuleSource).toContain("canvas.drawBitmap(source, null, fillBounds, fillPaint)");
     expect(media3ModuleSource).toContain("emitState()");
     expect(media3ModuleSource).toContain("Events(\"onProgress\", \"onPlaybackState\", \"onTrackChanged\", \"onQueueEnded\", \"onAudioSample\", \"onFavoriteToggle\")");
   });
