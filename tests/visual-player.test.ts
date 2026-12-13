@@ -209,6 +209,8 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("compactLyricsClipViewport: { flex: 1, minHeight: 0, overflow: \"hidden\" }");
     expect(lyricsSource).toContain("height: fixedScrollViewportHeight");
     expect(playerSource).toContain("clipTop={lyricsClipTop}");
+    expect(playerSource).toContain("const lyricsClipTop = 0;");
+    expect(playerSource).toContain("o scroll já posiciona a linha ativa");
     expect(playerSource).toContain("clipBottom={lyricsClipBottom}");
     expect(playerSource).toContain("stableViewportHeight={lyricsPanelHeight}");
     expect(lyricsSource).toContain("includeFontPadding: false");

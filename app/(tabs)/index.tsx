@@ -1752,10 +1752,11 @@ export default function HomeScreen() {
     if (!audioPlayer.available) return false;
     const sourceTracks = (selectedFolderRef.current?.tracks ?? tracksRef.current).length > 0 ? (selectedFolderRef.current?.tracks ?? tracksRef.current) : [track];
     const playlistTracks = sourceTracks.map((item) => item.id === track.id ? { ...item, uri: resolvedUri } : item).filter((item) => typeof item.uri === "string" && item.uri.length > 0);
-    // ExoPlayer REPEAT_MODE_OFF still advances within a multi-item playlist.
-    // Use a single native item so this mode truly plays once and then ends.
-    const queueTracks = mode === "off" ? [{ ...track, uri: resolvedUri }] : playlistTracks;
-    const startIndex = mode === "off" ? 0 : Math.max(0, queueTracks.findIndex((item) => item.id === track.id));
+    // Keep the full queue in every mode so MediaSession always advertises the
+    // next/previous controls. REPEAT_MODE_OFF still advances normally and only
+    // stops after the final queued item; it does not repeat the playlist.
+    const queueTracks = playlistTracks;
+    const startIndex = Math.max(0, queueTracks.findIndex((item) => item.id === track.id));
     const nativeRepeatMode = mode === "repeat" ? 1 : mode === "auto" ? 2 : 0;
     nativeQueueTracksRef.current = queueTracks;
     nativeQueueConfiguredRef.current = true;
@@ -2052,8 +2053,9 @@ export default function HomeScreen() {
   const seekToLyric = commitSeek;
   const lyricsPanelTop = playerLayout.panelTop;
   const lyricsPanelHeight = Math.max(1, playerLayout.height - lyricsPanelTop - playerLayout.panelBottom);
-  // O recorte superior remove versos que já passaram; a linha ativa fica abaixo dele.
-  const lyricsClipTop = Math.max(0, Math.min(100 * dpiScale, lyricsPanelHeight * 0.28 - 60 * dpiScale));
+  // Mantém os versos superiores visíveis: o scroll já posiciona a linha ativa
+  // no foco superior (28% do painel) e não deve recortá-la por uma segunda vez.
+  const lyricsClipTop = 0;
   // A geometria não depende da opacidade dos controles. Antes, os botões
   // sumiam depois de 4 s e o viewport das letras mudava de altura, fazendo a
   // cascata recalcular e "bugar". A janela medida continua fixa; só a camada

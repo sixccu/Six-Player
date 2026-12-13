@@ -542,7 +542,18 @@ class SixMedia3Module : Module() {
           output.write(buffer, 0, count)
         }
         val sourceBytes = output.toByteArray()
-        val source = BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size) ?: return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        // Cap the decoded side before cropping/resizing. A compressed JPEG at
+        // 100% can still be enormous in memory when its original is 4K/8K.
+        var sampleSize = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > 1024) sampleSize *= 2
+        val sourceOptions = BitmapFactory.Options().apply {
+          inSampleSize = sampleSize
+          inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val source = BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, sourceOptions) ?: return null
         val side = minOf(source.width, source.height)
         val left = (source.width - side) / 2
         val top = (source.height - side) / 2
@@ -550,7 +561,7 @@ class SixMedia3Module : Module() {
         else Bitmap.createBitmap(source, left, top, side, side)
         val normalized = Bitmap.createScaledBitmap(square, 768, 768, true)
         val result = ByteArrayOutputStream()
-        normalized.compress(Bitmap.CompressFormat.JPEG, 92, result)
+        normalized.compress(Bitmap.CompressFormat.JPEG, 100, result)
         if (square !== source) square.recycle()
         if (normalized !== square) normalized.recycle()
         if (source !== square) source.recycle()

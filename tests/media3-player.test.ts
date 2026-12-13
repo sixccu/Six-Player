@@ -44,6 +44,9 @@ describe("Media3 playback engine", () => {
     // Remover a tarefa dos recentes não interrompe a sessão em andamento.
     expect(serviceSource).toContain("Não parar aqui evita cortes e reinicializações do ExoPlayer.");
     expect(serviceSource).toContain("return START_STICKY");
+    expect(serviceSource).toContain("restorePlaybackState(player)");
+    expect(serviceSource).toContain("persistPlaybackState(player)");
+    expect(serviceSource).toContain("KEY_PLAY_WHEN_READY");
     expect(moduleManifest).toContain('android:process=":playback"');
     const taskRemovedBody = serviceSource.slice(serviceSource.indexOf("override fun onTaskRemoved"), serviceSource.indexOf("override fun onDestroy"));
     expect(taskRemovedBody).not.toContain("stopSelf");
@@ -90,6 +93,8 @@ describe("Media3 playback engine", () => {
     expect(media3ModuleSource).toContain("mediaId.isNotEmpty()) targetIndex ?: -1 else player.currentMediaItemIndex");
     expect(media3ModuleSource).toContain("setArtworkData(null, null)");
     expect(media3ModuleSource).toContain("setArtworkData(it, null)");
+    expect(media3ModuleSource).toContain("inSampleSize = sampleSize");
+    expect(media3ModuleSource).toContain("normalized.compress(Bitmap.CompressFormat.JPEG, 100, result)");
     expect(media3ModuleSource).toContain("emitState()");
     expect(media3ModuleSource).toContain("Events(\"onProgress\", \"onPlaybackState\", \"onTrackChanged\", \"onQueueEnded\", \"onAudioSample\", \"onFavoriteToggle\")");
   });
@@ -127,7 +132,7 @@ describe("Media3 playback engine", () => {
 
   it("keeps the three playback modes wired to the native repeat mode", () => {
     expect(playerSource).toContain("const nativeRepeatMode = mode === \"repeat\" ? 1 : mode === \"auto\" ? 2 : 0;");
-    expect(playerSource).toContain("const queueTracks = mode === \"off\" ? [{ ...track, uri: resolvedUri }] : playlistTracks;");
+    expect(playerSource).toContain("const queueTracks = playlistTracks;");
     expect(playerSource).toContain("void audioPlayer.setNativeQueue(");
     expect(playerSource).toContain("configureNativeQueueRef.current(current, current.uri, playMode, {");
   });
