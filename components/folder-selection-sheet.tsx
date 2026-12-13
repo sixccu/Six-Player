@@ -1,6 +1,7 @@
 import { MaterialIcons as NativeMaterialIcons } from "@expo/vector-icons";
 import { useEffect, useState, type ComponentProps } from "react";
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text as NativeText, View } from "react-native";
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text as NativeText, View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 function DpiScaledText({ dpiScale, style, ...props }: ComponentProps<typeof NativeText> & { dpiScale: number }) {
   const baseStyle = StyleSheet.flatten(style);
@@ -27,6 +28,8 @@ export type FolderSelectionSheetProps = {
   accentSurface: string;
   accentBorder: string;
   dpiScale: number;
+  /** Paisagem: a barra vira um painel na metade direita em vez de cobrir a tela toda. */
+  landscape?: boolean;
   onClose: () => void;
   onFavorite: (trackIds: string[]) => void;
   onDeleteFolder: (trackIds: string[]) => void;
@@ -48,6 +51,7 @@ export function FolderSelectionSheet({
   accentSurface,
   accentBorder,
   dpiScale,
+  landscape = false,
   onClose,
   onFavorite,
   onDeleteFolder,
@@ -68,11 +72,15 @@ export function FolderSelectionSheet({
     onClose();
   };
   const size = Math.round(74 * dpiScale);
+  const { width: windowWidth } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  // A coluna do player (capa e botões) fica livre: a barra só ocupa a direita.
+  const landscapeWidth = Math.min(430, Math.max(280, windowWidth * 0.44));
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel="Fechar opções da pasta" />
-      <View style={[styles.sheet, { borderColor: accentBorder, backgroundColor: "rgba(12,12,12,0.98)" }]}>
+      <Pressable style={[styles.backdrop, landscape && { backgroundColor: "transparent" }]} onPress={onClose} accessibilityRole="button" accessibilityLabel="Fechar opções da pasta" />
+      <View style={[styles.sheet, landscape && styles.sheetLandscape, { borderColor: accentBorder, backgroundColor: "rgba(12,12,12,0.98)" }, landscape && { width: landscapeWidth, paddingTop: insets.top + 16, paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
         <View style={styles.handle} />
         <View style={styles.headerRow}>
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -149,6 +157,7 @@ export function FolderSelectionSheet({
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.55)" },
   sheet: { position: "absolute", left: 0, right: 0, bottom: 0, paddingTop: 10, paddingHorizontal: 18, paddingBottom: 26, borderTopWidth: 1, borderTopLeftRadius: 24, borderTopRightRadius: 24, gap: 14 },
+  sheetLandscape: { left: undefined, right: 0, top: 0, bottom: 0, justifyContent: "flex-start", borderTopWidth: 0, borderLeftWidth: 1, borderTopLeftRadius: 0, borderTopRightRadius: 0 },
   handle: { alignSelf: "center", width: 42, height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.35)" },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   title: { color: "#fff", fontSize: 17, fontWeight: "800" },

@@ -25,13 +25,24 @@ export type PlayerLayout = {
   contentRight: number;
   contentWidth: number;
   panelLeft: number;
+  /** Borda direita do painel de letras/playlist (paisagem usa a metade direita). */
+  panelRight: number;
+  /** Largura do painel de letras/playlist. */
+  panelWidth: number;
+  /** Coluna que reúne capa, título e controles. */
+  playerColumnLeft: number;
+  playerColumnWidth: number;
   cover: PlayerSquare;
   coverRadius: number;
   metaTop: number;
+  /** Altura reservada para a linha de título + ações. */
+  metaHeight: number;
   utilityActionsTop: number;
   progressGap: number;
   progressTop: number;
   progressTrackLeft: number;
+  /** Largura da trilha de progresso (sem os contadores de tempo). */
+  progressTrackWidth: number;
   transportTop: number;
   volumeTop: number;
   bottomActionsTop: number;
@@ -304,13 +315,19 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
     contentLeft,
     contentRight,
     contentWidth,
+    panelRight: width - contentRight,
+    panelWidth: contentWidth,
+    playerColumnLeft: contentLeft,
+    playerColumnWidth: contentWidth,
     cover: { x: coverX, y: coverY, size: coverSize },
     coverRadius: PLAYER_COVER_RADIUS,
     metaTop,
+    metaHeight,
     utilityActionsTop,
     progressGap: 0,
     progressTop: stack.progressTop,
     progressTrackLeft: contentLeft + 24 * scale,
+    progressTrackWidth: Math.max(1, contentWidth - 48 * scale),
     panelLeft: contentLeft,
     transportTop: stack.transportTop,
     volumeTop: stack.volumeTop,
@@ -329,45 +346,83 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
   };
 }
 
-/** Landscape geometry keeps artwork and playback controls on the left and the active panel on the right. */
+/** Linha de título/ações da coluna esquerda no modo paisagem (dp antes da escala). */
+const LANDSCAPE_META_HEIGHT = 36;
+/** Respiros lógicos entre as caixas da coluna esquerda no modo paisagem. */
+const LANDSCAPE_COVER_META_GAP = 6;
+const LANDSCAPE_META_PROGRESS_GAP = 8;
+const LANDSCAPE_PROGRESS_TRANSPORT_GAP = 14;
+const LANDSCAPE_TRANSPORT_VOLUME_GAP = 8;
+const LANDSCAPE_VOLUME_ACTIONS_GAP = 4;
+const LANDSCAPE_HEADER_HEIGHT = 48;
+
+/**
+ * Paisagem: o player fica na coluna da esquerda (capa, título, progresso,
+ * transporte, volume e a linha de ações) e letras/playlist ocupam só a metade
+ * direita. Tudo é empilhado de cima para baixo a partir da capa, então nenhum
+ * botão encosta no outro e a capa encolhe antes de qualquer controle sair da
+ * tela.
+ */
 export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight, insets: rawInsets, fontScale: rawFontScale, dpiScale: rawDpiScale }: PlayerLayoutInput): PlayerLayout {
   const width = Math.max(1, finite(rawWidth, 1));
   const height = Math.max(1, finite(rawHeight, 1));
   const fontScale = finite(rawFontScale ?? 1, 1);
   const requestedScale = clamp(finite(rawDpiScale ?? 1, 1), MIN_UI_SCALE, MAX_UI_SCALE);
   const insets = safeInsets(rawInsets);
-  const usableHeightRaw = Math.max(1, height - insets.top - insets.bottom);
-  // Janelas baixas (split screen deitado) comprimem a pilha de controles para
-  // a capa continuar visível, em vez de espremer o transporte.
-  const scale = clamp(Math.min(requestedScale, usableHeightRaw / 560), MIN_UI_SCALE, MAX_UI_SCALE);
+  const usableHeight = Math.max(1, height - insets.top - insets.bottom);
+  // Paisagem de celular é baixa (≈ 360 dp): comprime a coluna o suficiente
+  // para a capa continuar visível sem espremer os botões.
+  const scale = clamp(Math.min(requestedScale, usableHeight / 430), 0.5, MAX_UI_SCALE);
   const base = computePlayerLayout({ width, height, insets, fontScale, dpiScale: scale });
-  const contentLeft = insets.left + 24 * scale;
-  const contentRight = insets.right + 24 * scale;
+  const contentLeft = insets.left + 22 * scale;
+  const contentRight = insets.right + 22 * scale;
   const contentWidth = Math.max(1, width - contentLeft - contentRight);
-  const panelWidth = Math.min(420, Math.max(180, contentWidth * 0.45));
-  const panelLeft = Math.max(contentLeft + 190, width - contentRight - panelWidth);
-  const playerPaneWidth = Math.max(160, panelLeft - contentLeft - 16);
-  const usableHeight = usableHeightRaw;
-  const compactControlsScale = 1;
-  const stack = stackFromBottom(height, insets.bottom, scale, {
-    meta: 36,
-    progress: PLAYER_SEEK_AREA_HEIGHT,
-    transport: PLAYER_TRANSPORT_HEIGHT,
-    volume: PLAYER_VOLUME_CONTROL_HEIGHT,
-    bottomActions: PLAYER_BOTTOM_ACTIONS_HEIGHT,
-    gap: 6,
-  });
-  const coverY = insets.top + 12 * scale;
-  // Reserva a linha de título (2 linhas) entre a capa e a barra de progresso.
-  const landscapeMetaHeight = 36;
-  const artworkRoom = Math.max(0, stack.progressVisualTop - coverY - (6 + landscapeMetaHeight) * scale);
-  const desiredCover = Math.min(height * 0.42, playerPaneWidth * 0.62, 300);
-  const coverSize = Math.floor(Math.min(desiredCover, artworkRoom));
-  const coverX = contentLeft + (playerPaneWidth - coverSize) / 2;
-  const headerTop = insets.top + 4 + PLAYER_PANEL_HEADER_OFFSET;
-  const headerHeight = Math.max(72, getPlayerHeaderHeight(fontScale));
-  const panelTop = headerTop + headerHeight + 10;
-  const panelBottom = insets.bottom + 12;
+  const gutter = 22 * scale;
+  // Painel da direita: letras/playlist ocupam um pouco mais da metade e nunca
+  // invadem a coluna do player.
+  const panelWidth = Math.round(clamp(contentWidth * 0.55, 250, 620));
+  const panelRight = width - contentRight;
+  const panelLeft = Math.max(contentLeft + 150, panelRight - panelWidth);
+  const playerPaneLeft = contentLeft;
+  const playerPaneWidth = Math.max(140, panelLeft - contentLeft - gutter);
+
+  const headerTop = insets.top + 6 * scale;
+  const headerHeight = Math.max(44, LANDSCAPE_HEADER_HEIGHT * scale);
+  const panelTop = headerTop + headerHeight + 8 * scale;
+  const panelBottom = insets.bottom + 8 * scale;
+
+  const coverTopOffset = 8 * scale;
+  const stackLogicalHeight = LANDSCAPE_META_HEIGHT
+    + LANDSCAPE_COVER_META_GAP
+    + PLAYER_SEEK_AREA_HEIGHT
+    + LANDSCAPE_META_PROGRESS_GAP
+    + PLAYER_TRANSPORT_HEIGHT
+    + LANDSCAPE_PROGRESS_TRANSPORT_GAP
+    + PLAYER_VOLUME_CONTROL_HEIGHT
+    + LANDSCAPE_TRANSPORT_VOLUME_GAP
+    + PLAYER_BOTTOM_ACTIONS_HEIGHT
+    + LANDSCAPE_VOLUME_ACTIONS_GAP;
+  const coverRoom = Math.max(40, usableHeight - coverTopOffset - stackLogicalHeight * scale - 6 * scale);
+  const desiredCover = Math.min(playerPaneWidth * 0.82, usableHeight * 0.46, 340);
+  const coverSize = Math.floor(Math.max(40, Math.min(desiredCover, coverRoom)));
+  const columnWidth = Math.max(coverSize, Math.min(playerPaneWidth, 280 * scale));
+  // A coluna é ancorada à esquerda (o usuário pediu a capa mais para o lado
+  // esquerdo), com a mesma margem segura do resto do app.
+  const columnLeft = playerPaneLeft + 6 * scale;
+  // Dentro da coluna a capa fica um pouco à esquerda do centro.
+  const coverX = Math.max(contentLeft, Math.floor(columnLeft + (columnWidth - coverSize) / 2 - 8 * scale));
+  const coverY = insets.top + coverTopOffset;
+
+  const metaTop = coverY + coverSize + LANDSCAPE_COVER_META_GAP * scale;
+  const progressTop = metaTop + (LANDSCAPE_META_HEIGHT + LANDSCAPE_META_PROGRESS_GAP) * scale;
+  const transportVisualTop = progressTop + (PLAYER_SEEK_AREA_HEIGHT + LANDSCAPE_PROGRESS_TRANSPORT_GAP) * scale;
+  const volumeVisualTop = transportVisualTop + (PLAYER_TRANSPORT_HEIGHT + LANDSCAPE_TRANSPORT_VOLUME_GAP) * scale;
+  const bottomActionsVisualTop = volumeVisualTop + (PLAYER_VOLUME_CONTROL_HEIGHT + LANDSCAPE_VOLUME_ACTIONS_GAP) * scale;
+  // Na paisagem os controles recebem largura/altura já multiplicadas por
+  // `scale` (sem `transform`), então o topo devolvido é o topo visual.
+  const transportTop = transportVisualTop;
+  const volumeTop = volumeVisualTop;
+  const bottomActionsTop = bottomActionsVisualTop;
 
   return {
     ...base,
@@ -377,29 +432,36 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
     contentLeft,
     contentRight,
     contentWidth,
+    panelLeft,
+    panelRight,
+    panelWidth: panelRight - panelLeft,
+    playerColumnLeft: columnLeft,
+    playerColumnWidth: columnWidth,
     cover: { x: coverX, y: coverY, size: coverSize },
     coverRadius: PLAYER_COVER_RADIUS,
-    metaTop: Math.min(coverY + coverSize + 6 * scale, stack.progressVisualTop - landscapeMetaHeight * scale),
-    utilityActionsTop: stack.progressVisualTop + 12 * scale,
+    metaTop,
+    metaHeight: LANDSCAPE_META_HEIGHT,
+    // Favorito e "mais opções" dividem a linha do título, alinhados à direita.
+    utilityActionsTop: metaTop - 2 * scale,
     progressGap: 0,
-    progressTop: stack.progressTop,
-    progressTrackLeft: coverX,
-    panelLeft,
-    transportTop: stack.transportTop,
-    volumeTop: stack.volumeTop,
-    bottomActionsTop: stack.bottomActionsTop,
-    equalizerTop: stack.equalizerTop,
+    progressTop,
+    progressTrackLeft: columnLeft,
+    progressTrackWidth: columnWidth,
+    transportTop,
+    volumeTop,
+    bottomActionsTop,
+    equalizerTop: progressTop,
     headerTop,
     headerCover: {
-      x: width - contentRight - PLAYER_PANEL_COVER_SIZE,
-      y: headerTop + 4,
+      x: panelLeft,
+      y: headerTop,
       size: PLAYER_PANEL_COVER_SIZE,
     },
     panelTop,
     panelBottom,
     headerHeight,
     compressed: coverSize + 1 < desiredCover || usableHeight < 300,
-    compactControlsScale,
+    compactControlsScale: 1,
   };
 }
 

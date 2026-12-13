@@ -164,6 +164,10 @@ class SixMedia3Module : Module() {
           }
           lastEndedNotified = false
           val safeIndex = startIndex.coerceIn(0, items.size - 1)
+          // A faixa que começa toca já com a capa embutida na MediaSession: a
+          // notificação nasce com o largeIcon preenchido, sem esperar o
+          // updateMetadata do JS (que pode chegar alguns quadros depois).
+          attachInitialArtwork(items, safeIndex)
           // Trocar de modo (normal → próxima → repetir) remonta a fila sem
           // reiniciar a música: a posição atual é preservada.
           val startPositionMs = (startPositionSeconds.coerceAtLeast(0.0) * 1000).toLong()
@@ -496,7 +500,7 @@ class SixMedia3Module : Module() {
     else -> "idle"
   }
 
-  private fun parseQueue(queueJson: String): List<MediaItem> {
+  private fun parseQueue(queueJson: String): MutableList<MediaItem> {
     val items = ArrayList<MediaItem>()
     val array = JSONArray(queueJson)
     for (index in 0 until array.length()) {
@@ -530,6 +534,23 @@ class SixMedia3Module : Module() {
     return Uri.parse("android.resource://$packageName/${R.drawable.six_app_logo}")
   }
 
+  /**
+   * Só a faixa que começa a tocar recebe o bitmap da capa na montagem da fila.
+   * Decodificar a capa de todas as faixas atrasaria a reprodução; as outras
+   * são atualizadas por `updateMetadata` quando viram a faixa atual.
+   */
+  private fun attachInitialArtwork(items: MutableList<MediaItem>, index: Int) {
+    val item = items.getOrNull(index) ?: return
+    val metadata = item.mediaMetadata
+    if (metadata.artworkData != null) return
+    val artworkUri = metadata.artworkUri ?: return
+    val bytes = readArtworkBytes(artworkUri) ?: return
+    val next = metadata.buildUpon()
+      .setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+      .build()
+    items[index] = item.buildUpon().setMediaMetadata(next).build()
+  }
+
   /** Lê e centraliza a capa em bitmap quadrado para o largeIcon da notificação. */
   private fun readArtworkBytes(uri: Uri): ByteArray? {
     return try {
@@ -558,7 +579,11 @@ class SixMedia3Module : Module() {
           inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         val source = BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, sourceOptions) ?: return null
-        val normalized = Bitmap.createBitmap(768, 768, Bitmap.Config.ARGB_8888)
+        // 384 px: o cartão de mídia e a notificação não mostram mais que isso,
+        // e o bitmap vai junto com a MediaMetadataCompat para o sistema. Um
+        // bitmap grande demais estoura o limite do Binder e o Android fica sem
+        // capa na notificação.
+        val normalized = Bitmap.createBitmap(ARTWORK_SIZE, ARTWORK_SIZE, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(normalized)
         val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         // Fill the complete square with a proportional center-crop backing so
@@ -605,6 +630,7 @@ class SixMedia3Module : Module() {
 
   private companion object {
     const val FAVORITE_COMMAND = "SIX_FAVORITE"
+    const val ARTWORK_SIZE = 384
     const val PROGRESS_INTERVAL_MS = 150L
     const val SAMPLE_INTERVAL_MS = 70L
   }

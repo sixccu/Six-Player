@@ -7,6 +7,7 @@ const read = (relativePath: string) => readFileSync(join(process.cwd(), relative
 const moduleConfig = read("modules/six-media3/expo-module.config.json");
 const moduleManifest = read("modules/six-media3/android/src/main/AndroidManifest.xml");
 const serviceSource = read("modules/six-media3/android/src/main/java/expo/modules/sixmedia3/SixPlaybackService.kt");
+const notificationProviderSource = read("modules/six-media3/android/src/main/java/expo/modules/sixmedia3/SixNotificationProvider.kt");
 const media3ModuleSource = read("modules/six-media3/android/src/main/java/expo/modules/sixmedia3/SixMedia3Module.kt");
 const effectsSource = read("modules/six-media3/android/src/main/java/expo/modules/sixmedia3/SixAudioEffects.kt");
 const adapterSource = read("lib/media3-player.ts");
@@ -32,12 +33,13 @@ describe("Media3 playback engine", () => {
     expect(moduleManifest).toContain("android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS");
   });
 
-  it("plays through ExoPlayer and publishes a MediaSession with the default notification", () => {
+  it("plays through ExoPlayer and publishes a MediaSession with the custom notification", () => {
     expect(serviceSource).toContain(": MediaSessionService()");
     expect(serviceSource).toContain("ExoPlayer.Builder(this)");
     expect(serviceSource).toContain("setHandleAudioBecomingNoisy(true)");
     expect(serviceSource).toContain("setWakeMode(C.WAKE_MODE_LOCAL)");
-    expect(serviceSource).toContain("DefaultMediaNotificationProvider.Builder(this)");
+    expect(serviceSource).toContain("setMediaNotificationProvider(SixNotificationProvider(this))");
+    expect(serviceSource).not.toContain("DefaultMediaNotificationProvider");
     expect(serviceSource).toContain("MediaSession.Builder(this, player)");
     expect(serviceSource).toContain("override fun onGetSession(");
     expect(serviceSource).toContain("player.release()");
@@ -46,7 +48,13 @@ describe("Media3 playback engine", () => {
     expect(serviceSource).toContain("return START_STICKY");
     expect(serviceSource).toContain("restorePlaybackState(player)");
     expect(serviceSource).toContain("persistPlaybackState(player)");
-    expect(serviceSource).toContain("KEY_PLAY_WHEN_READY");
+    // O serviço pode ser recriado pelo Android (START_STICKY); a fila volta
+    // pausada para a música nunca começar sozinha com o app fechado.
+    expect(serviceSource).not.toContain("KEY_PLAY_WHEN_READY");
+    expect(serviceSource).toContain("player.playWhenReady = false");
+    const restoreBody = serviceSource.slice(serviceSource.indexOf("private fun restorePlaybackState"), serviceSource.indexOf("private fun buildSessionActivity"));
+    expect(restoreBody).not.toContain("player.play()");
+    expect(restoreBody).toContain("player.prepare()");
     expect(moduleManifest).toContain('android:process=":playback"');
     const taskRemovedBody = serviceSource.slice(serviceSource.indexOf("override fun onTaskRemoved"), serviceSource.indexOf("override fun onDestroy"));
     expect(taskRemovedBody).not.toContain("stopSelf");
@@ -54,10 +62,14 @@ describe("Media3 playback engine", () => {
     expect(taskRemovedBody).not.toContain("clearMediaItems");
   });
 
-  it("uses Player-derived playback controls and only custom favorite/close actions", () => {
+  it("uses Player-derived playback controls and keeps favorite/close in the overflow slot", () => {
     expect(serviceSource).toContain("setMediaButtonPreferences(notificationButtons())");
-    expect(serviceSource).toContain(".setSlots(CommandButton.SLOT_BACK_SECONDARY)");
-    expect(serviceSource).toContain(".setSlots(CommandButton.SLOT_FORWARD_SECONDARY)");
+    // Slots secundários são descartados pelo Media3 (CommandButton.
+    // getCustomLayoutFromMediaButtonPreferences): só back/forward/overflow
+    // chegam ao PlaybackStateCompat e ao customLayout da notificação.
+    expect(serviceSource).not.toContain("SLOT_BACK_SECONDARY");
+    expect(serviceSource).not.toContain("SLOT_FORWARD_SECONDARY");
+    expect(serviceSource.match(/\.setSlots\(CommandButton\.SLOT_OVERFLOW\)/g)?.length).toBe(2);
     expect(serviceSource).not.toContain("setCustomLayout");
     expect(serviceSource).not.toContain("ICON_PREVIOUS");
     expect(serviceSource).not.toContain("ICON_PLAY");
@@ -71,6 +83,27 @@ describe("Media3 playback engine", () => {
     expect(media3ModuleSource).toContain('Events("onProgress", "onPlaybackState", "onTrackChanged", "onQueueEnded", "onAudioSample", "onFavoriteToggle")');
     expect(adapterSource).toContain('nativeModule.addListener("onFavoriteToggle"');
     expect(playerSource).toContain('audioPlayer.addListener("favoriteToggle"');
+  });
+
+  it("builds a media notification with artwork and the five visible actions", () => {
+    expect(notificationProviderSource).toContain("MediaNotification.Provider");
+    expect(notificationProviderSource).toContain("MediaStyleNotificationHelper.MediaStyle(mediaSession).setShowActionsInCompactView(0, 1, 2)");
+    expect(notificationProviderSource).toContain(".setLargeIcon(loadArtwork(metadata))");
+    expect(notificationProviderSource).toContain("metadata.artworkData");
+    expect(notificationProviderSource).toContain("metadata.artworkUri");
+    expect(notificationProviderSource).toContain("R.drawable.ic_notification_play");
+    expect(notificationProviderSource).toContain("R.drawable.ic_notification_pause");
+    expect(notificationProviderSource).toContain("R.drawable.ic_notification_previous");
+    expect(notificationProviderSource).toContain("R.drawable.ic_notification_next");
+    expect(notificationProviderSource).toContain("SixPlaybackService.ACTION_FAVORITE");
+    expect(notificationProviderSource).toContain("SixPlaybackService.ACTION_CLOSE");
+    expect(notificationProviderSource).toContain("override fun handleCustomCommand(");
+    expect(notificationProviderSource).toContain("service.closeFromNotification()");
+    // A notificação exige o canal criado pelo provedor (contrato do Media3).
+    expect(notificationProviderSource).toContain("createNotificationChannel(channel)");
+    for (const icon of ["play", "pause", "previous", "next"]) {
+      expect(existsSync(join(process.cwd(), `modules/six-media3/android/src/main/res/drawable/ic_notification_${icon}.xml`))).toBe(true);
+    }
   });
 
   it("keeps the Six equalizer on the real ExoPlayer audio session", () => {
@@ -95,6 +128,12 @@ describe("Media3 playback engine", () => {
     expect(media3ModuleSource).toContain("mediaId.isNotEmpty()) targetIndex ?: -1 else player.currentMediaItemIndex");
     expect(media3ModuleSource).toContain("setArtworkData(null, null)");
     expect(media3ModuleSource).toContain("setArtworkData(it, null)");
+    // A faixa que começa já leva a capa na fila: a notificação nasce preenchida.
+    expect(media3ModuleSource).toContain("attachInitialArtwork(items, safeIndex)");
+    expect(media3ModuleSource).toContain("setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)");
+    // Bitmap pequeno o bastante para caber no Binder da MediaMetadataCompat.
+    expect(media3ModuleSource).toContain("const val ARTWORK_SIZE = 384");
+    expect(media3ModuleSource).toContain("Bitmap.createBitmap(ARTWORK_SIZE, ARTWORK_SIZE, Bitmap.Config.ARGB_8888)");
     expect(media3ModuleSource).toContain("inSampleSize = sampleSize");
     expect(media3ModuleSource).toContain("normalized.compress(Bitmap.CompressFormat.JPEG, 100, result)");
     expect(media3ModuleSource).toContain("val fillScale = maxOf(normalized.width.toFloat() / source.width, normalized.height.toFloat() / source.height)");

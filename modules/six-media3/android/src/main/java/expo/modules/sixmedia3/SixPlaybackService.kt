@@ -14,7 +14,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
-import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
@@ -63,24 +62,19 @@ class SixPlaybackService : MediaSessionService() {
       .setWakeMode(C.WAKE_MODE_LOCAL)
       .build()
 
-    val notificationProvider = DefaultMediaNotificationProvider.Builder(this)
-      .setChannelId(CHANNEL_ID)
-      .setChannelName(R.string.six_media3_channel_name)
-      .setNotificationId(NOTIFICATION_ID)
-      .build()
-    // Evita a nota musical genérica do Media3 e mantém o identificador visual
-    // do aplicativo no lado esquerdo da notificação.
-    notificationProvider.setSmallIcon(R.drawable.ic_notification_app)
-    setMediaNotificationProvider(notificationProvider)
+    // Provedor próprio: capa como largeIcon e ações favorito/fechar sempre
+    // visíveis (o provedor padrão descartava os botões secundários).
+    setMediaNotificationProvider(SixNotificationProvider(this))
 
     val sessionBuilder = MediaSession.Builder(this, player)
     buildSessionActivity()?.let { sessionBuilder.setSessionActivity(it) }
-    // Mantém os comandos padrão anterior/play/próxima nos slots principais;
-    // estrela e X usam apenas os slots secundários, sem substituir avançar.
+    // Anterior/play/próxima continuam nos slots principais; estrela e X vão
+    // para o overflow, que é o único slot extra que o sistema (PlaybackState)
+    // e o provedor de notificação exibem.
     sessionBuilder.setMediaButtonPreferences(notificationButtons())
     sessionBuilder.setCallback(object : MediaSession.Callback {
-      private val favoriteCommand = SessionCommand("SIX_FAVORITE", Bundle.EMPTY)
-      private val closeCommand = SessionCommand("SIX_CLOSE_NOTIFICATION", Bundle.EMPTY)
+      private val favoriteCommand = SessionCommand(ACTION_FAVORITE, Bundle.EMPTY)
+      private val closeCommand = SessionCommand(ACTION_CLOSE, Bundle.EMPTY)
 
       override fun onConnect(session: MediaSession, controllerInfo: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
         val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
@@ -93,11 +87,8 @@ class SixPlaybackService : MediaSessionService() {
       override fun onCustomCommand(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
         when (customCommand.customAction) {
           favoriteCommand.customAction -> session.broadcastCustomCommand(favoriteCommand, Bundle.EMPTY)
-          closeCommand.customAction -> {
-            // X dispensa a notificação; não pausa, limpa a fila nem encerra o serviço.
-            notificationDismissed = true
-            stopForeground(STOP_FOREGROUND_REMOVE)
-          }
+          // O provedor trata o X antes; este ramo é só uma reserva.
+          closeCommand.customAction -> closeFromNotification()
         }
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
       }
@@ -214,7 +205,6 @@ class SixPlaybackService : MediaSessionService() {
       .putInt(KEY_INDEX, currentIndex.coerceIn(0, items.length() - 1))
       .putLong(KEY_POSITION_MS, player.currentPosition.coerceAtLeast(0L))
       .putInt(KEY_REPEAT_MODE, player.repeatMode)
-      .putBoolean(KEY_PLAY_WHEN_READY, player.playWhenReady)
       .apply()
   }
 
@@ -252,8 +242,11 @@ class SixPlaybackService : MediaSessionService() {
       player.repeatMode = preferences.getInt(KEY_REPEAT_MODE, Player.REPEAT_MODE_OFF)
         .coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
       player.setMediaItems(items, index, preferences.getLong(KEY_POSITION_MS, 0L).coerceAtLeast(0L))
+      // Restaura a fila PAUSADA: o serviço pode ser recriado pelo Android
+      // (START_STICKY, abertura do app, reconexão do controle) e a música não
+      // pode começar sozinha sem o usuário pedir.
+      player.playWhenReady = false
       player.prepare()
-      if (preferences.getBoolean(KEY_PLAY_WHEN_READY, false)) player.play()
     } catch (error: Exception) {
       Log.w("SixPlayback", "Não foi possível restaurar a fila salva: ${error.message}")
       preferences.edit().clear().apply()
@@ -280,21 +273,38 @@ class SixPlaybackService : MediaSessionService() {
     // não há triggerNotificationUpdate() nesta versão.
   }
 
-  /** Apenas ações customizadas; os botões de reprodução vêm do estado do Player. */
+  /**
+   * Apenas ações customizadas; os botões de reprodução vêm do estado do
+   * Player. Estrela e X usam SLOT_OVERFLOW: é o único slot extra que entra no
+   * customLayout da sessão e, portanto, no cartão de mídia do Android 13+.
+   */
   private fun notificationButtons(): List<CommandButton> = listOf(
     CommandButton.Builder(CommandButton.ICON_UNDEFINED)
       .setCustomIconResId(R.drawable.ic_notification_favorite_off)
-      .setSessionCommand(SessionCommand("SIX_FAVORITE", Bundle.EMPTY))
+      .setSessionCommand(SessionCommand(ACTION_FAVORITE, Bundle.EMPTY))
       .setDisplayName("Favorito")
-      .setSlots(CommandButton.SLOT_BACK_SECONDARY)
+      .setSlots(CommandButton.SLOT_OVERFLOW)
       .build(),
     CommandButton.Builder(CommandButton.ICON_UNDEFINED)
       .setCustomIconResId(R.drawable.ic_notification_close)
-      .setSessionCommand(SessionCommand("SIX_CLOSE_NOTIFICATION", Bundle.EMPTY))
+      .setSessionCommand(SessionCommand(ACTION_CLOSE, Bundle.EMPTY))
       .setDisplayName("Fechar")
-      .setSlots(CommandButton.SLOT_FORWARD_SECONDARY)
+      .setSlots(CommandButton.SLOT_OVERFLOW)
       .build(),
   )
+
+  /**
+   * X da notificação: pausa a música e remove a notificação. A fila continua
+   * no serviço para o app retomar sem perder o ponto da faixa.
+   */
+  fun closeFromNotification() {
+    val player = mediaSession?.player ?: return
+    player.pause()
+    // O listener de pausa limpa a flag; marcá-la depois garante que o Media3
+    // não publique a notificação de novo em seguida.
+    notificationDismissed = true
+    stopForeground(STOP_FOREGROUND_REMOVE)
+  }
 
   /**
    * Forma de onda do áudio que está tocando, usada pelo fundo reativo da
@@ -347,12 +357,13 @@ class SixPlaybackService : MediaSessionService() {
     private const val ENABLE_LEGACY_AUDIO_EFFECTS = false
     const val CHANNEL_ID = "six_media3_playback"
     const val NOTIFICATION_ID = 0x5A1
+    const val ACTION_FAVORITE = "SIX_FAVORITE"
+    const val ACTION_CLOSE = "SIX_CLOSE_NOTIFICATION"
     private const val PLAYBACK_STATE_PREFERENCES = "six_playback_state_v1"
     private const val KEY_QUEUE = "queue"
     private const val KEY_INDEX = "index"
     private const val KEY_POSITION_MS = "position_ms"
     private const val KEY_REPEAT_MODE = "repeat_mode"
-    private const val KEY_PLAY_WHEN_READY = "play_when_ready"
     private const val STATE_PERSIST_INTERVAL_MS = 2_000L
   }
 }

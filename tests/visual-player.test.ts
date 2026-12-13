@@ -70,11 +70,14 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("styles.playerUtilityActions");
     expect(playerSource).toContain("styles.playerMetaBlock, { top: playerLayout.metaTop");
     expect(playerSource).toContain("const desktopPanelLeft = isLandscape ? playerLayout.panelLeft");
-    expect(playerSource).toContain('flexDirection: isLandscape ? "column" : "row"');
-    expect(playerSource).toContain('maxWidth: "62%"');
-    expect(playerSource).toContain('position: "absolute", top: playerLayout.metaTop, left: playerLayout.cover.x, width: playerLayout.cover.size');
-    expect(playerSource).toContain('left: isLandscape ? playerLayout.cover.x : playerLayout.contentLeft');
-    expect(playerSource).toContain('width: isLandscape ? playerLayout.cover.size : undefined');
+    // Paisagem: título na coluna esquerda e estrela/opções alinhadas à direita
+    // da MESMA coluna, sem abas "Letras/Playlist" no cabeçalho.
+    expect(playerSource).toContain('position: "absolute", top: playerLayout.metaTop, left: playerColumnLeft, width: Math.max(40, playerColumnWidth - landscapeMetaActionsWidth)');
+    expect(playerSource).toContain("left: isLandscape ? playerColumnLeft + playerColumnWidth - landscapeMetaActionsWidth : playerLayout.contentLeft");
+    expect(playerSource).toContain("width: isLandscape ? landscapeMetaActionsWidth : undefined");
+    expect(playerSource).not.toContain("playerTextNavigationLabel");
+    expect(playerSource).not.toContain('accessibilityLabel="Abrir letras"');
+    expect(playerSource).not.toContain('accessibilityLabel="Abrir playlist"');
     expect(playerSource).not.toContain('!isLandscape && <Pressable onPress={() => setPlayMode(cyclePlaybackMode)}');
     expect(playerSource).toContain('onPress={() => setPlayMode(cyclePlaybackMode)} hitSlop={6}');
     expect(playerSource).toContain('onPress={() => setPlayMode(cyclePlaybackMode)} hitSlop={8}');
@@ -102,7 +105,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("playerTrailingActions");
     expect(playerSource).toContain('accessibilityLabel="Favoritos e opções da faixa"');
     expect(playerSource).not.toContain("Repetição, favoritos e opções da faixa");
-    expect(playerSource).toContain("right: isLandscape ? landscapeControlRight : playerLayout.contentRight + 4");
+    expect(playerSource).toContain("right: isLandscape ? undefined : playerLayout.contentRight + 4");
     expect(playerSource).not.toContain('name="shuffle"');
     expect(playerSource).toContain('<DpiScaledIcon name="repeat" size={19}');
     expect(playerSource).toContain('{playMode === "repeat" && <DpiScaledText style={[styles.repeatOneBadge');
@@ -142,7 +145,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("style={styles.miniPlayerTouch}");
     expect(playerSource).not.toContain("style={[styles.miniPlayerTouch, { transform: [{ scale: layoutScale }] }]}");
     expect(playerSource).toContain('playerCenterPlayButton: { width: 60, height: 60, borderRadius: 30');
-    expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={48} />');
+    expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={48 * (isLandscape ? playerLayout.uiScale : 1)} />');
     expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={34} />');
     expect(playerSource).not.toContain("shuffleEnabled");
     expect(playerSource).not.toContain('backgroundColor: "#fff" },\n});');
@@ -244,10 +247,9 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("computeDesktopPlayerLayout");
     expect(playerSource).toContain("const desktopPanelLeft = isLandscape ? playerLayout.panelLeft");
     expect(playerSource).toContain("styles.desktopProgressArea");
-    expect(playerSource).toContain('accessibilityLabel="Mostrar letras"');
-    expect(playerSource).toContain('accessibilityLabel="Mostrar playlist"');
-    expect(playerSource).toContain('setLandscapePanel("lyrics")');
-    expect(playerSource).toContain('setLandscapePanel("playlist")');
+    expect(playerSource).toContain('accessibilityLabel="Acessar letras"');
+    expect(playerSource).toContain('accessibilityLabel="Acessar playlist"');
+    expect(playerSource).toContain('setLandscapePanel(panel)');
     expect(settingsSource).not.toContain("Modo desktop");
     expect(settingsSource).toContain("https://www.instagram.com/sixccu?fqnt=eGI1OWxwZHp2MHJx");
     expect(settingsSource).not.toContain("atualizações importantes");
@@ -259,7 +261,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("miniPlayerContentAnimatedStyle");
     expect(playerSource).not.toContain("miniPlayerBarAnimatedStyle");
     expect(playerSource).not.toContain('styles.playerPanelHeaderButton, { transform: [{ translateX: -4 }] }');
-    expect(playerSource).toContain('styles.playerUtilityButton, isLandscape && { width: 28 }, { transform: [{ translateX: -6 }] }');
+    expect(playerSource).toContain('styles.playerUtilityButton, isLandscape && { width: 34 * playerLayout.uiScale }, !isLandscape && { transform: [{ translateX: -6 }] }');
     expect(playerSource).toContain('backgroundColor: "transparent", elevation: 0, shadowOpacity: 0, height: playerLayout.miniPlayerHeight');
     expect(playerSource).toContain("const miniPlayerResponder = useMemo");
     expect(playerSource).toContain("if (offset < height * 0.5 || gesture.vy < -0.6) animatePlayerOpenRef.current();");

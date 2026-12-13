@@ -110,37 +110,53 @@ describe("player layout", () => {
     expect(layout.headerCover.y + layout.headerCover.size).toBeLessThanOrEqual(layout.headerTop + 42);
   });
 
-  it("keeps cover, timeline and transport left while reserving the right column for panels", () => {
-    const layout = computeDesktopPlayerLayout({
-      width: 820,
-      height: 360,
-      insets: { top: 24, bottom: 20, left: 0, right: 0 },
-    });
-    const controlsRight = layout.panelLeft - 16;
-    expect(layout.cover.x).toBeGreaterThanOrEqual(layout.contentLeft);
-    expect(layout.cover.x + layout.cover.size).toBeLessThanOrEqual(controlsRight);
-    expect(layout.cover.size).toBeGreaterThanOrEqual(64);
-    // Título logo abaixo da capa e acima do progresso.
-    expect(layout.metaTop).toBeGreaterThan(layout.cover.y + layout.cover.size);
-    expect(layout.metaTop).toBeCloseTo(layout.cover.y + layout.cover.size + 6 * layout.uiScale, 5);
-    expect(layout.progressTop).toBeGreaterThanOrEqual(layout.metaTop + 36 * layout.uiScale - 0.001);
-    expect(layout.utilityActionsTop).toBeCloseTo(layout.progressTop + 12 * layout.uiScale);
-    expect(layout.progressTrackLeft).toBeGreaterThanOrEqual(layout.contentLeft);
-    expect(layout.progressTrackLeft).toBe(layout.cover.x);
-    expect(layout.progressTrackLeft + layout.cover.size).toBeLessThanOrEqual(controlsRight);
-    expect(layout.progressTrackLeft).toBeLessThan(controlsRight);
-    expect(layout.panelLeft).toBeGreaterThan(controlsRight);
-    expect(layout.panelLeft).toBeLessThan(layout.width - layout.contentRight);
-    expect(layout.headerHeight).toBeGreaterThanOrEqual(72);
-    expect(layout.panelTop).toBeGreaterThan(layout.headerTop + layout.headerHeight);
-    expectNoCollisions(layout, 20, 36);
+  it("keeps the player in a left column and reserves the right side for lyrics/playlist", () => {
+    for (const window of [
+      { width: 820, height: 360, insets: { top: 24, bottom: 20, left: 0, right: 0 } },
+      { width: 740, height: 340, insets: { top: 24, bottom: 16, left: 0, right: 24 } },
+      { width: 640, height: 300, insets: { top: 20, bottom: 12, left: 0, right: 0 } },
+    ]) {
+      const layout = computeDesktopPlayerLayout(window);
+      const scale = layout.uiScale;
+      // Capa, título, progresso, transporte, volume e ações dividem a mesma
+      // faixa à esquerda.
+      expect(layout.cover.x).toBeGreaterThanOrEqual(layout.contentLeft - 0.001);
+      expect(layout.cover.x + layout.cover.size).toBeLessThanOrEqual(layout.playerColumnLeft + layout.playerColumnWidth + 0.001);
+      expect(layout.cover.size).toBeGreaterThanOrEqual(40);
+      // A capa fica um pouco à esquerda do centro da coluna (pedido do usuário).
+      const coverCenter = layout.cover.x + layout.cover.size / 2;
+      const columnCenter = layout.playerColumnLeft + layout.playerColumnWidth / 2;
+      expect(coverCenter).toBeLessThanOrEqual(columnCenter + 0.001);
+      // Título logo abaixo da capa, progresso abaixo do título.
+      expect(layout.metaTop).toBeCloseTo(layout.cover.y + layout.cover.size + 6 * scale, 5);
+      expect(layout.progressTop).toBeCloseTo(layout.metaTop + 44 * scale, 5);
+      // Estrela e "mais opções" alinhadas com a primeira linha do título.
+      expect(layout.utilityActionsTop).toBeCloseTo(layout.metaTop - 2 * scale, 5);
+      expect(layout.progressTrackLeft).toBe(layout.playerColumnLeft);
+      expect(layout.progressTrackWidth).toBe(layout.playerColumnWidth);
+      // Na paisagem as caixas já são desenhadas no tamanho final (sem
+      // `transform`), então os topos devolvidos são visuais.
+      expect(layout.progressTop + PLAYER_SEEK_AREA_HEIGHT * scale).toBeLessThanOrEqual(layout.transportTop + 0.001);
+      expect(layout.transportTop + PLAYER_TRANSPORT_HEIGHT * scale).toBeLessThanOrEqual(layout.volumeTop + 0.001);
+      expect(layout.volumeTop + PLAYER_VOLUME_CONTROL_HEIGHT * scale).toBeLessThanOrEqual(layout.bottomActionsTop + 0.001);
+      expect(layout.bottomActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT * scale).toBeLessThanOrEqual(layout.height - window.insets.bottom + 0.001);
+      // O painel da direita começa depois da coluna do player e nunca invade.
+      expect(layout.panelLeft).toBeGreaterThan(layout.playerColumnLeft + layout.playerColumnWidth);
+      expect(layout.panelRight).toBe(layout.width - layout.contentRight);
+      expect(layout.panelWidth).toBe(layout.panelRight - layout.panelLeft);
+      expect(layout.panelWidth).toBeGreaterThanOrEqual(250);
+      expect(layout.panelWidth).toBeLessThanOrEqual(620);
+      expect(layout.headerHeight).toBeGreaterThanOrEqual(44);
+      expect(layout.panelTop).toBeCloseTo(layout.headerTop + layout.headerHeight + 8 * scale, 5);
+      expect(layout.panelTop).toBeLessThan(layout.height - window.insets.bottom);
+    }
   });
 });
 
 describe("track change playback state", () => {
   it("keeps the play/pause button steady while the next song loads", () => {
     expect(playerSource).toContain("const visualPlaying = playIntent ?? Boolean(status?.playing);");
-    expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={48} />');
+    expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={48 * (isLandscape ? playerLayout.uiScale : 1)} />');
     expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={34} />');
     expect(playerSource).toContain("updatePlayIntent(shouldPlay ? true : null);");
     expect(playerSource).not.toContain("playing={Boolean(status?.playing)}");

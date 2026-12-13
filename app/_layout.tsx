@@ -102,12 +102,13 @@ export default function RootLayout() {
     initManusRuntime();
   }, []);
 
-  // Retrato travado em tempo de execução. A Activity continua totalmente
-  // redimensionável no manifesto, o que evita o letterbox do Android (a
-  // "metade da tela cinza") quando a densidade/tamanho de exibição muda.
+  // Orientação livre: o app segue a rotação automática do aparelho. Com a
+  // rotação automática ligada o player abre em paisagem; desligada, o Android
+  // mantém o retrato. A Activity continua redimensionável no manifesto, o que
+  // evita o letterbox do Android quando a densidade/tamanho muda.
   useEffect(() => {
     if (Platform.OS === "web") return;
-    void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => undefined);
+    void ScreenOrientation.unlockAsync().catch(() => undefined);
   }, []);
 
   const handleSafeAreaUpdate = useCallback((metrics: Metrics) => {

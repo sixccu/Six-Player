@@ -117,20 +117,19 @@ describe("Android responsive layout profiles", () => {
           insets: { top: 24, bottom: 20, left: 0, right: 0 },
           fontScale,
         });
-        const controlsRight = layout.panelLeft - 16;
-        expect(layout.headerHeight).toBeGreaterThanOrEqual(72);
+        expect(layout.headerHeight).toBeGreaterThanOrEqual(44);
         expect(layout.panelTop).toBeGreaterThan(layout.headerTop + layout.headerHeight);
         expect(layout.miniPlayerHeight).toBeGreaterThanOrEqual(64);
         expect(layout.panelLeft).toBeLessThan(layout.width - layout.contentRight);
-        expect(layout.cover.x + layout.cover.size).toBeLessThanOrEqual(controlsRight);
+        // A coluna do player termina antes de o painel da direita começar.
+        expect(layout.playerColumnLeft + layout.playerColumnWidth).toBeLessThan(layout.panelLeft);
+        expect(layout.cover.x + layout.cover.size).toBeLessThanOrEqual(layout.playerColumnLeft + layout.playerColumnWidth + 0.01);
         expect(layout.metaTop).toBeGreaterThan(layout.cover.y + layout.cover.size);
         expect(layout.progressTop).toBeGreaterThanOrEqual(layout.metaTop + 36 * layout.uiScale - 0.01);
-        expect(layout.utilityActionsTop).toBeCloseTo(layout.progressTop + 12 * layout.uiScale);
-        expect(layout.progressTrackLeft).toBeGreaterThanOrEqual(layout.contentLeft);
-        expect(layout.progressTrackLeft).toBe(layout.cover.x);
-        expect(layout.progressTrackLeft + layout.cover.size).toBeLessThanOrEqual(controlsRight);
-        expect(layout.cover.x + layout.cover.size + 70).toBeLessThanOrEqual(controlsRight + 0.01);
-        expect(layout.progressTrackLeft).toBeLessThan(controlsRight);
+        expect(layout.utilityActionsTop).toBeCloseTo(layout.metaTop - 2 * layout.uiScale);
+        expect(layout.progressTrackLeft).toBe(layout.playerColumnLeft);
+        expect(layout.progressTrackWidth).toBe(layout.playerColumnWidth);
+        expect(layout.progressTrackLeft + layout.progressTrackWidth).toBeLessThan(layout.panelLeft);
       }
     }
   });
@@ -155,7 +154,7 @@ describe("Android responsive layout profiles", () => {
     expect(homeSource).toContain('appRoot: { flex: 1, width: "100%", minWidth: 0');
     expect(homeSource).toContain("width={Math.max(120, Math.min(310, layoutWidth - insets.left - insets.right - 24))}");
     // Uma única escala para controles: nada de escala dupla (que deslocava a tela).
-    expect(homeSource).toContain("transform: [{ scale: dpiScale }]");
+    expect(homeSource).toContain("transform: isLandscape ? [] : [{ scale: dpiScale }]");
     expect(homeSource).not.toContain("layoutScale * dpiScale");
     expect(homeSource).toContain("size={21}");
     expect(homeSource).toContain("fontSize: 18");
@@ -180,7 +179,9 @@ describe("Android responsive layout profiles", () => {
           [computeDesktopPlayerLayout(landscape), true],
         ] as const) {
           const s = layout.uiScale;
-          const visualTop = (top: number, box: number) => top + (box * (1 - s)) / 2;
+          // O retrato desenha os controles com `transform: scale` (topo
+          // recuado para o centro); a paisagem usa tamanhos já escalados.
+          const visualTop = (top: number, box: number) => (isLandscape ? top : top + (box * (1 - s)) / 2);
           const metaHeight = isLandscape ? 36 : getPlayerMetaHeight(1);
           expect(Number.isFinite(layout.cover.size)).toBe(true);
           expect(layout.cover.size).toBeGreaterThan(0);
@@ -199,7 +200,7 @@ describe("Android responsive layout profiles", () => {
 
   it("does not disable Android font scaling and scrolls text-heavy overlays", () => {
     expect(lyricsSource).not.toContain("allowFontScaling={false}");
-    expect(homeSource).toContain("<ScrollView style={styles.actionSheetScroll}");
+    expect(homeSource).toContain("<ScrollView style={[styles.actionSheetScroll, isLandscape && { flex: 1 }]}");
     expect(settingsSource).toContain("<ScrollView");
     expect(callbackSource).toContain("<ScrollView");
     expect(appSettingsSource).toContain("minWidth: 0, flexShrink: 1");

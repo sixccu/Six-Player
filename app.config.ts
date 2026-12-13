@@ -42,11 +42,12 @@ const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
   owner: "onexxem",
-  version: "1.1.5",
+  version: "1.1.6",
   // Cada release precisa de um versionCode maior para o Android aceitar a atualização.
-  // A Activity é totalmente redimensionável e o retrato é travado em tempo de
-  // execução (expo-screen-orientation). Travar no manifesto fazia o Android
-  // letterboxar o app ("metade da tela cinza") quando a densidade mudava.
+  // A Activity é totalmente redimensionável e a orientação é liberada em tempo
+  // de execução (expo-screen-orientation), então o app segue a rotação
+  // automática do aparelho. Fixar retrato/paisagem no manifesto fazia o
+  // Android letterboxar o app ("metade da tela cinza") quando a densidade mudava.
   orientation: "default",
   icon: "./assets/images/icon.png",
   scheme: env.scheme,
@@ -61,11 +62,21 @@ const config: ExpoConfig = {
     bundleIdentifier: env.iosBundleId,
     "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait"]
+        "UISupportedInterfaceOrientations": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight"
+        ],
+        "UISupportedInterfaceOrientations~ipad": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationPortraitUpsideDown",
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight"
+        ]
       }
   },
   android: {
-    versionCode: 9,
+    versionCode: 10,
     adaptiveIcon: {
       backgroundColor: "#000000",
       foregroundImage: "./assets/images/android-icon-foreground.png",
