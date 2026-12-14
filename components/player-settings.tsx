@@ -1,6 +1,7 @@
 import { MaterialIcons as NativeMaterialIcons } from "@expo/vector-icons";
 import type { ComponentProps } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, Text as NativeText, View, useWindowDimensions } from "react-native";
+import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text as NativeText, View, useWindowDimensions } from "react-native";
+import { TERMS_OF_USE_LINES } from "@/lib/terms-of-use";
 
 const INSTAGRAM_URL = "https://www.instagram.com/sixccu?fqnt=eGI1OWxwZHp2MHJx";
 
@@ -18,7 +19,6 @@ function DpiScaledIcon({ dpiScale, size = 24, ...props }: ComponentProps<typeof 
   return <NativeMaterialIcons {...props} size={size * dpiScale} />;
 }
 
-
 export type PlayerSettingsPopoverProps = {
   visible: boolean;
   width: number;
@@ -28,6 +28,7 @@ export type PlayerSettingsPopoverProps = {
   wallpaperType: "photo" | null;
   onPickWallpaper: () => void;
   onRemoveWallpaper: () => void;
+  onOpenTerms: () => void;
   dpiScale: number;
 };
 
@@ -40,59 +41,135 @@ export function PlayerSettingsPopover({
   wallpaperType,
   onPickWallpaper,
   onRemoveWallpaper,
+  onOpenTerms,
   dpiScale,
 }: PlayerSettingsPopoverProps) {
   const { height } = useWindowDimensions();
   if (!visible) return null;
 
   return (
-      <View style={[styles.panel, { width, maxHeight: Math.max(96, height - 110), borderColor: accentBorder }]} accessibilityViewIsModal={false}>
+    <View style={[styles.panel, { width, maxHeight: Math.max(96, height - 110), borderColor: accentBorder }]} accessibilityViewIsModal={false}>
       <ScrollView contentContainerStyle={styles.panelContent} showsVerticalScrollIndicator={false}>
-      <DpiScaledText dpiScale={dpiScale} style={styles.sectionTitle}>APARÊNCIA</DpiScaledText>
-      <Pressable
-        onPress={onPickWallpaper}
-        accessibilityRole="button"
-        accessibilityLabel="Escolher imagem estática para wallpaper"
-        style={({ pressed }) => [styles.wallpaperRow, pressed && styles.pressed]}
-      >
-        <DpiScaledIcon dpiScale={dpiScale} name="wallpaper" size={20} color={accentColor} />
-        <View style={styles.wallpaperText}>
-          <DpiScaledText dpiScale={dpiScale} style={styles.label}>Wallpaper</DpiScaledText>
-          <DpiScaledText dpiScale={dpiScale} style={styles.hint}>
-            {wallpaperType ? "Ativo: imagem" : "Somente imagem estática"}
-          </DpiScaledText>
-        </View>
-        <DpiScaledIcon dpiScale={dpiScale} name="add-photo-alternate" size={19} color="rgba(255,255,255,0.54)" />
-      </Pressable>
-      {wallpaperType && (
+        <DpiScaledText dpiScale={dpiScale} style={styles.sectionTitle}>APARÊNCIA</DpiScaledText>
         <Pressable
-          onPress={onRemoveWallpaper}
+          onPress={onPickWallpaper}
           accessibilityRole="button"
-          accessibilityLabel="Remover wallpaper"
-          style={({ pressed }) => [styles.removeWallpaperRow, pressed && styles.pressed]}
+          accessibilityLabel="Escolher imagem estática para wallpaper"
+          style={({ pressed }) => [styles.wallpaperRow, pressed && styles.pressed]}
         >
-          <DpiScaledIcon dpiScale={dpiScale} name="delete-outline" size={18} color="rgba(255,255,255,0.58)" />
-          <DpiScaledText dpiScale={dpiScale} style={styles.hint}>Remover wallpaper</DpiScaledText>
+          <DpiScaledIcon dpiScale={dpiScale} name="wallpaper" size={20} color={accentColor} />
+          <View style={styles.wallpaperText}>
+            <DpiScaledText dpiScale={dpiScale} style={styles.label}>Wallpaper</DpiScaledText>
+            <DpiScaledText dpiScale={dpiScale} style={styles.hint}>
+              {wallpaperType ? "Ativo: imagem" : "Somente imagem estática"}
+            </DpiScaledText>
+          </View>
+          <DpiScaledIcon dpiScale={dpiScale} name="add-photo-alternate" size={19} color="rgba(255,255,255,0.54)" />
         </Pressable>
-      )}
+        {wallpaperType && (
+          <Pressable
+            onPress={onRemoveWallpaper}
+            accessibilityRole="button"
+            accessibilityLabel="Remover wallpaper"
+            style={({ pressed }) => [styles.removeWallpaperRow, pressed && styles.pressed]}
+          >
+            <DpiScaledIcon dpiScale={dpiScale} name="delete-outline" size={18} color="rgba(255,255,255,0.58)" />
+            <DpiScaledText dpiScale={dpiScale} style={styles.hint}>Remover wallpaper</DpiScaledText>
+          </Pressable>
+        )}
 
-      <View style={styles.separator} />
-      <DpiScaledText dpiScale={dpiScale} style={styles.sectionTitle}>CONTATO OU REDES</DpiScaledText>
-      <Pressable
-        onPress={() => { void Linking.openURL(INSTAGRAM_URL).catch(() => undefined); }}
-        accessibilityRole="link"
-        accessibilityLabel="Abrir perfil do Instagram do Six Player"
-        style={({ pressed }) => [styles.instagramRow, pressed && styles.pressed]}
-      >
-        <DpiScaledIcon dpiScale={dpiScale} name="photo-camera" size={20} color={accentColor} />
-        <DpiScaledText dpiScale={dpiScale} style={[styles.label, { flex: 1 }]}>Instagram</DpiScaledText>
-        <DpiScaledIcon dpiScale={dpiScale} name="open-in-new" size={17} color="rgba(255,255,255,0.54)" />
-      </Pressable>
+        <View style={styles.separator} />
+        <DpiScaledText dpiScale={dpiScale} style={styles.sectionTitle}>LEGAL</DpiScaledText>
+        <Pressable
+          onPress={onOpenTerms}
+          accessibilityRole="button"
+          accessibilityLabel="Ler Termos de Uso"
+          style={({ pressed }) => [styles.legalRow, pressed && styles.pressed]}
+        >
+          <DpiScaledIcon dpiScale={dpiScale} name="description" size={20} color={accentColor} />
+          <DpiScaledText dpiScale={dpiScale} style={[styles.label, { flex: 1 }]}>Termos de Uso</DpiScaledText>
+          <DpiScaledIcon dpiScale={dpiScale} name="chevron-right" size={20} color="rgba(255,255,255,0.48)" />
+        </Pressable>
 
-      <View style={styles.separator} />
-      <DpiScaledText dpiScale={dpiScale} style={styles.version}>Six Player · Versão {version}</DpiScaledText>
+        <View style={styles.separator} />
+        <DpiScaledText dpiScale={dpiScale} style={styles.sectionTitle}>CONTATO OU REDES</DpiScaledText>
+        <Pressable
+          onPress={() => { void Linking.openURL(INSTAGRAM_URL).catch(() => undefined); }}
+          accessibilityRole="link"
+          accessibilityLabel="Abrir perfil do Instagram do Six Player"
+          style={({ pressed }) => [styles.instagramRow, pressed && styles.pressed]}
+        >
+          <DpiScaledIcon dpiScale={dpiScale} name="photo-camera" size={20} color={accentColor} />
+          <DpiScaledText dpiScale={dpiScale} style={[styles.label, { flex: 1 }]}>Instagram</DpiScaledText>
+          <DpiScaledIcon dpiScale={dpiScale} name="open-in-new" size={17} color="rgba(255,255,255,0.54)" />
+        </Pressable>
+
+        <View style={styles.separator} />
+        <DpiScaledText dpiScale={dpiScale} style={styles.version}>Six Player · Versão {version}</DpiScaledText>
       </ScrollView>
     </View>
+  );
+}
+
+export type TermsOfUseModalProps = {
+  visible: boolean;
+  accentBorder: string;
+  dpiScale: number;
+  onClose: () => void;
+};
+
+export function TermsOfUseModal({ visible, accentBorder, dpiScale, onClose }: TermsOfUseModalProps) {
+  const { width, height } = useWindowDimensions();
+  const panelWidth = Math.max(0, Math.min(width - 32, 540 * dpiScale));
+  const panelHeight = Math.max(200, Math.min(height - 40, height * 0.84));
+  if (!visible) return null;
+
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <View style={styles.termsOverlay}>
+        <Pressable style={styles.termsBackdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel="Fechar Termos de Uso" />
+        <Pressable
+          onPress={(event) => event.stopPropagation()}
+          style={[styles.termsCard, { width: panelWidth, maxHeight: panelHeight, borderColor: accentBorder }]}
+          accessibilityViewIsModal
+        >
+          <View style={styles.termsHeader}>
+            <View style={styles.termsHeaderText}>
+              <DpiScaledText dpiScale={dpiScale} style={styles.termsTitle}>Termos de Uso</DpiScaledText>
+              <DpiScaledText dpiScale={dpiScale} style={styles.termsSubtitle}>Six Player · disponível offline</DpiScaledText>
+            </View>
+            <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Fechar Termos de Uso" style={styles.termsClose}>
+              <DpiScaledIcon dpiScale={dpiScale} name="close" size={20} color="rgba(255,255,255,0.72)" />
+            </Pressable>
+          </View>
+          <View style={styles.termsDivider} />
+          <ScrollView style={styles.termsScroll} contentContainerStyle={styles.termsContent} showsVerticalScrollIndicator>
+            {TERMS_OF_USE_LINES.map((line, index) => {
+              const isMainTitle = index === 0;
+              const isSectionHeading = /^\d+\./.test(line);
+              const isBrandLine = line === "SIX PLAYER";
+              const isMetadata = index > 0 && index < 6;
+              return (
+                <DpiScaledText
+                  key={`${index}-${line}`}
+                  dpiScale={dpiScale}
+                  style={[
+                    styles.termsParagraph,
+                    isMainTitle && styles.termsDocumentTitle,
+                    isSectionHeading && styles.termsSectionHeading,
+                    isBrandLine && styles.termsSectionHeading,
+                    isMetadata && styles.termsMetadata,
+                  ]}
+                >
+                  {line}
+                </DpiScaledText>
+              );
+            })}
+          </ScrollView>
+          <DpiScaledText dpiScale={dpiScale} style={styles.termsFooter}>Toque fora deste painel para fechar</DpiScaledText>
+        </Pressable>
+      </View>
+    </Modal>
   );
 }
 
@@ -115,41 +192,30 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     marginBottom: 3,
   },
-  instagramRow: {
-    minHeight: 48,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  wallpaperRow: {
-    minHeight: 54,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
+  instagramRow: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 10 },
+  wallpaperRow: { minHeight: 54, flexDirection: "row", alignItems: "center", gap: 10 },
+  legalRow: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 10 },
   wallpaperText: { flex: 1, minWidth: 0, gap: 2 },
-  removeWallpaperRow: {
-    minHeight: 40,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingLeft: 30,
-  },
+  removeWallpaperRow: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 30 },
   hint: { color: "rgba(255,255,255,0.5)", fontSize: 11 },
-  label: {
-    color: "rgba(255,255,255,0.9)",
-    fontSize: 13,
-    fontWeight: "600",
-  },
+  label: { color: "rgba(255,255,255,0.9)", fontSize: 13, fontWeight: "600" },
   pressed: { opacity: 0.65 },
-  separator: {
-    height: StyleSheet.hairlineWidth,
-    marginVertical: 4,
-    backgroundColor: "rgba(255,255,255,0.14)",
-  },
-  version: {
-    color: "rgba(255,255,255,0.42)",
-    fontSize: 10,
-    marginTop: 3,
-  },
+  separator: { height: StyleSheet.hairlineWidth, marginVertical: 4, backgroundColor: "rgba(255,255,255,0.14)" },
+  version: { color: "rgba(255,255,255,0.42)", fontSize: 10, marginTop: 3 },
+  termsOverlay: { flex: 1, alignItems: "center", justifyContent: "center", padding: 16 },
+  termsBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.68)" },
+  termsCard: { borderWidth: 1, borderRadius: 22, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 12, backgroundColor: "rgba(14,14,14,0.99)", overflow: "hidden" },
+  termsHeader: { flexDirection: "row", alignItems: "center", gap: 12, paddingBottom: 12 },
+  termsHeaderText: { flex: 1, minWidth: 0 },
+  termsTitle: { color: "#fff", fontSize: 19, fontWeight: "800" },
+  termsSubtitle: { color: "rgba(255,255,255,0.5)", fontSize: 11, marginTop: 3 },
+  termsClose: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.08)" },
+  termsDivider: { height: StyleSheet.hairlineWidth, backgroundColor: "rgba(255,255,255,0.16)" },
+  termsScroll: { flexShrink: 1, marginTop: 10 },
+  termsContent: { paddingBottom: 12 },
+  termsParagraph: { color: "rgba(255,255,255,0.78)", fontSize: 12, lineHeight: 18, marginBottom: 8 },
+  termsDocumentTitle: { color: "#fff", fontSize: 15, lineHeight: 21, fontWeight: "800", marginTop: 4, marginBottom: 12 },
+  termsSectionHeading: { color: "#fff", fontSize: 13, lineHeight: 19, fontWeight: "800", marginTop: 13, marginBottom: 5 },
+  termsMetadata: { color: "rgba(255,255,255,0.48)", fontSize: 10, lineHeight: 15, marginBottom: 2 },
+  termsFooter: { color: "rgba(255,255,255,0.38)", textAlign: "center", fontSize: 10, marginTop: 7 },
 });

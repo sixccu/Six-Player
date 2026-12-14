@@ -48,7 +48,7 @@ import { AppWallpaperLayer } from "@/components/app-wallpaper-layer";
 import { SpicyDynamicBackground } from "@/components/spicy-dynamic-background";
 import { ActiveLyricsPanel } from "@/components/player-lyrics";
 import { FolderSelectionSheet } from "@/components/folder-selection-sheet";
-import { PlayerSettingsPopover } from "@/components/player-settings";
+import { PlayerSettingsPopover, TermsOfUseModal } from "@/components/player-settings";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient as SvgLinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { getWallpaperTheme } from "@/lib/wallpaper-theme";
@@ -661,6 +661,7 @@ export default function HomeScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [termsOfUseOpen, setTermsOfUseOpen] = useState(false);
   const backgroundPromptAnsweredRef = useRef(false);
   const [selectionFolder, setSelectionFolder] = useState<TrackFolder | null>(null);
   const [appWallpaper, setAppWallpaper] = useState<AppWallpaper | null>(null);
@@ -2395,8 +2396,10 @@ export default function HomeScreen() {
           wallpaperType={appWallpaper?.type ?? null}
           onPickWallpaper={pickAppWallpaper}
           onRemoveWallpaper={removeAppWallpaper}
+          onOpenTerms={() => { setSettingsOpen(false); setTermsOfUseOpen(true); }}
           dpiScale={dpiScale}
         />
+        <TermsOfUseModal visible={termsOfUseOpen} accentBorder={wallpaperTheme.accentBorder} dpiScale={dpiScale} onClose={() => setTermsOfUseOpen(false)} />
         <FolderSelectionSheet
           visible={Boolean(selectionFolder)}
           title={selectionFolder?.title ?? ""}
@@ -2543,10 +2546,10 @@ export default function HomeScreen() {
               )}
             </View>
           </Animated.View>
-          {!panelMode && <View style={[styles.playerMetaBlock, { top: playerLayout.metaTop, left: playerLayout.contentLeft, width: playerLayout.contentWidth, alignItems: "center", zIndex: 4 }]}>
-            <View style={[styles.playerMeta, { width: "100%", minWidth: 0, overflow: "hidden", alignItems: "center" }]}>
-              <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={[styles.playerTitle, { width: "100%", textAlign: "center" }, isLandscape && { fontSize: 14, lineHeight: 17 }]}>{activeTrack.title}</DpiScaledText>
-              <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={[styles.playerArtist, { width: "100%", flexShrink: 1, minWidth: 0, textAlign: "center" }, isLandscape && { fontSize: 12, lineHeight: 15, marginTop: 2 }]}>{activeTrack.artist}</DpiScaledText>
+          {!panelMode && <View style={[styles.playerMetaBlock, { top: playerLayout.metaTop, left: isLandscape ? playerLayout.playerColumnLeft : playerLayout.contentLeft, width: isLandscape ? playerLayout.playerColumnWidth : playerLayout.contentWidth, alignItems: "flex-start", zIndex: 4 }]}>
+            <View style={[styles.playerMeta, { width: "100%", minWidth: 0, overflow: "hidden", alignItems: "flex-start" }]}>
+              <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={[styles.playerTitle, { width: "100%", textAlign: "left" }, isLandscape && { fontSize: 14, lineHeight: 17 }]}>{activeTrack.title}</DpiScaledText>
+              <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={[styles.playerArtist, { width: "100%", flexShrink: 1, minWidth: 0, textAlign: "left" }, isLandscape && { fontSize: 12, lineHeight: 15, marginTop: 2 }]}>{activeTrack.artist}</DpiScaledText>
             </View>
             {!isLandscape && infoExpanded && <View style={styles.playerInfoCard}><DpiScaledText style={styles.infoEyebrow}>INFORMAÇÕES</DpiScaledText><DpiScaledText style={styles.infoTitle}>{activeTrack.title}</DpiScaledText><DpiScaledText style={styles.infoArtist}>{activeTrack.artist}</DpiScaledText></View>}
           </View>}

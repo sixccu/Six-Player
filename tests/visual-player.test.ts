@@ -71,7 +71,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("styles.playerMetaBlock, { top: playerLayout.metaTop");
     expect(playerSource).toContain("const desktopPanelLeft = isLandscape ? playerLayout.panelLeft");
     // Paisagem: título ocupa a coluna, sem estrela/3 pontos no lado esquerdo.
-    expect(playerSource).toContain('left: playerLayout.contentLeft, width: playerLayout.contentWidth, alignItems: "center"');
+    expect(playerSource).toContain('left: isLandscape ? playerLayout.playerColumnLeft : playerLayout.contentLeft, width: isLandscape ? playerLayout.playerColumnWidth : playerLayout.contentWidth, alignItems: "flex-start"');
     expect(playerSource).toContain("!panelMode && !isLandscape && <View style={[styles.playerUtilityActions");
     expect(playerSource).not.toContain("playerTextNavigationLabel");
     expect(playerSource).not.toContain('accessibilityLabel="Abrir letras"');
@@ -91,8 +91,8 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain("styles.playerModeButtons");
     expect(playerSource).toContain("top: playerLayout.metaTop + 2");
     expect(playerSource).toContain("left: playerLayout.contentLeft, right: playerLayout.contentRight + 4");
-    expect(playerSource).toContain('numberOfLines={1} ellipsizeMode="tail" style={[styles.playerTitle, { width: "100%", textAlign: "center" }');
-    expect(playerSource).toContain('numberOfLines={1} ellipsizeMode="tail" style={[styles.playerArtist, { width: "100%", flexShrink: 1, minWidth: 0, textAlign: "center" }');
+    expect(playerSource).toContain('numberOfLines={1} ellipsizeMode="tail" style={[styles.playerTitle, { width: "100%", textAlign: "left" }');
+    expect(playerSource).toContain('numberOfLines={1} ellipsizeMode="tail" style={[styles.playerArtist, { width: "100%", flexShrink: 1, minWidth: 0, textAlign: "left" }');
     expect(playerSource).toContain('"Deslize para cima ou para baixo para mudar o tempo, para os lados para ajustar o volume; toque à esquerda para voltar faixa e à direita para avançar."');
     expect(playerSource).toContain('action === "show-playlist"');
     expect(playerSource).toContain('action === "show-lyrics"');
@@ -291,7 +291,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("visualPlaying ? 1 : 0.94");
     expect(playerSource).toContain("actionSheetEntrance");
     expect(playerSource).toContain('Modal visible={actionTrack !== null} transparent animationType="fade"');
-    expect(playerSource).toContain('textAlign: "center"');
+    expect(playerSource).toContain('textAlign: "left"');
     expect(playerSource).not.toContain("actionSheetOffset");
     expect(playerSource).toContain("searchReveal");
     expect(playerSource).not.toContain("searchInputRef.current?.focus()");
