@@ -12,6 +12,7 @@ const lyricsSource = readFileSync("components/player-lyrics.tsx", "utf8");
 const cascadeSource = readFileSync("lib/lyrics-cascade.ts", "utf8");
 const lyricsMotionSource = readFileSync("lib/lyrics-motion.ts", "utf8");
 const settingsSource = readFileSync("components/player-settings.tsx", "utf8");
+const marqueeSource = readFileSync("components/marquee-title.tsx", "utf8");
 
 describe("player visual motion", () => {
   it("removes decorative bubble lights from the app background", () => {
@@ -71,7 +72,11 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("styles.playerMetaBlock, { top: playerLayout.metaTop");
     expect(playerSource).toContain("const desktopPanelLeft = isLandscape ? playerLayout.panelLeft");
     // Paisagem: título ocupa a coluna, sem estrela/3 pontos no lado esquerdo.
-    expect(playerSource).toContain('left: isLandscape ? playerLayout.playerColumnLeft : playerLayout.contentLeft, width: isLandscape ? playerLayout.playerColumnWidth : playerLayout.contentWidth, alignItems: "flex-start"');
+    expect(playerSource).toContain('left: playerLayout.cover.x, width: playerLayout.cover.size, alignItems: "center"');
+    expect(playerSource).toContain("<MarqueeTitle text={activeTrack.title}");
+    expect(playerSource).toContain("playerLayout.utilityActionsTop");
+    expect(marqueeSource).toContain('ellipsizeMode="clip"');
+    expect(marqueeSource).toContain("setMeasuredTextWidth(0)");
     expect(playerSource).toContain("!panelMode && !isLandscape && <View style={[styles.playerUtilityActions");
     expect(playerSource).not.toContain("playerTextNavigationLabel");
     expect(playerSource).not.toContain('accessibilityLabel="Abrir letras"');
@@ -89,10 +94,10 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain('name="queue-music"');
     expect(playerSource).not.toContain('accessibilityLabel="Abrir fila de reprodução"');
     expect(playerSource).not.toContain("styles.playerModeButtons");
-    expect(playerSource).toContain("top: playerLayout.metaTop + 2");
+    expect(playerSource).toContain("top: playerLayout.utilityActionsTop");
     expect(playerSource).toContain("left: playerLayout.contentLeft, right: playerLayout.contentRight + 4");
-    expect(playerSource).toContain('numberOfLines={1} ellipsizeMode="tail" style={[styles.playerTitle, { width: "100%", textAlign: "left" }');
-    expect(playerSource).toContain('numberOfLines={1} ellipsizeMode="tail" style={[styles.playerArtist, { width: "100%", flexShrink: 1, minWidth: 0, textAlign: "left" }');
+    expect(playerSource).not.toContain('numberOfLines={1} ellipsizeMode="tail" style={[styles.playerTitle');
+    expect(playerSource).toContain('textAlign: "center"');
     expect(playerSource).toContain('"Deslize para cima ou para baixo para mudar o tempo, para os lados para ajustar o volume; toque à esquerda para voltar faixa e à direita para avançar."');
     expect(playerSource).toContain('action === "show-playlist"');
     expect(playerSource).toContain('action === "show-lyrics"');
@@ -129,6 +134,9 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('mediaTypes: ["images"]');
     expect(playerSource).not.toContain("videoMaxDuration");
     expect(settingsSource).toContain("Escolher imagem estática para wallpaper");
+    expect(settingsSource).toContain('accessibilityLabel="Ler Política de Privacidade"');
+    expect(settingsSource).toContain("onOpenPrivacy");
+    expect(settingsSource).toContain("termsLink: { color: \"#65AFFF\"");
     expect(playerSource).toContain("<SpicyDynamicBackground");
     expect(playerSource).toContain("animationEnabled={isExpanded && appState === \"active\"}");
     expect(playerSource).toContain('coverUri={activeTrack.coverUri ?? APP_LOGO_URI}');

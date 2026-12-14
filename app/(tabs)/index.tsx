@@ -48,7 +48,8 @@ import { AppWallpaperLayer } from "@/components/app-wallpaper-layer";
 import { SpicyDynamicBackground } from "@/components/spicy-dynamic-background";
 import { ActiveLyricsPanel } from "@/components/player-lyrics";
 import { FolderSelectionSheet } from "@/components/folder-selection-sheet";
-import { PlayerSettingsPopover, TermsOfUseModal } from "@/components/player-settings";
+import { PlayerSettingsPopover, LegalDocumentModal } from "@/components/player-settings";
+import { MarqueeTitle } from "@/components/marquee-title";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient as SvgLinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { getWallpaperTheme } from "@/lib/wallpaper-theme";
@@ -661,7 +662,7 @@ export default function HomeScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [termsOfUseOpen, setTermsOfUseOpen] = useState(false);
+  const [legalDocumentOpen, setLegalDocumentOpen] = useState<"terms" | "privacy" | null>(null);
   const backgroundPromptAnsweredRef = useRef(false);
   const [selectionFolder, setSelectionFolder] = useState<TrackFolder | null>(null);
   const [appWallpaper, setAppWallpaper] = useState<AppWallpaper | null>(null);
@@ -2396,10 +2397,11 @@ export default function HomeScreen() {
           wallpaperType={appWallpaper?.type ?? null}
           onPickWallpaper={pickAppWallpaper}
           onRemoveWallpaper={removeAppWallpaper}
-          onOpenTerms={() => { setSettingsOpen(false); setTermsOfUseOpen(true); }}
+          onOpenTerms={() => { setSettingsOpen(false); setLegalDocumentOpen("terms"); }}
+          onOpenPrivacy={() => { setSettingsOpen(false); setLegalDocumentOpen("privacy"); }}
           dpiScale={dpiScale}
         />
-        <TermsOfUseModal visible={termsOfUseOpen} accentBorder={wallpaperTheme.accentBorder} dpiScale={dpiScale} onClose={() => setTermsOfUseOpen(false)} />
+        <LegalDocumentModal visible={legalDocumentOpen !== null} documentType={legalDocumentOpen ?? "terms"} accentBorder={wallpaperTheme.accentBorder} dpiScale={dpiScale} onClose={() => setLegalDocumentOpen(null)} />
         <FolderSelectionSheet
           visible={Boolean(selectionFolder)}
           title={selectionFolder?.title ?? ""}
@@ -2546,14 +2548,14 @@ export default function HomeScreen() {
               )}
             </View>
           </Animated.View>
-          {!panelMode && <View style={[styles.playerMetaBlock, { top: playerLayout.metaTop, left: isLandscape ? playerLayout.playerColumnLeft : playerLayout.contentLeft, width: isLandscape ? playerLayout.playerColumnWidth : playerLayout.contentWidth, alignItems: "flex-start", zIndex: 4 }]}>
-            <View style={[styles.playerMeta, { width: "100%", minWidth: 0, overflow: "hidden", alignItems: "flex-start" }]}>
-              <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={[styles.playerTitle, { width: "100%", textAlign: "left" }, isLandscape && { fontSize: 14, lineHeight: 17 }]}>{activeTrack.title}</DpiScaledText>
-              <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={[styles.playerArtist, { width: "100%", flexShrink: 1, minWidth: 0, textAlign: "left" }, isLandscape && { fontSize: 12, lineHeight: 15, marginTop: 2 }]}>{activeTrack.artist}</DpiScaledText>
+          {!panelMode && <View style={[styles.playerMetaBlock, { top: playerLayout.metaTop, left: playerLayout.cover.x, width: playerLayout.cover.size, alignItems: "center", zIndex: 4 }]}>
+            <View style={[styles.playerMeta, { width: "100%", minWidth: 0, overflow: "hidden", alignItems: "center" }]}>
+              <MarqueeTitle text={activeTrack.title} width={playerLayout.cover.size} color="#fff" fontSize={isLandscape ? 14 : 18} lineHeight={isLandscape ? 17 : 22} dpiScale={dpiScale} />
+              <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={[styles.playerArtist, { width: "100%", flexShrink: 1, minWidth: 0, textAlign: "center" }, isLandscape && { fontSize: 12, lineHeight: 15, marginTop: 2 }]}>{activeTrack.artist}</DpiScaledText>
             </View>
             {!isLandscape && infoExpanded && <View style={styles.playerInfoCard}><DpiScaledText style={styles.infoEyebrow}>INFORMAÇÕES</DpiScaledText><DpiScaledText style={styles.infoTitle}>{activeTrack.title}</DpiScaledText><DpiScaledText style={styles.infoArtist}>{activeTrack.artist}</DpiScaledText></View>}
           </View>}
-          {!panelMode && !isLandscape && <View style={[styles.playerUtilityActions, { zIndex: 12, top: playerLayout.metaTop + 2, left: playerLayout.contentLeft, right: playerLayout.contentRight + 4, justifyContent: "flex-end", transform: [{ scale: dpiScale }] }]} accessibilityLabel="Favoritos e opções da faixa">
+          {!panelMode && !isLandscape && <View style={[styles.playerUtilityActions, { zIndex: 12, top: playerLayout.utilityActionsTop, left: playerLayout.contentLeft, right: playerLayout.contentRight + 4, justifyContent: "flex-end", transform: [{ scale: dpiScale }] }]} accessibilityLabel="Favoritos e opções da faixa">
             <View style={[styles.playerTrailingActions, isLandscape && { gap: 12 * playerLayout.uiScale }]}>
               <Pressable onPress={() => toggleFavorite(activeTrack)} style={({ pressed }) => [styles.playerUtilityButton, isLandscape && { width: 34 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} accessibilityState={{ selected: favoriteTrackIds.includes(activeTrack.id) }}>
                 <DpiScaledIcon name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={isLandscape ? 22 : 25} color="#fff" />

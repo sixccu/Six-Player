@@ -1,6 +1,7 @@
 import { MaterialIcons as NativeMaterialIcons } from "@expo/vector-icons";
 import type { ComponentProps } from "react";
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text as NativeText, View, useWindowDimensions } from "react-native";
+import { PRIVACY_POLICY_LINES } from "@/lib/privacy-policy";
 import { TERMS_OF_USE_LINES } from "@/lib/terms-of-use";
 
 const INSTAGRAM_URL = "https://www.instagram.com/sixccu?fqnt=eGI1OWxwZHp2MHJx";
@@ -29,6 +30,7 @@ export type PlayerSettingsPopoverProps = {
   onPickWallpaper: () => void;
   onRemoveWallpaper: () => void;
   onOpenTerms: () => void;
+  onOpenPrivacy: () => void;
   dpiScale: number;
 };
 
@@ -42,6 +44,7 @@ export function PlayerSettingsPopover({
   onPickWallpaper,
   onRemoveWallpaper,
   onOpenTerms,
+  onOpenPrivacy,
   dpiScale,
 }: PlayerSettingsPopoverProps) {
   const { height } = useWindowDimensions();
@@ -80,14 +83,14 @@ export function PlayerSettingsPopover({
 
         <View style={styles.separator} />
         <DpiScaledText dpiScale={dpiScale} style={styles.sectionTitle}>LEGAL</DpiScaledText>
-        <Pressable
-          onPress={onOpenTerms}
-          accessibilityRole="button"
-          accessibilityLabel="Ler Termos de Uso"
-          style={({ pressed }) => [styles.legalRow, pressed && styles.pressed]}
-        >
+        <Pressable onPress={onOpenTerms} accessibilityRole="button" accessibilityLabel="Ler Termos de Uso" style={({ pressed }) => [styles.legalRow, pressed && styles.pressed]}>
           <DpiScaledIcon dpiScale={dpiScale} name="description" size={20} color={accentColor} />
           <DpiScaledText dpiScale={dpiScale} style={[styles.label, { flex: 1 }]}>Termos de Uso</DpiScaledText>
+          <DpiScaledIcon dpiScale={dpiScale} name="chevron-right" size={20} color="rgba(255,255,255,0.48)" />
+        </Pressable>
+        <Pressable onPress={onOpenPrivacy} accessibilityRole="button" accessibilityLabel="Ler Política de Privacidade" style={({ pressed }) => [styles.legalRow, pressed && styles.pressed]}>
+          <DpiScaledIcon dpiScale={dpiScale} name="shield" size={20} color={accentColor} />
+          <DpiScaledText dpiScale={dpiScale} style={[styles.label, { flex: 1 }]}>Política de Privacidade</DpiScaledText>
           <DpiScaledIcon dpiScale={dpiScale} name="chevron-right" size={20} color="rgba(255,255,255,0.48)" />
         </Pressable>
 
@@ -111,23 +114,34 @@ export function PlayerSettingsPopover({
   );
 }
 
-export type TermsOfUseModalProps = {
+export type LegalDocumentType = "terms" | "privacy";
+
+export type LegalDocumentModalProps = {
   visible: boolean;
+  documentType: LegalDocumentType;
   accentBorder: string;
   dpiScale: number;
   onClose: () => void;
 };
 
-export function TermsOfUseModal({ visible, accentBorder, dpiScale, onClose }: TermsOfUseModalProps) {
+export function LegalDocumentModal({ visible, documentType, accentBorder, dpiScale, onClose }: LegalDocumentModalProps) {
   const { width, height } = useWindowDimensions();
   const panelWidth = Math.max(0, Math.min(width - 32, 540 * dpiScale));
   const panelHeight = Math.max(200, Math.min(height - 40, height * 0.84));
   if (!visible) return null;
 
+  const isTerms = documentType === "terms";
+  const heading = isTerms ? "Termos de Uso" : "Política de Privacidade";
+  const lines = isTerms ? TERMS_OF_USE_LINES : PRIVACY_POLICY_LINES;
+  const openDocumentLink = (value: string) => {
+    const url = value.includes("@") && !value.startsWith("http") ? `mailto:${value}` : value;
+    void Linking.openURL(url).catch(() => undefined);
+  };
+
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.termsOverlay}>
-        <Pressable style={styles.termsBackdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel="Fechar Termos de Uso" />
+        <Pressable style={styles.termsBackdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={`Fechar ${heading}`} />
         <Pressable
           onPress={(event) => event.stopPropagation()}
           style={[styles.termsCard, { width: panelWidth, maxHeight: panelHeight, borderColor: accentBorder }]}
@@ -135,33 +149,33 @@ export function TermsOfUseModal({ visible, accentBorder, dpiScale, onClose }: Te
         >
           <View style={styles.termsHeader}>
             <View style={styles.termsHeaderText}>
-              <DpiScaledText dpiScale={dpiScale} style={styles.termsTitle}>Termos de Uso</DpiScaledText>
+              <DpiScaledText dpiScale={dpiScale} style={styles.termsTitle}>{heading}</DpiScaledText>
               <DpiScaledText dpiScale={dpiScale} style={styles.termsSubtitle}>Six Player · disponível offline</DpiScaledText>
             </View>
-            <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Fechar Termos de Uso" style={styles.termsClose}>
-              <DpiScaledIcon dpiScale={dpiScale} name="close" size={20} color="rgba(255,255,255,0.72)" />
-            </Pressable>
           </View>
           <View style={styles.termsDivider} />
           <ScrollView style={styles.termsScroll} contentContainerStyle={styles.termsContent} showsVerticalScrollIndicator>
-            {TERMS_OF_USE_LINES.map((line, index) => {
+            {lines.map((line, index) => {
               const isMainTitle = index === 0;
               const isSectionHeading = /^\d+\./.test(line);
               const isBrandLine = line === "SIX PLAYER";
               const isMetadata = index > 0 && index < 6;
+              const linkMatch = line.match(/https?:\/\/[^\s]+|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/);
+              const lineStyle = [
+                styles.termsParagraph,
+                isMainTitle && styles.termsDocumentTitle,
+                isSectionHeading && styles.termsSectionHeading,
+                isBrandLine && styles.termsSectionHeading,
+                isMetadata && styles.termsMetadata,
+              ];
+
               return (
-                <DpiScaledText
-                  key={`${index}-${line}`}
-                  dpiScale={dpiScale}
-                  style={[
-                    styles.termsParagraph,
-                    isMainTitle && styles.termsDocumentTitle,
-                    isSectionHeading && styles.termsSectionHeading,
-                    isBrandLine && styles.termsSectionHeading,
-                    isMetadata && styles.termsMetadata,
-                  ]}
-                >
-                  {line}
+                <DpiScaledText key={`${index}-${line}`} dpiScale={dpiScale} style={lineStyle}>
+                  {linkMatch ? <>
+                    {line.slice(0, linkMatch.index)}
+                    <NativeText onPress={() => openDocumentLink(linkMatch[0])} style={styles.termsLink}>{linkMatch[0]}</NativeText>
+                    {line.slice((linkMatch.index ?? 0) + linkMatch[0].length)}
+                  </> : line}
                 </DpiScaledText>
               );
             })}
@@ -174,27 +188,12 @@ export function TermsOfUseModal({ visible, accentBorder, dpiScale, onClose }: Te
 }
 
 const styles = StyleSheet.create({
-  panel: {
-    position: "absolute",
-    top: 82,
-    right: 18,
-    zIndex: 30,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderRadius: 16,
-    backgroundColor: "rgba(18,18,18,0.97)",
-  },
+  panel: { position: "absolute", top: 82, right: 18, zIndex: 30, paddingHorizontal: 14, borderWidth: 1, borderRadius: 16, backgroundColor: "rgba(18,18,18,0.97)" },
   panelContent: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: 12, gap: 4 },
-  sectionTitle: {
-    color: "rgba(255,255,255,0.5)",
-    fontSize: 10,
-    letterSpacing: 1.2,
-    fontWeight: "800",
-    marginBottom: 3,
-  },
+  sectionTitle: { color: "rgba(255,255,255,0.5)", fontSize: 10, letterSpacing: 1.2, fontWeight: "800", marginBottom: 3 },
   instagramRow: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 10 },
   wallpaperRow: { minHeight: 54, flexDirection: "row", alignItems: "center", gap: 10 },
-  legalRow: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 10 },
+  legalRow: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 10 },
   wallpaperText: { flex: 1, minWidth: 0, gap: 2 },
   removeWallpaperRow: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 30 },
   hint: { color: "rgba(255,255,255,0.5)", fontSize: 11 },
@@ -209,7 +208,6 @@ const styles = StyleSheet.create({
   termsHeaderText: { flex: 1, minWidth: 0 },
   termsTitle: { color: "#fff", fontSize: 19, fontWeight: "800" },
   termsSubtitle: { color: "rgba(255,255,255,0.5)", fontSize: 11, marginTop: 3 },
-  termsClose: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.08)" },
   termsDivider: { height: StyleSheet.hairlineWidth, backgroundColor: "rgba(255,255,255,0.16)" },
   termsScroll: { flexShrink: 1, marginTop: 10 },
   termsContent: { paddingBottom: 12 },
@@ -217,5 +215,6 @@ const styles = StyleSheet.create({
   termsDocumentTitle: { color: "#fff", fontSize: 15, lineHeight: 21, fontWeight: "800", marginTop: 4, marginBottom: 12 },
   termsSectionHeading: { color: "#fff", fontSize: 13, lineHeight: 19, fontWeight: "800", marginTop: 13, marginBottom: 5 },
   termsMetadata: { color: "rgba(255,255,255,0.48)", fontSize: 10, lineHeight: 15, marginBottom: 2 },
+  termsLink: { color: "#65AFFF", textDecorationLine: "underline" },
   termsFooter: { color: "rgba(255,255,255,0.38)", textAlign: "center", fontSize: 10, marginTop: 7 },
 });
