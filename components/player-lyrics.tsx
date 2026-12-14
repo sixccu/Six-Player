@@ -39,6 +39,7 @@ export type PlayerLyricsProps = {
   onSeek?: (time: number) => void;
   onInteraction?: () => void;
   dpiScale?: number;
+  compactInsetLeft?: number;
   clipTop?: number;
   clipBottom?: number;
   stableViewportHeight?: number;
@@ -168,14 +169,14 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, index, activeIndex, 
 });
 
 /** Derive the active LRCLIB cue from the latest native playback position. */
-export const ActiveLyricsPanel = memo(function ActiveLyricsPanel({ result, loading, accentColor, compact = false, error, onRetry, onSeek, onInteraction, currentTime, dpiScale = 1, clipTop, clipBottom, stableViewportHeight }: ActiveLyricsPanelProps) {
+export const ActiveLyricsPanel = memo(function ActiveLyricsPanel({ result, loading, accentColor, compact = false, error, onRetry, onSeek, onInteraction, currentTime, dpiScale = 1, compactInsetLeft = 0, clipTop, clipBottom, stableViewportHeight }: ActiveLyricsPanelProps) {
   const lines = result?.lines ?? EMPTY_LINES;
   const safeTime = Number.isFinite(currentTime) ? Math.max(0, currentTime) : 0;
   const activeIndex = useMemo(() => getActiveLyricIndex(lines, safeTime), [lines, safeTime]);
-  return <PlayerLyrics result={result} loading={loading} activeIndex={activeIndex} currentTime={safeTime} accentColor={accentColor} compact={compact} error={error} onRetry={onRetry} onSeek={onSeek} onInteraction={onInteraction} dpiScale={dpiScale} clipTop={clipTop} clipBottom={clipBottom} stableViewportHeight={stableViewportHeight} />;
+  return <PlayerLyrics result={result} loading={loading} activeIndex={activeIndex} currentTime={safeTime} accentColor={accentColor} compact={compact} error={error} onRetry={onRetry} onSeek={onSeek} onInteraction={onInteraction} dpiScale={dpiScale} compactInsetLeft={compactInsetLeft} clipTop={clipTop} clipBottom={clipBottom} stableViewportHeight={stableViewportHeight} />;
 });
 
-export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, activeIndex, currentTime = 0, accentColor, compact = false, error, onRetry, onSeek, onInteraction, dpiScale = 1, clipTop = 0, clipBottom = 0, stableViewportHeight }: PlayerLyricsProps) {
+export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, activeIndex, currentTime = 0, accentColor, compact = false, error, onRetry, onSeek, onInteraction, dpiScale = 1, compactInsetLeft = 0, clipTop = 0, clipBottom = 0, stableViewportHeight }: PlayerLyricsProps) {
   const scrollRef = useAnimatedRef<LyricScrollView>();
   const targetScrollOffset = useSharedValue(0);
   const currentScrollOffset = useSharedValue(0);
@@ -312,7 +313,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
   </ReanimatedAnimated.ScrollView>;
 
   return (
-    <View style={[styles.container, compact && styles.compactContainer]}>
+    <View style={[styles.container, compact && styles.compactContainer, compact && { paddingLeft: Math.max(0, compactInsetLeft), paddingRight: 8 }]}>
       {!compact && <View style={styles.header}>
         <View>
           <DpiScaledText dpiScale={dpiScale} style={styles.eyebrow}>LETRAS</DpiScaledText>
@@ -335,8 +336,8 @@ const styles = StyleSheet.create({
   container: { flex: 1, minHeight: 0, paddingHorizontal: 22, paddingTop: 20, overflow: "visible" },
   compactContainer: { paddingHorizontal: 8, paddingTop: 0, overflow: "visible" },
   compactLyricsClipViewport: { flex: 1, minHeight: 0, overflow: "hidden" },
-  compactLoading: { flex: 1, alignItems: "flex-start", justifyContent: "flex-start", paddingHorizontal: 8, paddingTop: 16, gap: 10 },
-  compactEmptyState: { flex: 0, alignItems: "flex-start", justifyContent: "flex-start", paddingHorizontal: 4, paddingVertical: 8, gap: 5 },
+  compactLoading: { flex: 1, alignItems: "flex-start", justifyContent: "flex-start", paddingHorizontal: 0, paddingTop: 16, gap: 10 },
+  compactEmptyState: { flex: 0, alignItems: "flex-start", justifyContent: "flex-start", paddingHorizontal: 0, paddingVertical: 8, gap: 5 },
   retryButton: { marginTop: 5, borderWidth: 1, borderRadius: 15, paddingHorizontal: 13, paddingVertical: 7 },
   retryText: { fontSize: 12, fontWeight: "700" },
   header: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12, paddingBottom: 8 },

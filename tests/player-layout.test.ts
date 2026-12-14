@@ -60,7 +60,7 @@ describe("player layout", () => {
     expect(layout.cover.size).toBeGreaterThan(layout.contentWidth * 0.85);
     expect(layout.cover.x + layout.cover.size / 2).toBeCloseTo(fullScreen.width / 2, 5);
     // Título, estrela e opções compartilham a primeira linha sob a capa.
-    expect(layout.metaTop).toBeCloseTo(layout.cover.y + layout.cover.size + 12, 5);
+    expect(layout.metaTop).toBeCloseTo(layout.cover.y + layout.cover.size + 48, 5);
     expect(layout.utilityActionsTop).toBeCloseTo(layout.metaTop, 5);
     expect(layout.bottomActionsTop).toBeCloseTo(fullScreen.height - fullScreen.insets.bottom - 8 - PLAYER_BOTTOM_ACTIONS_HEIGHT, 5);
     expectNoCollisions(layout, fullScreen.insets.bottom);
@@ -129,7 +129,7 @@ describe("player layout", () => {
       const columnCenter = layout.playerColumnLeft + layout.playerColumnWidth / 2;
       expect(coverCenter).toBeLessThanOrEqual(columnCenter + 0.001);
       // Título logo abaixo da capa, progresso abaixo do título.
-      expect(layout.metaTop).toBeCloseTo(layout.cover.y + layout.cover.size + 12 * scale, 5);
+      expect(layout.metaTop).toBeCloseTo(layout.cover.y + layout.cover.size + 36 * scale, 5);
       expect(layout.progressTop).toBeCloseTo(layout.metaTop + 44 * scale, 5);
       // Estrela e "mais opções" alinhadas com a primeira linha do título.
       expect(layout.utilityActionsTop).toBeCloseTo(layout.metaTop - 2 * scale, 5);
@@ -137,7 +137,7 @@ describe("player layout", () => {
       expect(layout.progressTrackWidth).toBe(layout.playerColumnWidth);
       // A capa está centralizada na metade esquerda e os três atalhos ficam
       // alinhados à borda inferior; seek/volume são feitos por gestos na capa.
-      expect(layout.cover.x + layout.cover.size / 2).toBeCloseTo(layout.playerColumnLeft + layout.playerColumnWidth / 2, 0);
+      expect(Math.abs(layout.cover.x + layout.cover.size / 2 - (layout.playerColumnLeft + layout.playerColumnWidth / 2 - 10 * scale))).toBeLessThanOrEqual(1);
       expect(layout.bottomActionsTop).toBeGreaterThan(layout.cover.y);
       expect(layout.bottomActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT * scale).toBeLessThanOrEqual(layout.height - window.insets.bottom + 0.001);
       // O painel da direita começa depois da coluna do player e nunca invade.
@@ -150,7 +150,7 @@ describe("player layout", () => {
       // mas sem invadir o tracinho.
       const dragHandleRight = layout.width / 2 + PLAYER_DRAG_HANDLE_WIDTH / 2;
       expect(layout.panelLeft).toBeGreaterThan(dragHandleRight);
-      expect(layout.panelLeft - dragHandleRight).toBeLessThanOrEqual(16);
+      expect(layout.panelLeft - dragHandleRight).toBeLessThanOrEqual(42);
       expect(layout.headerHeight).toBeGreaterThanOrEqual(44);
       expect(layout.panelTop).toBeCloseTo(layout.headerTop + layout.headerHeight + 8 * scale, 5);
       expect(layout.panelTop).toBeLessThan(layout.height - window.insets.bottom);
@@ -161,12 +161,17 @@ describe("player layout", () => {
     const layout = computeDesktopPlayerLayout({ width: 1140, height: 513, insets: { top: 24, bottom: 0, left: 52, right: 0 }, dpiScale: 1 });
     const dragHandleRight = layout.width / 2 + PLAYER_DRAG_HANDLE_WIDTH / 2;
     // Respiro pequeno: o painel encosta quase no tracinho sem cobri-lo.
-    expect(layout.panelLeft - dragHandleRight).toBeGreaterThan(4);
-    expect(layout.panelLeft - dragHandleRight).toBeLessThan(16);
-    expect(layout.panelLeft).toBe(Math.round(dragHandleRight + 10 * layout.uiScale));
+    expect(layout.panelLeft - dragHandleRight).toBeGreaterThan(30);
+    expect(layout.panelLeft - dragHandleRight).toBeLessThan(42);
+    expect(layout.panelLeft).toBe(Math.round(dragHandleRight + 36 * layout.uiScale));
     // A capa e os controles continuam inteiramente à esquerda do painel.
     expect(layout.cover.x + layout.cover.size).toBeLessThan(layout.panelLeft);
     expect(layout.playerColumnLeft + layout.playerColumnWidth).toBeLessThan(layout.panelLeft);
+  });
+
+  it("clears a stale-orientation root measurement before the rotated layout is painted", () => {
+    expect(playerSource).toContain("setPlayerFrame((current) => current && ((current.width > current.height) !== (windowWidth > windowHeight)) ? null : current);");
+    expect(playerSource).toContain("useLayoutEffect(() => {");
   });
 });
 

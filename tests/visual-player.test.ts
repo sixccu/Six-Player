@@ -66,6 +66,17 @@ describe("player visual motion", () => {
     expect(nativeViewSource).toContain("renderer.prepareImage(decoded, blurIntensity = 60)");
   });
 
+  it("fades landscape top actions, keeps them borderless, and aligns compact lyrics to the cover", () => {
+    expect(playerSource).toContain('pointerEvents={landscapeControlsVisible ? "auto" : "none"} style={{ flexDirection: "row", alignItems: "center", gap: 10, opacity: landscapeControlsVisible ? 1 : 0 }}');
+    expect(playerSource.match(/borderRadius: 0, backgroundColor: "transparent", borderWidth: 0/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(playerSource).toContain("desktopPanelLeft - 36 * playerLayout.uiScale");
+    expect(playerSource).toContain("left: isLandscape ? playerLayout.cover.x : playerLayout.progressTrackLeft");
+    expect(playerSource).toContain("compactInsetLeft={Math.max(0, playerLayout.headerCover.x - desktopPanelLeft)}");
+    expect(playerSource).toContain("useLayoutEffect(() => {");
+    expect(lyricsSource).toContain("paddingLeft: Math.max(0, compactInsetLeft)");
+    expect(lyricsSource).toContain('compactEmptyState: { flex: 0, alignItems: "flex-start", justifyContent: "flex-start", paddingHorizontal: 0');
+  });
+
   it("uses panel gestures and keeps track metadata clear of the action buttons", () => {
     expect(playerSource).toContain("styles.playerControlRow, { opacity: panelMode ? lyricsControlsOpacity : 1, zIndex: 6, top: playerLayout.transportTop");
     expect(playerSource).toContain("styles.portraitMetadataActions");

@@ -279,13 +279,13 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
   const desiredCover = Math.min(contentWidth * 0.95, usableHeight * 0.44, MAX_COVER_SIZE);
   // Se os respiros grandes apertarem a capa, eles encolhem primeiro: a capa é
   // o elemento que o usuário quer ver sempre no mesmo tamanho.
-  const roomWithStack = (candidate: typeof stack) => candidate.progressVisualTop - coverY - (12 + metaHeight) * scale;
+  const roomWithStack = (candidate: typeof stack) => candidate.progressVisualTop - coverY - (12 + 36 + metaHeight) * scale;
   if (!compactLayout && roomWithStack(stack) < Math.min(desiredCover, contentWidth * 0.8)) {
     stack = buildStack(false);
   }
   // Ações e título dividem a primeira linha do mesmo bloco; só reservamos
   // o respiro sob a capa e a altura dos metadados.
-  const metaSlotHeight = (12 + metaHeight) * scale;
+  const metaSlotHeight = (12 + 36 + metaHeight) * scale;
   const roomForTopMeta = stack.progressVisualTop - coverY - metaSlotHeight;
   const useTopMeta = roomForTopMeta >= MIN_COVER_SIZE;
   const artworkRoom = Math.max(MIN_COVER_FLOOR, (useTopMeta ? roomForTopMeta : stack.metaVisualTop - coverY - 10 * scale));
@@ -294,7 +294,7 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
   // Em retrato, título e ações compartilham a primeira linha abaixo da capa.
   // O artista fica na linha seguinte; em layout compacto, o bloco usa a área
   // já reservada pela pilha para nunca sobrepor o progresso.
-  const metaTop = useTopMeta ? coverY + coverSize + 12 * scale : stack.metaTop;
+  const metaTop = useTopMeta ? coverY + coverSize + (12 + 36) * scale : stack.metaTop;
   const utilityActionsTop = metaTop;
 
   const headerTop = insets.top + 4 + PLAYER_PANEL_HEADER_OFFSET;
@@ -353,7 +353,7 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
 /** Linha de título/ações da coluna esquerda no modo paisagem (dp antes da escala). */
 const LANDSCAPE_META_HEIGHT = 36;
 /** Respiros lógicos entre as caixas da coluna esquerda no modo paisagem. */
-const LANDSCAPE_COVER_META_GAP = 12;
+const LANDSCAPE_COVER_META_GAP = 36;
 const LANDSCAPE_META_PROGRESS_GAP = 8;
 const LANDSCAPE_PROGRESS_TRANSPORT_GAP = 14;
 const LANDSCAPE_TRANSPORT_VOLUME_GAP = 8;
@@ -389,7 +389,7 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
   // tracinho de arraste que fica no meio do topo: quase encostado, com um
   // respiro pequeno. Em janelas estreitas ele recua para manter 250 dp úteis.
   const dragHandleRight = width / 2 + PLAYER_DRAG_HANDLE_WIDTH / 2;
-  const panelGap = 10 * scale;
+  const panelGap = 36 * scale;
   const panelLeft = Math.round(Math.max(
     contentLeft + 150,
     Math.min(panelRight - MIN_LANDSCAPE_PANEL_WIDTH, dragHandleRight + panelGap),
@@ -409,10 +409,10 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
   // Paisagem minimalista: centralizar a capa na metade esquerda, tanto
   // horizontalmente como no espaço vertical acima dos atalhos inferiores.
   const coverSize = Math.floor(Math.max(40, Math.min(columnWidth * 0.72, usableHeight * 0.58, 340)));
-  const coverX = Math.floor(columnLeft + (columnWidth - coverSize) / 2);
+  const coverX = Math.floor(columnLeft + (columnWidth - coverSize) / 2 - 10 * scale);
   const upperContentBottom = bottomActionsVisualTop - 38 * scale;
   const upperContentTop = insets.top + 8 * scale;
-  const coverY = Math.round(upperContentTop + Math.max(0, (upperContentBottom - upperContentTop - coverSize) / 2));
+  const coverY = Math.round(upperContentTop + Math.max(0, (upperContentBottom - upperContentTop - coverSize) / 2) + 10 * scale);
 
   const metaTop = coverY + coverSize + LANDSCAPE_COVER_META_GAP * scale;
   const progressTop = metaTop + (LANDSCAPE_META_HEIGHT + LANDSCAPE_META_PROGRESS_GAP) * scale;

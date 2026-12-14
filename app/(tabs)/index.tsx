@@ -9,7 +9,7 @@ import Constants from "expo-constants";
 import * as NavigationBar from "expo-navigation-bar";
 import { getSixMedia3Player, isIgnoringBatteryOptimizations, requestIgnoreBatteryOptimizations, useMedia3Status } from "@/lib/media3-player";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComponentProps } from "react";
 import {
   ActivityIndicator,
@@ -669,6 +669,12 @@ export default function HomeScreen() {
   const layoutWidth = resolvedPlayerFrame.width;
   const layoutHeight = resolvedPlayerFrame.height;
   const isLandscape = layoutWidth > layoutHeight;
+  useLayoutEffect(() => {
+    // If useWindowDimensions reports a rotation before the app root's next
+    // onLayout, discard only the previous-orientation measurement before paint.
+    // Same-orientation split-screen measurements remain authoritative.
+    setPlayerFrame((current) => current && ((current.width > current.height) !== (windowWidth > windowHeight)) ? null : current);
+  }, [windowHeight, windowWidth]);
   const layoutScale = getResponsiveLayoutScale(layoutWidth);
   // Uma única escala para texto, ícones, botões e espaçamento. Ela vem da
   // janela medida em dp, então aumentar a DPI do Android encolhe os controles
@@ -824,9 +830,9 @@ export default function HomeScreen() {
     setPlayerListMode((current) => (panel === "playlist" ? (current === "playlist" ? null : "playlist") : null));
   }, [isLandscape]);
 
-  useEffect(() => {
-    // Keep the collapsed sheet exactly one window below when the window is
-    // resized (split screen, rotation, pop-up view).
+  useLayoutEffect(() => {
+    // Keep the collapsed sheet exactly one window below before painting resized
+    // bounds, avoiding a one-frame flash of the library during rotation.
     if (!isExpandedRef.current) playerDismissOffset.value = playerLayout.height;
   }, [playerDismissOffset, playerLayout.height]);
 
@@ -2526,7 +2532,7 @@ export default function HomeScreen() {
               style={{ position: "absolute", top: Math.max(8, insets.top + 4), left: (layoutWidth - PLAYER_DRAG_HANDLE_WIDTH) / 2, width: PLAYER_DRAG_HANDLE_WIDTH, height: 5, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.58)", zIndex: 12 }}
             />
           )}
-          <Animated.View pointerEvents={panelUiVisible ? "auto" : "none"} style={[styles.playerPanelHeaderBar, { opacity: panelMode ? 1 : panelReveal, top: playerLayout.headerTop, height: playerLayout.headerHeight, left: desktopPanelLeft, right: desktopPanelRight, flexDirection: "row", alignItems: "center", justifyContent: isLandscape ? "space-between" : "flex-start", gap: isLandscape ? 10 : 6 }]}>
+          <Animated.View pointerEvents={panelUiVisible ? "auto" : "none"} style={[styles.playerPanelHeaderBar, { opacity: panelMode ? 1 : panelReveal, top: playerLayout.headerTop, height: playerLayout.headerHeight, left: isLandscape ? Math.max(insets.left, desktopPanelLeft - 36 * playerLayout.uiScale) : desktopPanelLeft, right: desktopPanelRight, flexDirection: "row", alignItems: "center", justifyContent: isLandscape ? "space-between" : "flex-start", gap: isLandscape ? 10 : 6 }]}>
             {!isLandscape && <View style={[styles.playerPanelHeaderCoverSlot, { height: playerLayout.headerHeight }]} />}
             {!isLandscape && <View style={styles.playerPanelHeaderText}>
                   <DpiScaledText numberOfLines={1} style={styles.playerPanelHeaderTitle}>{displayTrack.title}</DpiScaledText>
@@ -2543,20 +2549,20 @@ export default function HomeScreen() {
                     <DpiScaledText numberOfLines={1} style={{ color: "#fff", fontSize: 14, fontWeight: "800" }}>{activeTrack.title}</DpiScaledText>
                     <DpiScaledText numberOfLines={1} style={{ color: "rgba(255,255,255,0.62)", fontSize: 11, marginTop: 2 }}>{activeTrack.artist}</DpiScaledText>
                   </View>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                    <Pressable onPress={() => setPlayMode(cyclePlaybackMode)} hitSlop={6} accessibilityRole="button" accessibilityLabel={getPlaybackModeLabel(playMode)} accessibilityState={{ selected: playMode !== "off" }} style={[styles.playerPanelHeaderButton, { width: 32, height: 32 }]}>
+                  <Animated.View pointerEvents={landscapeControlsVisible ? "auto" : "none"} style={{ flexDirection: "row", alignItems: "center", gap: 10, opacity: landscapeControlsVisible ? 1 : 0 }}>
+                    <Pressable onPress={() => setPlayMode(cyclePlaybackMode)} hitSlop={6} accessibilityRole="button" accessibilityLabel={getPlaybackModeLabel(playMode)} accessibilityState={{ selected: playMode !== "off" }} style={[styles.playerPanelHeaderButton, { width: 32, height: 32, borderRadius: 0, backgroundColor: "transparent", borderWidth: 0 }]}>
                       <View style={styles.repeatIcon}>
                         <DpiScaledIcon name="repeat" size={18} color={playMode === "off" ? "#fff" : wallpaperTheme.accentText} />
                         {playMode === "repeat" && <DpiScaledText style={[styles.repeatOneBadge, { color: wallpaperTheme.accentText }]}>1</DpiScaledText>}
                       </View>
                     </Pressable>
-                    <Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={6} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} accessibilityState={{ selected: favoriteTrackIds.includes(activeTrack.id) }} style={[styles.playerPanelHeaderButton, { width: 32, height: 32 }]}>
+                    <Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={6} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} accessibilityState={{ selected: favoriteTrackIds.includes(activeTrack.id) }} style={[styles.playerPanelHeaderButton, { width: 32, height: 32, borderRadius: 0, backgroundColor: "transparent", borderWidth: 0 }]}>
                       <DpiScaledIcon name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={18} color="#fff" />
                     </Pressable>
-                    <Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={6} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={[styles.playerPanelHeaderButton, { width: 32, height: 32 }]}>
+                    <Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={6} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={[styles.playerPanelHeaderButton, { width: 32, height: 32, borderRadius: 0, backgroundColor: "transparent", borderWidth: 0 }]}>
                       <DpiScaledIcon name="more-vert" size={19} color="#fff" />
                     </Pressable>
-                  </View>
+                  </Animated.View>
                 </>
               ) : (
                 <>
@@ -2579,13 +2585,13 @@ export default function HomeScreen() {
               )}
             </View>
           </Animated.View>
-          {!panelMode && <View style={[styles.playerMetaBlock, { top: playerLayout.metaTop, left: isLandscape ? playerLayout.cover.x : playerLayout.cover.x, width: playerLayout.cover.size, alignItems: isLandscape ? "center" : "flex-start", zIndex: 4 }]}>
+          {!panelMode && <View style={[styles.playerMetaBlock, { top: playerLayout.metaTop, left: isLandscape ? playerLayout.cover.x : playerLayout.progressTrackLeft, width: isLandscape ? playerLayout.cover.size : Math.max(1, playerLayout.cover.size - (playerLayout.progressTrackLeft - playerLayout.cover.x)), alignItems: isLandscape ? "center" : "flex-start", zIndex: 4 }]}>
             {isLandscape ? <View style={[styles.playerMeta, { width: "100%", minWidth: 0, overflow: "hidden", alignItems: "center" }]}>
               <MarqueeTitle text={displayTrack.title} width={playerLayout.cover.size} color="#fff" fontSize={14} lineHeight={17} dpiScale={dpiScale} />
               <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={[styles.playerArtist, { width: "100%", flexShrink: 1, minWidth: 0, textAlign: "center", fontSize: 12, lineHeight: 15, marginTop: 2 }]}>{displayTrack.artist}</DpiScaledText>
             </View> : <View style={[styles.playerMeta, { width: "100%", minWidth: 0, overflow: "hidden", alignItems: "stretch" }]}>
               <View style={styles.portraitMetadataTitleRow}>
-                <MarqueeTitle key={`portrait-${displayTrack.id}-${playerLayout.cover.size}`} text={displayTrack.title} width={Math.max(1, playerLayout.cover.size - 92 * dpiScale)} color="#fff" fontSize={18} lineHeight={22} dpiScale={dpiScale} align="left" />
+                <MarqueeTitle key={`portrait-${displayTrack.id}-${playerLayout.cover.size}`} text={displayTrack.title} width={Math.max(1, playerLayout.cover.size - (playerLayout.progressTrackLeft - playerLayout.cover.x) - 92 * dpiScale)} color="#fff" fontSize={18} lineHeight={22} dpiScale={dpiScale} align="left" />
                 <View style={[styles.playerTrailingActions, styles.portraitMetadataActions]}>
                   <Pressable onPress={() => toggleFavorite(displayTrack)} style={({ pressed }) => [styles.playerUtilityButton, { width: 40 * dpiScale, height: 42 * dpiScale }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(displayTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} accessibilityState={{ selected: favoriteTrackIds.includes(displayTrack.id) }}>
                     <DpiScaledIcon name={favoriteTrackIds.includes(displayTrack.id) ? "star" : "star-border"} size={25} color="#fff" />
@@ -2663,6 +2669,7 @@ export default function HomeScreen() {
               clipTop={lyricsClipTop}
               clipBottom={lyricsClipBottom}
               stableViewportHeight={lyricsPanelHeight}
+              compactInsetLeft={Math.max(0, playerLayout.headerCover.x - desktopPanelLeft)}
               onSeek={seekToLyric}
               onInteraction={revealLyricsControls}
               currentTime={displayedCurrentTime}
