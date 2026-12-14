@@ -41,14 +41,14 @@ describe("round three fixes", () => {
     expect(player).toContain('{ openPlayer: false }');
   });
 
-  it("continues in ordinary background but stops when the user removes the task from Recents", () => {
+  it("preserves playback and queue when the user removes the task from Recents", () => {
     expect(serviceSource).toContain("override fun onTaskRemoved(rootIntent: Intent?)");
-    expect(serviceSource).toContain("Ir para outro app não chega aqui e continua permitindo áudio em segundo");
-    expect(serviceSource).toContain("notificationDismissed = true");
     const taskRemovedBody = serviceSource.slice(serviceSource.indexOf("override fun onTaskRemoved"), serviceSource.indexOf("override fun onDestroy"));
-    expect(taskRemovedBody).toContain("player.stop()");
-    expect(taskRemovedBody).toContain("player.clearMediaItems()");
-    expect(taskRemovedBody).toContain("stopSelf()");
+    expect(taskRemovedBody).toContain("persistPlaybackState");
+    expect(taskRemovedBody).not.toContain("player.stop()");
+    expect(taskRemovedBody).not.toContain("player.clearMediaItems()");
+    expect(taskRemovedBody).not.toContain("stopSelf()");
+    expect(taskRemovedBody).not.toContain("STOP_FOREGROUND_REMOVE");
   });
 
   it("reconciles the active native source when the app becomes active", () => {

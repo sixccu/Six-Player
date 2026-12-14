@@ -54,7 +54,8 @@ import { MarqueeTitle } from "@/components/marquee-title";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient as SvgLinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { getWallpaperTheme } from "@/lib/wallpaper-theme";
-import { APP_WALLPAPER_STORAGE_KEY, getWallpaperMediaType, parseStoredAppWallpaper, type AppWallpaper } from "@/lib/app-wallpaper";
+import { APP_WALLPAPER_STORAGE_KEY, getWallpaperMediaType, isAppOwnedWallpaperUri, isValidWallpaperVideoDuration, parseStoredAppWallpaper, type AppWallpaper } from "@/lib/app-wallpaper";
+import { ArtworkVariantCache } from "@/lib/artwork-variants";
 import { getCoverSwipeAction, isHorizontalCoverSwipe, isVerticalCoverSwipe } from "@/lib/cover-swipe-action";
 import { formatPlaybackSpeed, normalizePlaybackSpeed, playbackSpeedFromOffset, playbackSpeedProgress } from "@/lib/playback-speed";
 import { applyPlaybackRateWithPitchShift } from "@/lib/playback-rate";
@@ -68,7 +69,11 @@ import { computeDesktopPlayerLayout, computePlayerLayout, getResponsiveFolderCar
 import { createTrashedEntry, parseStoredTrash, type TrashedEntry } from "@/lib/trash";
 import { deleteMediaLibraryAssets } from "@/lib/media-library-deletion";
 import { parseTrackMetadata } from "@/lib/track-metadata";
+import { readVideoDurationMs } from "@/lib/wallpaper-video-duration";
 
+const artworkVariantCache = new ArtworkVariantCache(24, 2, (uri) => {
+  void FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
+});
 
 const DpiScaleContext = createContext(1);
 
@@ -706,8 +711,7 @@ export default function HomeScreen() {
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [performanceEnabled, setPerformanceEnabled] = useState(false);
   const [performanceDragActive, setPerformanceDragActive] = useState(false);
-  const [performanceCoverUri, setPerformanceCoverUri] = useState<string | null>(null);
-  const performanceCoverCacheRef = useRef(new Map<string, string>());
+  const [performanceCover, setPerformanceCover] = useState<{ key: string; uri: string } | null>(null);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [resumeStateLoaded, setResumeStateLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -751,6 +755,7 @@ export default function HomeScreen() {
   const playModeRef = useRef<PlaybackMode>("off");
   playModeRef.current = playMode;
   const nativeQueueTracksRef = useRef<Track[]>([]);
+  const nativeQueueSourceTracksRef = useRef<Track[]>([]);
   const nativeQueueConfiguredRef = useRef(false);
   const [landscapePanel, setLandscapePanel] = useState<"lyrics" | "playlist">("lyrics");
   const panelMode = !isLandscape && (showLyrics || Boolean(playerListMode));
@@ -1118,7 +1123,7 @@ export default function HomeScreen() {
   const playTrackRef = useRef<(track: Track, options?: PlayTrackOptions) => void>(() => undefined);
   const playbackResumeRef = useRef<PlaybackResume | null>(null);
   const restoredPlaybackRef = useRef(false);
-  const configureNativeQueueRef = useRef<(track: Track, resolvedUri: string, mode: PlaybackMode, options?: { autoPlay?: boolean; startPosition?: number }) => Promise<boolean>>(async () => false);
+  const configureNativeQueueRef = useRef<(track: Track, resolvedUri: string, mode: PlaybackMode, options?: { autoPlay?: boolean; startPosition?: number; queueSnapshot?: Track[] }) => Promise<boolean>>(async () => false);
   const backgroundPlaybackIntentRef = useRef(false);
   statusRef.current = status;
   activeTrackRef.current = activeTrack;
@@ -1186,30 +1191,38 @@ export default function HomeScreen() {
     });
   }, []);
 
+  const artworkTrack = pendingMiniTrack ?? activeTrack;
+  const artworkTrackId = artworkTrack?.id;
+  const artworkSourceUri = artworkTrack?.coverUri;
+
   useEffect(() => {
-    const sourceUri = (pendingMiniTrack ?? activeTrack)?.coverUri;
-    if (!performanceEnabled || !sourceUri) {
-      setPerformanceCoverUri(null);
+    const sourceUri = artworkSourceUri;
+    const trackId = artworkTrackId;
+    if (!sourceUri || !trackId) {
+      setPerformanceCover(null);
       return;
     }
     let cancelled = false;
-    const cached = performanceCoverCacheRef.current.get(sourceUri);
-    if (cached) {
-      setPerformanceCoverUri(cached);
-      return;
-    }
-    setPerformanceCoverUri(null);
-    void ImageManipulator.manipulateAsync(sourceUri, [], {
-      compress: 0.9,
-      format: ImageManipulator.SaveFormat.JPEG,
-    }).then((result) => {
-      performanceCoverCacheRef.current.set(sourceUri, result.uri);
-      if (!cancelled) setPerformanceCoverUri(result.uri);
-    }).catch(() => {
-      if (!cancelled) setPerformanceCoverUri(sourceUri);
+    const quality = performanceEnabled ? 90 : 100;
+    const key = artworkVariantCache.makeKey(trackId, sourceUri, quality);
+    setPerformanceCover(null);
+    const request = artworkVariantCache.request(trackId, sourceUri, quality, async () => {
+      const result = await ImageManipulator.manipulateAsync(sourceUri, [], {
+        compress: quality / 100,
+        format: ImageManipulator.SaveFormat.JPEG,
+      });
+      return result.uri;
     });
-    return () => { cancelled = true; };
-  }, [activeTrack?.coverUri, activeTrack?.id, pendingMiniTrack?.coverUri, pendingMiniTrack?.id, performanceEnabled]);
+    void request.result.then((uri) => {
+      if (!cancelled) setPerformanceCover({ key, uri });
+    }).catch(() => {
+      if (!cancelled) setPerformanceCover({ key, uri: sourceUri });
+    });
+    return () => {
+      cancelled = true;
+      request.cancel();
+    };
+  }, [artworkSourceUri, artworkTrackId, performanceEnabled]);
 
   useEffect(() => {
     void AsyncStorage.setItem("one.favoriteTrackIds.v1", JSON.stringify(favoriteTrackIds)).catch(() => undefined);
@@ -1222,7 +1235,8 @@ export default function HomeScreen() {
         const stored = await AsyncStorage.getItem(APP_WALLPAPER_STORAGE_KEY);
         let wallpaper = parseStoredAppWallpaper(stored);
         if (wallpaper) {
-          const info = await FileSystem.getInfoAsync(wallpaper.uri).catch(() => null);
+          const isOwned = isAppOwnedWallpaperUri(wallpaper.uri, FileSystem.documentDirectory);
+          const info = isOwned ? await FileSystem.getInfoAsync(wallpaper.uri).catch(() => null) : null;
           if (!info?.exists) wallpaper = null;
         }
         if (cancelled) return;
@@ -1260,6 +1274,7 @@ export default function HomeScreen() {
   const seekPreviewFrameRef = useRef<number | null>(null);
   const seekCommitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playbackTransitionRef = useRef(false);
+  const pendingModeQueueSyncRef = useRef(false);
   const audioSourceTrackRef = useRef<Track | null>(null);
   const skipRef = useRef<(direction: 1 | -1, openPlayer?: boolean) => void>(() => undefined);
 
@@ -1369,13 +1384,21 @@ export default function HomeScreen() {
   }, [audioPlayer]);
 
   useEffect(() => {
-    const current = activeTrackRef.current;
+    const currentStatus = statusRef.current;
+    const nativeIndex = Number((currentStatus as (typeof currentStatus & { mediaItemIndex?: number }) | null)?.mediaItemIndex);
+    const nativeTrack = Number.isInteger(nativeIndex) && nativeIndex >= 0 ? nativeQueueTracksRef.current[nativeIndex] : undefined;
+    const current = nativeTrack ?? activeTrackRef.current;
     // Trocar o modo remonta a fila sem reiniciar a música e sem disparar o
     // play quando ela estava pausada.
     if (current?.uri && nativeQueueConfiguredRef.current) {
+      if (playbackTransitionRef.current) {
+        pendingModeQueueSyncRef.current = true;
+        return;
+      }
       void configureNativeQueueRef.current(current, current.uri, playMode, {
-        autoPlay: backgroundPlaybackIntentRef.current || statusRef.current?.playing === true,
-        startPosition: statusRef.current?.currentTime ?? 0,
+        autoPlay: currentStatus?.isLoaded ? currentStatus.playing : backgroundPlaybackIntentRef.current,
+        startPosition: currentStatus?.currentTime ?? 0,
+        queueSnapshot: nativeQueueSourceTracksRef.current.slice(),
       });
     }
   }, [playMode]);
@@ -1757,7 +1780,11 @@ export default function HomeScreen() {
     try {
       const type = getWallpaperMediaType(asset);
       if (!type) {
-        if (showErrors) Alert.alert("Formato não reconhecido", "Escolha uma imagem compatível para usar como wallpaper.");
+        if (showErrors) Alert.alert("Formato não reconhecido", "Escolha uma imagem ou um vídeo compatível de até 15 segundos.");
+        return false;
+      }
+      if (type === "video" && asset.duration != null && !isValidWallpaperVideoDuration(asset.duration)) {
+        if (showErrors) Alert.alert("Vídeo muito longo", "O wallpaper de vídeo deve ter duração maior que zero e no máximo 15 segundos.");
         return false;
       }
 
@@ -1770,7 +1797,7 @@ export default function HomeScreen() {
       const directoryInfo = await FileSystem.getInfoAsync(wallpaperDirectory).catch(() => null);
       if (!directoryInfo?.exists) await FileSystem.makeDirectoryAsync(wallpaperDirectory, { intermediates: true });
 
-      const extensionFromAsset = `${asset.fileName ?? ""} ${asset.uri}`.match(/\.(avif|heic|heif|png|jpe?g|webp|gif|bmp)(?:[?#\s]|$)/i)?.[1]?.toLowerCase();
+      const extensionFromAsset = `${asset.fileName ?? ""} ${asset.uri}`.match(/\.(avif|heic|heif|png|jpe?g|webp|gif|bmp|mp4|mov|m4v|3gp|webm|mkv)(?:[?#\s]|$)/i)?.[1]?.toLowerCase();
       const extensionByMime: Record<string, string> = {
         "image/jpeg": "jpg",
         "image/png": "png",
@@ -1778,26 +1805,43 @@ export default function HomeScreen() {
         "image/heic": "heic",
         "image/heif": "heif",
         "image/avif": "avif",
+        "video/mp4": "mp4",
+        "video/quicktime": "mov",
+        "video/webm": "webm",
       };
-      const extension = extensionFromAsset ?? (asset.mimeType ? extensionByMime[asset.mimeType.toLowerCase()] : undefined) ?? "jpg";
+      const extension = extensionFromAsset ?? (asset.mimeType ? extensionByMime[asset.mimeType.toLowerCase()] : undefined) ?? (type === "video" ? "mp4" : "jpg");
       copiedUri = `${wallpaperDirectory}user-wallpaper-${Date.now()}.${extension}`;
       await FileSystem.copyAsync({ from: asset.uri, to: copiedUri });
 
-      const nextWallpaper: AppWallpaper = { type, uri: copiedUri };
+      const durationMs = type === "video" ? await readVideoDurationMs(copiedUri) : undefined;
+      if (type === "video" && !isValidWallpaperVideoDuration(durationMs)) {
+        throw new Error("WALLPAPER_VIDEO_DURATION_INVALID");
+      }
+      const nextWallpaper: AppWallpaper = type === "video"
+        ? { type, uri: copiedUri, durationMs: durationMs! }
+        : { type, uri: copiedUri };
       await AsyncStorage.setItem(APP_WALLPAPER_STORAGE_KEY, JSON.stringify(nextWallpaper));
       const previousUri = appWallpaperRef.current?.uri;
       appWallpaperRef.current = nextWallpaper;
       failedWallpaperUrisRef.current.delete(copiedUri);
       setAppWallpaper(nextWallpaper);
       setSettingsOpen(false);
-      if (previousUri?.startsWith(wallpaperDirectory)) {
+      if (previousUri && isAppOwnedWallpaperUri(previousUri, documentsDirectory)) {
         void FileSystem.deleteAsync(previousUri, { idempotent: true }).catch(() => undefined);
       }
       return true;
     } catch (error) {
       if (copiedUri) void FileSystem.deleteAsync(copiedUri, { idempotent: true }).catch(() => undefined);
       console.warn("Could not copy the selected wallpaper into app storage:", error);
-      if (showErrors) Alert.alert("Não foi possível definir o wallpaper", "Tente escolher outra imagem compatível.");
+      if (showErrors) {
+        const invalidVideoDuration = error instanceof Error && error.message === "WALLPAPER_VIDEO_DURATION_INVALID";
+        Alert.alert(
+          invalidVideoDuration ? "Vídeo não aceito" : "Não foi possível definir o wallpaper",
+          invalidVideoDuration
+            ? "O wallpaper de vídeo deve ter duração maior que zero e no máximo 15 segundos. O arquivo original não foi alterado."
+            : "Tente escolher uma imagem compatível ou um vídeo de até 15 segundos.",
+        );
+      }
       return false;
     }
   }
@@ -1811,9 +1855,10 @@ export default function HomeScreen() {
     wallpaperPickerActiveRef.current = true;
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
+        mediaTypes: ["images", "videos"],
         allowsEditing: false,
-        quality: 0.85,
+        quality: 1,
+        videoMaxDuration: 15,
       });
       if (!result.canceled && result.assets[0]) await saveAppWallpaperAsset(result.assets[0]);
     } catch (error) {
@@ -1829,16 +1874,23 @@ export default function HomeScreen() {
     failedWallpaperUrisRef.current.add(uri);
     appWallpaperRef.current = null;
     setAppWallpaper(null);
-    Alert.alert("Wallpaper não exibido", "A mídia foi mantida no dispositivo. Tente selecioná-la novamente ou escolha outro arquivo.");
+    void AsyncStorage.removeItem(APP_WALLPAPER_STORAGE_KEY).catch(() => undefined);
+    if (isAppOwnedWallpaperUri(uri, FileSystem.documentDirectory)) {
+      void FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
+    }
+    Alert.alert("Wallpaper não exibido", "A cópia inválida do app foi descartada; o arquivo original no dispositivo não foi alterado. Escolha outro arquivo.");
   }
 
   async function removeAppWallpaper() {
     try {
       await AsyncStorage.removeItem(APP_WALLPAPER_STORAGE_KEY);
       const previousUri = appWallpaper?.uri;
+      appWallpaperRef.current = null;
       setAppWallpaper(null);
       setSettingsOpen(false);
-      if (previousUri) void FileSystem.deleteAsync(previousUri, { idempotent: true }).catch(() => undefined);
+      if (isAppOwnedWallpaperUri(previousUri, FileSystem.documentDirectory)) {
+        void FileSystem.deleteAsync(previousUri!, { idempotent: true }).catch(() => undefined);
+      }
     } catch {
       Alert.alert("Não foi possível remover", "Tente novamente para remover o wallpaper.");
     }
@@ -1857,8 +1909,8 @@ export default function HomeScreen() {
     });
   }
 
-  // A capa e o título vão para a notificação/tela de bloqueio direto na
-  // MediaSession. O Media3 mantém a reprodução enquanto troca só a metadata.
+  // Metadados e capa vão direto à MediaSession; o Media3 mantém a reprodução
+  // enquanto a tela atualiza título, artista, álbum ou capa.
   const syncMediaControlMetadata = useCallback((track: Track, _duration = 0) => {
     if (Platform.OS === "web") return;
     // Uma capa descoberta depois da troca não pode sobrescrever a faixa atual.
@@ -1868,6 +1920,7 @@ export default function HomeScreen() {
       mediaId: track.id,
       title: track.title,
       artist: track.artist,
+      album: track.album ?? "",
       artwork: track.coverUri ?? "",
     }).catch(() => undefined);
   }, [audioPlayer]);
@@ -1918,18 +1971,21 @@ export default function HomeScreen() {
     if (!audioPlayer.available) return false;
     const sourceTracks = options.queueSnapshot?.length ? options.queueSnapshot : (selectedFolderRef.current?.tracks ?? tracksRef.current).length > 0 ? (selectedFolderRef.current?.tracks ?? tracksRef.current) : [track];
     const playlistTracks = sourceTracks.map((item) => item.id === track.id ? { ...item, uri: resolvedUri } : item).filter((item) => typeof item.uri === "string" && item.uri.length > 0);
-    // Keep the full queue in every mode so MediaSession always advertises the
-    // next/previous controls. REPEAT_MODE_OFF still advances normally and only
-    // stops after the final queued item; it does not repeat the playlist.
-    const queueTracks = playlistTracks;
-    const startIndex = Math.max(0, queueTracks.findIndex((item) => item.id === track.id));
-    const nativeRepeatMode = mode === "repeat" ? 1 : mode === "auto" ? 2 : 0;
+    const matchedIndex = playlistTracks.findIndex((item) => item.id === track.id);
+    const validPlaylist = matchedIndex >= 0 ? playlistTracks : [{ ...track, uri: resolvedUri }];
+    const selectedIndex = matchedIndex >= 0 ? matchedIndex : 0;
+    // Single-track mode installs only the selected item. Auto installs the
+    // remaining folder queue once; repeat loops the current item in Media3.
+    const queueTracks = mode === "off" ? [validPlaylist[selectedIndex]] : validPlaylist;
+    const startIndex = mode === "off" ? 0 : selectedIndex;
+    const nativeRepeatMode = mode === "repeat" ? 1 : 0;
+    nativeQueueSourceTracksRef.current = validPlaylist;
     nativeQueueTracksRef.current = queueTracks;
     nativeQueueConfiguredRef.current = true;
     // A chamada antiga era `void audioPlayer.setNativeQueue(...)`; agora ela
     // é aguardada para impedir que duas trocas de pasta ocorram juntas.
     return audioPlayer.setNativeQueue(
-      JSON.stringify(queueTracks.map((item) => ({ id: item.id, uri: item.uri, title: item.title, artist: item.artist, album: "Six Player", artwork: item.coverUri ?? "" }))),
+      JSON.stringify(queueTracks.map((item) => ({ id: item.id, uri: item.uri, title: item.title, artist: item.artist, album: item.album ?? "", artwork: item.coverUri ?? "", playbackMode: mode }))),
       startIndex,
       nativeRepeatMode,
       { autoPlay: options.autoPlay !== false, startPosition: options.startPosition ?? 0 },
@@ -2027,6 +2083,16 @@ export default function HomeScreen() {
       }
       debugMediaControl(`track active id=${nextTrack.id} playing=${statusRef.current?.playing ?? false} position=${statusRef.current?.currentTime ?? 0} duration=${audioPlayer.duration || nextTrack.duration || 0}`);
 
+      if (pendingModeQueueSyncRef.current && isCurrentOperation()) {
+        pendingModeQueueSyncRef.current = false;
+        const currentStatus = audioPlayer.currentStatus ?? statusRef.current;
+        void configureNativeQueueRef.current(nextTrack, nextTrack.uri, playModeRef.current, {
+          autoPlay: currentStatus?.isLoaded ? currentStatus.playing : shouldPlay,
+          startPosition: currentStatus?.currentTime ?? 0,
+          queueSnapshot: nativeQueueSourceTracksRef.current.slice(),
+        });
+      }
+
       const coverUri = await coverPromise;
       if (!isCurrentOperation()) return;
       if (coverUri) {
@@ -2073,7 +2139,7 @@ export default function HomeScreen() {
     // Use the ref here: during a remote skip React may still render the old
     // track for one frame and must not publish its artwork back to Android.
     syncMediaControlMetadata(mediaTrack, currentPlaybackDuration || mediaTrack.duration || 0);
-  }, [activeTrack, activeTrack?.id, activeTrack?.title, activeTrack?.artist, activeTrack?.coverUri, currentPlaybackDuration, status?.isLoaded, syncMediaControlMetadata]);
+  }, [activeTrack, activeTrack?.id, activeTrack?.title, activeTrack?.artist, activeTrack?.album, activeTrack?.coverUri, currentPlaybackDuration, status?.isLoaded, syncMediaControlMetadata]);
 
   togglePlayRef.current = useCallback(() => {
     if (!activeTrack) return;
@@ -2201,13 +2267,22 @@ export default function HomeScreen() {
   const activeCover = useMemo(
     () => {
       const coverUri = pendingMiniTrack ? pendingMiniTrack.coverUri : activeTrack?.coverUri;
-      const displayUri = performanceEnabled && performanceCoverUri ? performanceCoverUri : coverUri;
+      const trackId = pendingMiniTrack?.id ?? activeTrack?.id;
+      const quality = performanceEnabled ? 90 : 100;
+      const expectedKey = trackId && coverUri ? artworkVariantCache.makeKey(trackId, coverUri, quality) : "";
+      const displayUri = performanceCover?.key === expectedKey ? performanceCover.uri : coverUri;
       return displayUri ? { uri: displayUri } : USER_LOGO;
     },
-    [activeTrack?.coverUri, pendingMiniTrack, performanceEnabled, performanceCoverUri],
+    [activeTrack?.coverUri, activeTrack?.id, pendingMiniTrack, performanceEnabled, performanceCover],
   );
   const miniTrack = pendingMiniTrack ?? activeTrack;
   const displayTrack = pendingMiniTrack ?? activeTrack!;
+  const displayTrackVariantKey = displayTrack.coverUri
+    ? artworkVariantCache.makeKey(displayTrack.id, displayTrack.coverUri, performanceEnabled ? 90 : 100)
+    : "";
+  const displayTrackCoverUri = performanceCover?.key === displayTrackVariantKey
+    ? performanceCover.uri
+    : displayTrack.coverUri ?? APP_LOGO_URI;
   useEffect(() => {
     const uri = activeTrack?.coverUri;
     if (!uri) return;
@@ -2565,7 +2640,7 @@ export default function HomeScreen() {
           {Platform.OS === "android" ? (
             <SpicyDynamicBackground
               style={StyleSheet.absoluteFillObject}
-              coverUri={performanceEnabled && performanceCoverUri ? performanceCoverUri : displayTrack.coverUri ?? APP_LOGO_URI}
+              coverUri={displayTrackCoverUri}
               isPlaying={visualPlaying}
               animationEnabled={isExpanded && appState === "active" && !(performanceEnabled && performanceDragActive)}
             />

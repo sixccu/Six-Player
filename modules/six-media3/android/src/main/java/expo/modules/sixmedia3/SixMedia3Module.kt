@@ -265,7 +265,7 @@ class SixMedia3Module : Module() {
      * Atualiza título, artista e capa do item em reprodução (a capa costuma
      * ser lida do arquivo depois que a música já começou a tocar).
      */
-    AsyncFunction("updateMetadata") { title: String, artist: String, artwork: String, mediaId: String, promise: Promise ->
+    AsyncFunction("updateMetadata") { title: String, artist: String, album: String, artwork: String, mediaId: String, promise: Promise ->
       runOnMain {
         val player = controller
         if (player == null || player.mediaItemCount == 0) {
@@ -285,6 +285,7 @@ class SixMedia3Module : Module() {
           val metadata = item.mediaMetadata.buildUpon()
             .setTitle(title)
             .setArtist(artist)
+            .setAlbumTitle(album)
             .apply {
               val artworkUri = if (artwork.isNotEmpty()) Uri.parse(artwork) else fallbackArtworkUri()
               setArtworkUri(artworkUri)
@@ -522,6 +523,7 @@ class SixMedia3Module : Module() {
         .setTitle(entry.optString("title"))
         .setArtist(entry.optString("artist"))
         .setAlbumTitle(entry.optString("album"))
+        .setExtras(Bundle().apply { putString(SixPlaybackService.PLAYBACK_MODE_EXTRA, entry.optString("playbackMode", "off")) })
         .setIsBrowsable(false)
         .setIsPlayable(true)
         .apply {

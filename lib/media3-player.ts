@@ -64,7 +64,7 @@ type SixMedia3NativeModule = {
   setRepeatMode(mode: number): Promise<boolean>;
   skipToNext(): Promise<boolean>;
   skipToPrevious(): Promise<boolean>;
-  updateMetadata(title: string, artist: string, artwork: string, mediaId: string): Promise<boolean>;
+  updateMetadata(title: string, artist: string, album: string, artwork: string, mediaId: string): Promise<boolean>;
   getStatus(): Promise<NativeStatusPayload>;
   setAudioSamplingEnabled(enabled: boolean): Promise<boolean>;
   setProgressUpdatesEnabled(enabled: boolean): Promise<boolean>;
@@ -256,10 +256,10 @@ export class SixMedia3Player {
     await nativeModule.seekTo(target).catch(() => undefined);
   }
 
-  async updateMetadata(metadata: { title: string; artist: string; artwork?: string; mediaId?: string }): Promise<void> {
+  async updateMetadata(metadata: { title: string; artist: string; album?: string; artwork?: string; mediaId?: string }): Promise<void> {
     if (!nativeModule) return;
     await nativeModule
-      .updateMetadata(metadata.title, metadata.artist, metadata.artwork ?? "", metadata.mediaId ?? "")
+      .updateMetadata(metadata.title, metadata.artist, metadata.album ?? "", metadata.artwork ?? "", metadata.mediaId ?? "")
       .catch(() => undefined);
   }
 

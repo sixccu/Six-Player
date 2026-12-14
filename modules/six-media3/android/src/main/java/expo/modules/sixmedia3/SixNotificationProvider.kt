@@ -14,6 +14,7 @@ import android.graphics.RectF
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import java.security.MessageDigest
 import androidx.core.app.NotificationCompat
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -54,8 +55,8 @@ class SixNotificationProvider(private val service: SixPlaybackService) : MediaNo
       .setSmallIcon(R.drawable.ic_notification_app)
       .setContentTitle(metadata.title?.toString().orEmpty().ifEmpty { "Six Player" })
       .setContentText(metadata.artist?.toString().orEmpty())
-      .setSubText(metadata.albumTitle?.toString())
-      .setLargeIcon(loadArtwork(metadata))
+      .setSubText(notificationSubText(metadata, player.repeatMode, player.mediaItemCount))
+      .setLargeIcon(loadArtwork(metadata, player.currentMediaItem?.mediaId.orEmpty()))
       .setContentIntent(contentIntent())
       .setShowWhen(false)
       .setOnlyAlertOnce(true)
@@ -126,8 +127,32 @@ class SixNotificationProvider(private val service: SixPlaybackService) : MediaNo
    * reduzido a 288 px porque a notificação nunca mostra mais que isso e
    * bitmaps grandes demais estouram o limite do Binder.
    */
-  private fun loadArtwork(metadata: MediaMetadata): Bitmap? {
-    val key = metadata.artworkUri?.toString() ?: metadata.artworkData?.contentHashCode()?.toString() ?: "none"
+  private fun notificationSubText(metadata: MediaMetadata, repeatMode: Int, queueSize: Int): String {
+    val explicitMode = metadata.extras?.getString(SixPlaybackService.PLAYBACK_MODE_EXTRA)
+    val modeLabel = when (explicitMode) {
+      "repeat" -> "Repetir faixa atual"
+      "auto" -> "Percorrer a fila uma vez"
+      "off" -> "Tocar apenas esta faixa"
+      else -> when {
+        repeatMode == Player.REPEAT_MODE_ONE -> "Repetir faixa atual"
+        queueSize > 1 -> "Percorrer a fila uma vez"
+        else -> "Tocar apenas esta faixa"
+      }
+    }
+    return listOfNotNull(metadata.albumTitle?.toString()?.takeIf { it.isNotBlank() }, modeLabel).joinToString(" • ")
+  }
+
+  /** Forces a URI reread when a metadata update reuses the same artwork path. */
+  fun invalidateCachedArtwork() {
+    cachedArtworkKey = null
+    cachedArtwork = null
+  }
+
+  private fun loadArtwork(metadata: MediaMetadata, mediaId: String): Bitmap? {
+    val dataHash = metadata.artworkData?.let { data ->
+      MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { byte -> "%02x".format(byte.toInt() and 0xFF) }
+    } ?: "no-data"
+    val key = listOf(mediaId, metadata.artworkUri?.toString().orEmpty(), dataHash).joinToString("|")
     if (key == cachedArtworkKey) return cachedArtwork
     val bitmap = decodeArtwork(metadata)?.let(::scaleForNotification)
     cachedArtworkKey = key

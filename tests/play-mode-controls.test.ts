@@ -13,32 +13,31 @@ describe("play mode controls", () => {
     expect(playerSource).toContain("getNextQueueIndex(safeIndex, availableTracks.length, direction, false)");
   });
 
-  it("repeats only in repeat mode, advances only in auto mode, and stops in off mode", () => {
+  it("plays one selected track, traverses the queue once, or repeats the current track", () => {
     expect(getTrackEndAction("off", true)).toBe("stop");
     expect(getTrackEndAction("off", false)).toBe("stop");
     expect(getTrackEndAction("auto", true)).toBe("next");
-    // "auto" toca a playlist inteira em loop: a última faixa volta para a primeira.
-    expect(getTrackEndAction("auto", false)).toBe("next");
+    expect(getTrackEndAction("auto", false)).toBe("stop");
     expect(getTrackEndAction("repeat", true)).toBe("repeat");
     expect(getTrackEndAction("repeat", false)).toBe("repeat");
-    expect(playerSource).toContain("const nativeRepeatMode = mode === \"repeat\" ? 1 : mode === \"auto\" ? 2 : 0;");
-    expect(playerSource).toContain("const queueTracks = playlistTracks;");
-    expect(playerSource).toContain("Keep the full queue in every mode so MediaSession always advertises the");
-    expect(playerSource).toContain("REPEAT_MODE_OFF still advances normally");
+    expect(playerSource).toContain('const queueTracks = mode === "off" ? [validPlaylist[selectedIndex]] : validPlaylist;');
+    expect(playerSource).toContain('const nativeRepeatMode = mode === "repeat" ? 1 : 0;');
     expect(playerSource).toContain('<DpiScaledIcon name="repeat" size={19}');
     expect(playerSource).toContain('{playMode === "repeat" && <DpiScaledText style={[styles.repeatOneBadge');
     expect(playerSource).toContain(">1</DpiScaledText>");
     expect(playerSource).toContain("setPlayMode(cyclePlaybackMode)");
+    expect(playerSource).toContain("nativeQueueSourceTracksRef.current = validPlaylist;");
+    expect(playerSource).toContain("pendingModeQueueSyncRef.current = true;");
     expect(playerSource).toContain("accessibilityLabel={getPlaybackModeLabel(playMode)}");
     expect(playerSource.indexOf("setPlayMode(cyclePlaybackMode)")).toBeLessThan(playerSource.indexOf('accessibilityLabel="Favoritar faixa"'));
   });
 
-  it("cycles off → playlist next → repeat current track → off", () => {
+  it("cycles off → queue once → repeat current track → off", () => {
     expect(cyclePlaybackMode("off")).toBe("auto");
     expect(cyclePlaybackMode("auto")).toBe("repeat");
     expect(cyclePlaybackMode("repeat")).toBe("off");
     expect(getTrackEndAction(cyclePlaybackMode("off"), true)).toBe("next");
-    expect(getTrackEndAction(cyclePlaybackMode("off"), false)).toBe("next");
+    expect(getTrackEndAction(cyclePlaybackMode("off"), false)).toBe("stop");
     expect(getTrackEndAction(cyclePlaybackMode("auto"), true)).toBe("repeat");
   });
 
@@ -48,9 +47,9 @@ describe("play mode controls", () => {
     expect(playerSource).toContain("options.resumePosition && playbackResumeRef.current?.trackId === track.id");
   });
 
-  it("delegates repeat and automatic next to the native Media3 queue", () => {
+  it("delegates queue and current-track repeat to the native Media3 player", () => {
     expect(playerSource).toContain("setNativeQueue");
-    expect(playerSource).toContain("const nativeRepeatMode = mode === \"repeat\" ? 1 : mode === \"auto\" ? 2 : 0;");
+    expect(playerSource).toContain('const nativeRepeatMode = mode === "repeat" ? 1 : 0;');
     expect(playerSource).toContain("nativeQueueConfiguredRef.current = true;");
     expect(playerSource).not.toContain("finishTrackRef");
   });

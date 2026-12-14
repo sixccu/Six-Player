@@ -38,18 +38,20 @@ describe("Media3 playback engine", () => {
     expect(serviceSource).toContain("ExoPlayer.Builder(this)");
     expect(serviceSource).toContain("setHandleAudioBecomingNoisy(true)");
     expect(serviceSource).toContain("setWakeMode(C.WAKE_MODE_LOCAL)");
-    expect(serviceSource).toContain("setMediaNotificationProvider(SixNotificationProvider(this))");
+    expect(serviceSource).toContain("val provider = SixNotificationProvider(this)");
+    expect(serviceSource).toContain("setMediaNotificationProvider(provider)");
     expect(serviceSource).not.toContain("DefaultMediaNotificationProvider");
     expect(serviceSource).toContain("MediaSession.Builder(this, player)");
     expect(serviceSource).toContain("override fun onGetSession(");
     expect(serviceSource).toContain("player.release()");
-    // Só a remoção explícita dos recentes para o serviço; segundo plano normal segue ativo.
-    expect(serviceSource).toContain("Remover explicitamente a tarefa dos recentes encerra a sessão.");
+    // Remover a Activity dos recentes não é um comando de parada do serviço.
+    expect(serviceSource).toContain("Remover o cartão da Activity dos recentes não é um comando de parada.");
     expect(serviceSource).toContain("return START_STICKY");
     expect(serviceSource).toContain("restorePlaybackState(player)");
     expect(serviceSource).toContain("persistPlaybackState(player)");
-    // O serviço pode ser recriado pelo Android (START_STICKY); a fila volta
-    // pausada para a música nunca começar sozinha com o app fechado.
+    // START_STICKY é um pedido ao Android, não uma garantia de recriação.
+    expect(serviceSource).toContain("A política do sistema pode ignorar o pedido");
+    expect(serviceSource).not.toContain("deve ser recriado em vez de perder a fila");
     expect(serviceSource).not.toContain("KEY_PLAY_WHEN_READY");
     expect(serviceSource).toContain("player.playWhenReady = false");
     const restoreBody = serviceSource.slice(serviceSource.indexOf("private fun restorePlaybackState"), serviceSource.indexOf("private fun buildSessionActivity"));
@@ -57,9 +59,11 @@ describe("Media3 playback engine", () => {
     expect(restoreBody).toContain("player.prepare()");
     expect(moduleManifest).toContain('android:process=":playback"');
     const taskRemovedBody = serviceSource.slice(serviceSource.indexOf("override fun onTaskRemoved"), serviceSource.indexOf("override fun onDestroy"));
-    expect(taskRemovedBody).toContain("stopSelf()");
-    expect(taskRemovedBody).toContain("player.stop()");
-    expect(taskRemovedBody).toContain("player.clearMediaItems()");
+    expect(taskRemovedBody).toContain("persistPlaybackState");
+    expect(taskRemovedBody).not.toContain("stopSelf()");
+    expect(taskRemovedBody).not.toContain("player.stop()");
+    expect(taskRemovedBody).not.toContain("player.clearMediaItems()");
+    expect(taskRemovedBody).not.toContain("STOP_FOREGROUND_REMOVE");
   });
 
   it("uses Player-derived playback controls and keeps favorite/close in the overflow slot", () => {
@@ -90,7 +94,12 @@ describe("Media3 playback engine", () => {
   it("builds a media notification with artwork and the five visible actions", () => {
     expect(notificationProviderSource).toContain("MediaNotification.Provider");
     expect(notificationProviderSource).toContain("MediaStyleNotificationHelper.MediaStyle(mediaSession).setShowActionsInCompactView(0, 1, 2)");
-    expect(notificationProviderSource).toContain(".setLargeIcon(loadArtwork(metadata))");
+    expect(notificationProviderSource).toContain(".setLargeIcon(loadArtwork(metadata, player.currentMediaItem?.mediaId.orEmpty()))");
+    expect(notificationProviderSource).toContain("MessageDigest.getInstance(\"SHA-256\")");
+    expect(notificationProviderSource).toContain("notificationSubText(metadata, player.repeatMode, player.mediaItemCount)");
+    expect(notificationProviderSource).toContain('"auto" -> "Percorrer a fila uma vez"');
+    expect(notificationProviderSource).toContain("fun invalidateCachedArtwork()");
+    expect(serviceSource).toContain("notificationProvider?.invalidateCachedArtwork()");
     expect(notificationProviderSource).toContain("metadata.artworkData");
     expect(notificationProviderSource).toContain("metadata.artworkUri");
     expect(notificationProviderSource).toContain("R.drawable.ic_notification_play");
@@ -143,6 +152,8 @@ describe("Media3 playback engine", () => {
     expect(media3ModuleSource).toContain("AsyncFunction(\"setQueue\")");
     expect(media3ModuleSource).toContain("AsyncFunction(\"updateMetadata\")");
     expect(media3ModuleSource).toContain("player.replaceMediaItem(");
+    expect(media3ModuleSource).toContain(".setAlbumTitle(album)");
+    expect(media3ModuleSource).toContain("SixPlaybackService.PLAYBACK_MODE_EXTRA");
     expect(media3ModuleSource).toContain("fallbackArtworkUri()");
     expect(media3ModuleSource).toContain("mediaId.isNotEmpty()) targetIndex ?: -1 else player.currentMediaItemIndex");
     expect(media3ModuleSource).toContain("setArtworkData(null, null)");
@@ -176,6 +187,7 @@ describe("Media3 playback engine", () => {
     expect(adapterSource).toContain("useSyncExternalStore");
     expect(adapterSource).toContain("async setNativeQueue(");
     expect(adapterSource).toContain("async updateMetadata(");
+    expect(adapterSource).toContain("metadata.album ?? \"\"");
     expect(playerSource).toContain("getSixMedia3Player()");
     expect(playerSource).toContain("useMedia3Status(audioPlayer)");
     expect(playerSource).not.toContain("expo-audio");
@@ -190,12 +202,16 @@ describe("Media3 playback engine", () => {
     expect(adapterSource).toContain("next.mediaItemUri !== this.status.mediaItemUri");
     expect(adapterSource).toContain("next.mediaItemTitle !== this.status.mediaItemTitle");
     expect(adapterSource).toContain("next.mediaItemArtist !== this.status.mediaItemArtist");
+    expect(serviceSource).toContain("override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata)");
+    expect(playerSource).toContain("album: track.album ?? \"\"");
   });
 
   it("keeps the three playback modes wired to the native repeat mode", () => {
-    expect(playerSource).toContain("const nativeRepeatMode = mode === \"repeat\" ? 1 : mode === \"auto\" ? 2 : 0;");
-    expect(playerSource).toContain("const queueTracks = playlistTracks;");
-    expect(playerSource).toContain("void audioPlayer.setNativeQueue(");
+    expect(playerSource).toContain('const queueTracks = mode === "off" ? [validPlaylist[selectedIndex]] : validPlaylist;');
+    expect(playerSource).toContain('const nativeRepeatMode = mode === "repeat" ? 1 : 0;');
+    expect(playerSource).toContain("playbackMode: mode" );
+    expect(serviceSource).toContain('put("playbackMode", metadata.extras?.getString(PLAYBACK_MODE_EXTRA).orEmpty())');
+    expect(playerSource).toContain("return audioPlayer.setNativeQueue(");
     expect(playerSource).toContain("configureNativeQueueRef.current(current, current.uri, playMode, {");
   });
 });

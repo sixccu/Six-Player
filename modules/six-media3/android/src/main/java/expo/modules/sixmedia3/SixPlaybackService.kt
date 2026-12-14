@@ -11,6 +11,7 @@ import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
@@ -34,6 +35,7 @@ import org.json.JSONObject
 class SixPlaybackService : MediaSessionService() {
 
   private var mediaSession: MediaSession? = null
+  private var notificationProvider: SixNotificationProvider? = null
   private var effects: SixAudioEffects? = null
   private var visualizer: Visualizer? = null
   private var notificationDismissed = false
@@ -64,7 +66,9 @@ class SixPlaybackService : MediaSessionService() {
 
     // Provedor próprio: capa como largeIcon e ações favorito/fechar sempre
     // visíveis (o provedor padrão descartava os botões secundários).
-    setMediaNotificationProvider(SixNotificationProvider(this))
+    val provider = SixNotificationProvider(this)
+    notificationProvider = provider
+    setMediaNotificationProvider(provider)
 
     val sessionBuilder = MediaSession.Builder(this, player)
     buildSessionActivity()?.let { sessionBuilder.setSessionActivity(it) }
@@ -107,13 +111,21 @@ class SixPlaybackService : MediaSessionService() {
       }
 
       override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        notificationProvider?.invalidateCachedArtwork()
         restoreNotificationAfterPlaybackChange()
+        persistPlaybackState(player)
+        refreshMediaNotification()
+      }
+
+      override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+        notificationProvider?.invalidateCachedArtwork()
         persistPlaybackState(player)
         refreshMediaNotification()
       }
 
       override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
         persistPlaybackState(player)
+        refreshMediaNotification()
       }
 
       override fun onRepeatModeChanged(repeatMode: Int) {
@@ -145,24 +157,17 @@ class SixPlaybackService : MediaSessionService() {
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    // Se o processo da atividade for encerrado pelo Android, o serviço de
-    // reprodução deve ser recriado em vez de perder a fila em andamento.
+    // START_STICKY pede ao Android para recriar o serviço quando for apropriado.
+    // A política do sistema pode ignorar o pedido ou encerrar o processo.
     super.onStartCommand(intent, flags, startId)
     return START_STICKY
   }
 
   override fun onTaskRemoved(rootIntent: Intent?) {
-    // Ir para outro app não chega aqui e continua permitindo áudio em segundo
-    // plano. Remover explicitamente a tarefa dos recentes encerra a sessão.
-    mediaSession?.player?.let { player ->
-      player.pause()
-      player.stop()
-      player.clearMediaItems()
-      persistPlaybackState(player)
-    }
-    notificationDismissed = true
-    stopForeground(STOP_FOREGROUND_REMOVE)
-    stopSelf()
+    // Remover o cartão da Activity dos recentes não é um comando de parada.
+    // Preserve a fila, a sessão e a notificação; o sistema ainda pode encerrar
+    // o processo por pressão de memória ou política do fabricante.
+    mediaSession?.player?.let(::persistPlaybackState)
   }
 
   override fun onDestroy() {
@@ -180,7 +185,7 @@ class SixPlaybackService : MediaSessionService() {
     super.onDestroy()
   }
 
-  /** A fila sobrevive à morte do processo :playback e é restaurada por START_STICKY. */
+  /** Estado salvo para uma possível restauração se o Android recriar o serviço. */
   private fun persistPlaybackState(player: Player) {
     if (restoringPlaybackState) return
     val preferences = getSharedPreferences(PLAYBACK_STATE_PREFERENCES, MODE_PRIVATE)
@@ -201,7 +206,8 @@ class SixPlaybackService : MediaSessionService() {
           .put("title", metadata.title?.toString().orEmpty())
           .put("artist", metadata.artist?.toString().orEmpty())
           .put("album", metadata.albumTitle?.toString().orEmpty())
-          .put("artwork", metadata.artworkUri?.toString().orEmpty()),
+          .put("artwork", metadata.artworkUri?.toString().orEmpty())
+          .put("playbackMode", metadata.extras?.getString(PLAYBACK_MODE_EXTRA).orEmpty()),
       )
     }
     if (items.length() == 0) {
@@ -232,6 +238,7 @@ class SixPlaybackService : MediaSessionService() {
           .setTitle(saved.optString("title"))
           .setArtist(saved.optString("artist"))
           .setAlbumTitle(saved.optString("album"))
+          .setExtras(Bundle().apply { putString(PLAYBACK_MODE_EXTRA, saved.optString("playbackMode", "off")) })
           .apply { if (artwork.isNotBlank()) setArtworkUri(Uri.parse(artwork)) }
           .build()
         items.add(
@@ -375,6 +382,7 @@ class SixPlaybackService : MediaSessionService() {
     const val NOTIFICATION_ID = 0x5A1
     const val ACTION_FAVORITE = "SIX_FAVORITE"
     const val ACTION_CLOSE = "SIX_CLOSE_NOTIFICATION"
+    const val PLAYBACK_MODE_EXTRA = "six_player.playback_mode"
     private const val PLAYBACK_STATE_PREFERENCES = "six_playback_state_v1"
     private const val KEY_QUEUE = "queue"
     private const val KEY_INDEX = "index"
