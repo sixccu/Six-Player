@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isAudioCacheForUri, parseId3Bytes } from "../lib/audio-metadata";
+import { parseTrackMetadata } from "../lib/track-metadata";
 
 const textFrame = (id: string, value: string, version: 3 | 4 = 3) => {
   const body = new TextEncoder().encode(`\u0003${value}\u0000`);
@@ -74,5 +75,16 @@ describe("audio metadata parser", () => {
     expect(result.title).toBe("Sem artista");
     expect(result.artist).toBeUndefined();
     expect(result.artwork).toBeUndefined();
+  });
+
+  it("uses the local filename as the displayed title even when embedded tags add edit suffixes", () => {
+    expect(parseTrackMetadata("melancolia.mp3", "Artista ID3", "melancolia super slowed")).toEqual({
+      title: "melancolia",
+      artist: "Artista ID3",
+    });
+    expect(parseTrackMetadata("Artista - melancolia.flac", undefined, "melancolia super slowed")).toEqual({
+      title: "melancolia",
+      artist: "Artista",
+    });
   });
 });

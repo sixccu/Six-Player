@@ -43,8 +43,8 @@ describe("Media3 playback engine", () => {
     expect(serviceSource).toContain("MediaSession.Builder(this, player)");
     expect(serviceSource).toContain("override fun onGetSession(");
     expect(serviceSource).toContain("player.release()");
-    // Remover a tarefa dos recentes não interrompe a sessão em andamento.
-    expect(serviceSource).toContain("Não parar aqui evita cortes e reinicializações do ExoPlayer.");
+    // Só a remoção explícita dos recentes para o serviço; segundo plano normal segue ativo.
+    expect(serviceSource).toContain("Remover explicitamente a tarefa dos recentes encerra a sessão.");
     expect(serviceSource).toContain("return START_STICKY");
     expect(serviceSource).toContain("restorePlaybackState(player)");
     expect(serviceSource).toContain("persistPlaybackState(player)");
@@ -57,9 +57,9 @@ describe("Media3 playback engine", () => {
     expect(restoreBody).toContain("player.prepare()");
     expect(moduleManifest).toContain('android:process=":playback"');
     const taskRemovedBody = serviceSource.slice(serviceSource.indexOf("override fun onTaskRemoved"), serviceSource.indexOf("override fun onDestroy"));
-    expect(taskRemovedBody).not.toContain("stopSelf");
-    expect(taskRemovedBody).not.toContain("player.stop()");
-    expect(taskRemovedBody).not.toContain("clearMediaItems");
+    expect(taskRemovedBody).toContain("stopSelf()");
+    expect(taskRemovedBody).toContain("player.stop()");
+    expect(taskRemovedBody).toContain("player.clearMediaItems()");
   });
 
   it("uses Player-derived playback controls and keeps favorite/close in the overflow slot", () => {

@@ -33,6 +33,9 @@ describe("offline terms of use", () => {
     expect(settingsSource).toContain('<Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>');
     expect(settingsSource).toContain("styles.termsOverlay");
     expect(settingsSource).toContain("<ScrollView style={styles.termsScroll}");
+    expect(settingsSource).toContain("<View\n          style={[styles.termsCard");
+    expect(settingsSource).toContain("termsScroll: { flex: 1, minHeight: 0, marginTop: 10 }");
+    expect(settingsSource).not.toContain("onPress={(event) => event.stopPropagation()}");
     expect(settingsSource).toContain("lines.map((line, index)");
     expect(settingsSource).toContain("onPress={onClose}");
     expect(settingsSource).toContain("termsLink: { color: \"#65AFFF\"");

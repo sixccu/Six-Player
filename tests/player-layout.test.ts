@@ -59,9 +59,9 @@ describe("player layout", () => {
     expect(layout.uiScale).toBe(1);
     expect(layout.cover.size).toBeGreaterThan(layout.contentWidth * 0.85);
     expect(layout.cover.x + layout.cover.size / 2).toBeCloseTo(fullScreen.width / 2, 5);
-    // Título logo abaixo da capa (modo "top meta" das telas altas).
-    expect(layout.utilityActionsTop).toBeCloseTo(layout.cover.y + layout.cover.size + 12, 5);
-    expect(layout.metaTop).toBeCloseTo(layout.utilityActionsTop + 44, 5);
+    // Título, estrela e opções compartilham a primeira linha sob a capa.
+    expect(layout.metaTop).toBeCloseTo(layout.cover.y + layout.cover.size + 12, 5);
+    expect(layout.utilityActionsTop).toBeCloseTo(layout.metaTop, 5);
     expect(layout.bottomActionsTop).toBeCloseTo(fullScreen.height - fullScreen.insets.bottom - 8 - PLAYER_BOTTOM_ACTIONS_HEIGHT, 5);
     expectNoCollisions(layout, fullScreen.insets.bottom);
   });

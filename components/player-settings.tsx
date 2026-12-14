@@ -142,9 +142,8 @@ export function LegalDocumentModal({ visible, documentType, accentBorder, dpiSca
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.termsOverlay}>
         <Pressable style={styles.termsBackdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={`Fechar ${heading}`} />
-        <Pressable
-          onPress={(event) => event.stopPropagation()}
-          style={[styles.termsCard, { width: panelWidth, maxHeight: panelHeight, borderColor: accentBorder }]}
+        <View
+          style={[styles.termsCard, { width: panelWidth, height: panelHeight, maxHeight: panelHeight, borderColor: accentBorder }]}
           accessibilityViewIsModal
         >
           <View style={styles.termsHeader}>
@@ -181,7 +180,7 @@ export function LegalDocumentModal({ visible, documentType, accentBorder, dpiSca
             })}
           </ScrollView>
           <DpiScaledText dpiScale={dpiScale} style={styles.termsFooter}>Toque fora deste painel para fechar</DpiScaledText>
-        </Pressable>
+        </View>
       </View>
     </Modal>
   );
@@ -209,7 +208,7 @@ const styles = StyleSheet.create({
   termsTitle: { color: "#fff", fontSize: 19, fontWeight: "800" },
   termsSubtitle: { color: "rgba(255,255,255,0.5)", fontSize: 11, marginTop: 3 },
   termsDivider: { height: StyleSheet.hairlineWidth, backgroundColor: "rgba(255,255,255,0.16)" },
-  termsScroll: { flexShrink: 1, marginTop: 10 },
+  termsScroll: { flex: 1, minHeight: 0, marginTop: 10 },
   termsContent: { paddingBottom: 12 },
   termsParagraph: { color: "rgba(255,255,255,0.78)", fontSize: 12, lineHeight: 18, marginBottom: 8 },
   termsDocumentTitle: { color: "#fff", fontSize: 15, lineHeight: 21, fontWeight: "800", marginTop: 4, marginBottom: 12 },

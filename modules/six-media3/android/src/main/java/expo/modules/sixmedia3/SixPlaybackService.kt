@@ -151,10 +151,17 @@ class SixPlaybackService : MediaSessionService() {
   }
 
   override fun onTaskRemoved(rootIntent: Intent?) {
-    // A tarefa React Native pode ser removida dos recentes enquanto o serviço
-    // está tocando. Não parar aqui evita cortes e reinicializações do ExoPlayer.
-    // A ação X também só dispensa a notificação; não encerra a reprodução.
-    mediaSession?.player?.let(::persistPlaybackState)
+    // Ir para outro app não chega aqui e continua permitindo áudio em segundo
+    // plano. Remover explicitamente a tarefa dos recentes encerra a sessão.
+    mediaSession?.player?.let { player ->
+      player.pause()
+      player.stop()
+      player.clearMediaItems()
+      persistPlaybackState(player)
+    }
+    notificationDismissed = true
+    stopForeground(STOP_FOREGROUND_REMOVE)
+    stopSelf()
   }
 
   override fun onDestroy() {

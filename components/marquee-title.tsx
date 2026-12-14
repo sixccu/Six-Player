@@ -8,12 +8,13 @@ type MarqueeTitleProps = {
   fontSize: number;
   lineHeight: number;
   dpiScale: number;
+  align?: "left" | "center";
 };
 
 const COPY_GAP = 40;
 
 /** Keeps short titles centered and scrolls long titles continuously from right to left. */
-export function MarqueeTitle({ text, width, color, fontSize, lineHeight, dpiScale }: MarqueeTitleProps) {
+export function MarqueeTitle({ text, width, color, fontSize, lineHeight, dpiScale, align = "center" }: MarqueeTitleProps) {
   const [viewportWidth, setViewportWidth] = useState(0);
   const [measuredTextWidth, setMeasuredTextWidth] = useState(0);
   const translateX = useRef(new Animated.Value(0)).current;
@@ -63,7 +64,7 @@ export function MarqueeTitle({ text, width, color, fontSize, lineHeight, dpiScal
       style={[styles.viewport, { width }]}
       accessibilityLabel={text}
     >
-      <Animated.View style={[styles.track, needsMarquee ? { transform: [{ translateX }] } : styles.centeredTrack]}>
+      <Animated.View style={[styles.track, needsMarquee ? { transform: [{ translateX }] } : [styles.centeredTrack, align === "left" && styles.leftTrack]]}>
         <Text
           key={text}
           onLayout={(event) => updateTextWidth(event.nativeEvent.layout.width)}
@@ -90,5 +91,6 @@ const styles = StyleSheet.create({
   viewport: { overflow: "hidden", alignSelf: "center" },
   track: { flexDirection: "row", alignSelf: "flex-start" },
   centeredTrack: { width: "100%", justifyContent: "center" },
+  leftTrack: { justifyContent: "flex-start" },
   text: { flexShrink: 0, includeFontPadding: false, fontWeight: "800" },
 });

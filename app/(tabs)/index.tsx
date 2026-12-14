@@ -64,7 +64,9 @@ import { getNextQueueIndex } from "@/lib/playback-controls";
 import { cyclePlaybackMode, getPlaybackModeLabel } from "@/lib/playback-modes";
 import { isAudioCacheForUri } from "@/lib/audio-metadata";
 import { computeDesktopPlayerLayout, computePlayerLayout, getResponsiveFolderCardWidth, getResponsiveLayoutScale, MINI_PLAYER_COVER_RADIUS, PLAYER_COVER_RADIUS, PLAYER_DRAG_HANDLE_WIDTH, resolvePlayerFrame, resolveUiScale } from "@/lib/player-layout";
-import { createTrashedEntry, parseStoredTrash, pruneTrash, type TrashedEntry } from "@/lib/trash";
+import { createTrashedEntry, parseStoredTrash, type TrashedEntry } from "@/lib/trash";
+import { deleteMediaLibraryAssets } from "@/lib/media-library-deletion";
+import { parseTrackMetadata } from "@/lib/track-metadata";
 
 
 const DpiScaleContext = createContext(1);
@@ -551,28 +553,6 @@ async function readEmbeddedAudioMetadata(uri?: string): Promise<EmbeddedAudioMet
     return nativeMetadata;
   }
   return nativeMetadata;
-}
-
-function cleanTrackTitle(value: string) {
-  return value
-    .trim()
-    .replace(/\s*\.(?:mp3|wav|flac|m4a|aac|ogg|opus)$/i, "")
-    .trim();
-}
-
-function parseTrackMetadata(filename: string, metadataArtist?: string, metadataTitle?: string) {
-  const clean = cleanTrackTitle(filename.replace(/\s*\((?:MP3|WAV|FLAC)[^)]*\)/gi, ""));
-  if (metadataArtist?.trim() || metadataTitle?.trim()) {
-    return {
-      title: cleanTrackTitle(metadataTitle || clean),
-      artist: metadataArtist?.trim() || "Artista desconhecido",
-    };
-  }
-  const separator = clean.match(/\s[-–—]\s/);
-  if (separator?.index !== undefined) {
-    return { title: clean.slice(separator.index + separator[0].length).trim(), artist: clean.slice(0, separator.index).trim() };
-  }
-  return { title: clean, artist: "Artista desconhecido" };
 }
 
 function Logo({ size = 42 }: { size?: number }) {
@@ -1152,15 +1132,12 @@ export default function HomeScreen() {
         const legacy = parseStoredStringArray(await AsyncStorage.getItem("one.hiddenTrackIds.v1").catch(() => null));
         entries = legacy.map((id) => ({ track: { id, title: "", artist: "" } as Track, deletedAt: Date.now() }));
       }
-      const { kept, expired } = pruneTrash<Track>(entries);
-      if (expired.length > 0) {
-        const assetIds = expired.map((entry) => entry.track.assetId).filter((id): id is string => Boolean(id));
-        if (Platform.OS !== "web" && assetIds.length > 0) {
-          void MediaLibrary.deleteAssetsAsync(assetIds).catch(() => undefined);
-        }
-      }
       if (cancelled) return;
-      setTrash(kept);
+      // Não apagar arquivos externos automaticamente ao abrir o app: a
+      // exclusão definitiva exige confirmação do usuário pelo Android. Manter
+      // entradas antigas/expiradas também permite tentar novamente se o pedido
+      // de exclusão tiver sido cancelado anteriormente.
+      setTrash(entries);
     })();
     return () => { cancelled = true; };
   }, []);
@@ -1443,7 +1420,7 @@ export default function HomeScreen() {
       const storedCovers = await AsyncStorage.getItem("one.coverCache.v3").catch(() => null);
       let coverCache: Record<string, { uri: string; coverUri: string }> = {};
       coverCache = parseStoredRecord<typeof coverCache>(storedCovers);
-      const storedMetadata = await AsyncStorage.getItem("one.metadataCache.v2").catch(() => null);
+      const storedMetadata = await AsyncStorage.getItem("one.metadataCache.v3").catch(() => null);
       let metadataCache: Record<string, { uri: string; title: string; artist: string; album?: string; coverUri?: string; dominantColor?: string; coverColors?: string[]; bitrateMbps?: number }> = {};
       metadataCache = parseStoredRecord<typeof metadataCache>(storedMetadata);
       const baseTracks: Track[] = audioAssets.map((asset) => {
@@ -1498,7 +1475,7 @@ export default function HomeScreen() {
         });
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
       }
-      void AsyncStorage.setItem("one.metadataCache.v2", JSON.stringify(metadataCache)).catch(() => undefined);
+      void AsyncStorage.setItem("one.metadataCache.v3", JSON.stringify(metadataCache)).catch(() => undefined);
       void preloadCoversRef.current(enrichedTracks);
     } catch {
       if (!manual) setTracks([]);
@@ -1613,7 +1590,47 @@ export default function HomeScreen() {
 
   function removeTrackFromLibrary(track: Track) {
     setActionTrack(null);
-    moveTracksToTrash([track]);
+    Alert.alert(
+      "Excluir música do dispositivo?",
+      `“${track.title}” será removida do armazenamento do celular. O Android poderá pedir confirmação.`,
+      [
+        { text: "Cancelar", style: "cancel" },
+        { text: "Excluir do dispositivo", style: "destructive", onPress: () => { void permanentlyDeleteTrack(track); } },
+      ],
+    );
+  }
+
+  async function permanentlyDeleteTrack(track: Track) {
+    const assetId = track.assetId ?? track.id;
+    if (Platform.OS === "web" || !assetId) {
+      Alert.alert("Não foi possível excluir", "O identificador do arquivo não está disponível. A música permanece na biblioteca.");
+      return;
+    }
+    const result = await deleteMediaLibraryAssets([assetId], async (id) => await MediaLibrary.deleteAssetsAsync([id]));
+    if (result.deletedIds.length !== 1) {
+      // Keep a retryable in-app copy if Android denied/canceled the request.
+      moveTracksToTrash([track]);
+      Alert.alert("Música não excluída", "O Android não confirmou a exclusão. A música foi mantida na Lixeira do app; tente novamente por lá.");
+      return;
+    }
+
+    setTracks((items) => items.filter((item) => item.id !== track.id));
+    setTrash((items) => items.filter((item) => item.track.id !== track.id));
+    setFavoriteTrackIds((items) => items.filter((id) => id !== track.id));
+    setSelectedFolder((folder) => {
+      if (!folder) return folder;
+      const updated = { ...folder, tracks: folder.tracks.filter((item) => item.id !== track.id) };
+      selectedFolderRef.current = updated;
+      return updated;
+    });
+    if (activeTrackRef.current?.id === track.id) {
+      playOperationId.current += 1;
+      audioPlayer.stop();
+      activeTrackRef.current = null;
+      audioSourceTrackRef.current = null;
+      setActiveTrack(null);
+      setIsExpanded(false);
+    }
   }
 
   function removeFolderFromLibrary(folder: TrackFolder) {
@@ -1640,13 +1657,25 @@ export default function HomeScreen() {
     setTrash((entries) => entries.filter((entry) => !trackIds.includes(entry.track.id)));
   }
 
-  function deleteTrashSelection(trackIds: string[]) {
+  async function deleteTrashSelection(trackIds: string[]) {
     const removed = trash.filter((entry) => trackIds.includes(entry.track.id));
     const assetIds = removed.map((entry) => entry.track.assetId).filter((id): id is string => Boolean(id));
-    if (Platform.OS !== "web" && assetIds.length > 0) {
-      void MediaLibrary.deleteAssetsAsync(assetIds).catch(() => undefined);
+    if (Platform.OS === "web" || assetIds.length === 0) {
+      Alert.alert("Não foi possível excluir", "Não há arquivos locais válidos selecionados para exclusão.");
+      return;
     }
-    setTrash((entries) => entries.filter((entry) => !trackIds.includes(entry.track.id)));
+    const result = await deleteMediaLibraryAssets(assetIds, async (id) => await MediaLibrary.deleteAssetsAsync([id]));
+    const deleted = new Set(result.deletedIds);
+    const failed = new Set(result.failedIds);
+    setTrash((entries) => entries.filter((entry) => {
+      if (!trackIds.includes(entry.track.id)) return true;
+      const assetId = entry.track.assetId ?? entry.track.id;
+      // Entries without an asset id and any denied/canceled deletion stay retryable.
+      return !deleted.has(assetId) || failed.has(assetId);
+    }));
+    if (result.failedIds.length > 0) {
+      Alert.alert("Algumas músicas não foram excluídas", "Os arquivos recusados ou cancelados continuam na Lixeira para você tentar novamente.");
+    }
   }
 
   async function shareTrack(track: Track) {
@@ -1824,11 +1853,11 @@ export default function HomeScreen() {
     track: Track,
     resolvedUri: string,
     mode: PlaybackMode,
-    options: { autoPlay?: boolean; startPosition?: number } = {},
+    options: { autoPlay?: boolean; startPosition?: number; queueSnapshot?: Track[] } = {},
   ): Promise<boolean> {
     if (Platform.OS === "web") return false;
     if (!audioPlayer.available) return false;
-    const sourceTracks = (selectedFolderRef.current?.tracks ?? tracksRef.current).length > 0 ? (selectedFolderRef.current?.tracks ?? tracksRef.current) : [track];
+    const sourceTracks = options.queueSnapshot?.length ? options.queueSnapshot : (selectedFolderRef.current?.tracks ?? tracksRef.current).length > 0 ? (selectedFolderRef.current?.tracks ?? tracksRef.current) : [track];
     const playlistTracks = sourceTracks.map((item) => item.id === track.id ? { ...item, uri: resolvedUri } : item).filter((item) => typeof item.uri === "string" && item.uri.length > 0);
     // Keep the full queue in every mode so MediaSession always advertises the
     // next/previous controls. REPEAT_MODE_OFF still advances normally and only
@@ -1856,6 +1885,7 @@ export default function HomeScreen() {
     const operationId = ++playOperationId.current;
     const isCurrentOperation = () => operationId === playOperationId.current;
     const shouldPlay = options.autoPlay !== false;
+    const requestedQueueSnapshot = (selectedFolderRef.current?.tracks ?? tracksRef.current).slice();
     backgroundPlaybackIntentRef.current = shouldPlay;
     playbackTransitionRef.current = true;
     updatePlayIntent(shouldPlay ? true : null);
@@ -1891,7 +1921,7 @@ export default function HomeScreen() {
           audioPlayer.pause();
           const previousSnapshot = audioPlayer.currentStatus;
           debugMediaControl(`player replace id=${track.id} uri=${uri}`);
-          const nativeQueue = await configureNativeQueue(track, uri, playModeRef.current, { autoPlay: shouldPlay });
+          const nativeQueue = await configureNativeQueue(track, uri, playModeRef.current, { autoPlay: shouldPlay, queueSnapshot: requestedQueueSnapshot });
           const sourceReady = await waitForReplacedSource({
             replace: () => { if (!nativeQueue) audioPlayer.replace({ uri }); },
             getStatus: () => audioPlayer.currentStatus,
@@ -2117,6 +2147,7 @@ export default function HomeScreen() {
     [activeTrack?.coverUri, pendingMiniTrack],
   );
   const miniTrack = pendingMiniTrack ?? activeTrack;
+  const displayTrack = pendingMiniTrack ?? activeTrack!;
   useEffect(() => {
     const uri = activeTrack?.coverUri;
     if (!uri) return;
@@ -2472,7 +2503,7 @@ export default function HomeScreen() {
           {Platform.OS === "android" ? (
             <SpicyDynamicBackground
               style={StyleSheet.absoluteFillObject}
-              coverUri={activeTrack.coverUri ?? APP_LOGO_URI}
+              coverUri={displayTrack.coverUri ?? APP_LOGO_URI}
               isPlaying={visualPlaying}
               animationEnabled={isExpanded && appState === "active"}
             />
@@ -2498,8 +2529,8 @@ export default function HomeScreen() {
           <Animated.View pointerEvents={panelUiVisible ? "auto" : "none"} style={[styles.playerPanelHeaderBar, { opacity: panelMode ? 1 : panelReveal, top: playerLayout.headerTop, height: playerLayout.headerHeight, left: desktopPanelLeft, right: desktopPanelRight, flexDirection: "row", alignItems: "center", justifyContent: isLandscape ? "space-between" : "flex-start", gap: isLandscape ? 10 : 6 }]}>
             {!isLandscape && <View style={[styles.playerPanelHeaderCoverSlot, { height: playerLayout.headerHeight }]} />}
             {!isLandscape && <View style={styles.playerPanelHeaderText}>
-              <DpiScaledText numberOfLines={1} style={styles.playerPanelHeaderTitle}>{activeTrack.title}</DpiScaledText>
-              <DpiScaledText numberOfLines={1} style={styles.playerPanelHeaderArtist}>{activeTrack.artist}</DpiScaledText>
+                  <DpiScaledText numberOfLines={1} style={styles.playerPanelHeaderTitle}>{displayTrack.title}</DpiScaledText>
+                  <DpiScaledText numberOfLines={1} style={styles.playerPanelHeaderArtist}>{displayTrack.artist}</DpiScaledText>
             </View>}
             <View style={[styles.playerPanelHeaderActions, isLandscape && { flex: 1, minWidth: 0, justifyContent: "space-between", gap: 10 }]}>
               {isLandscape ? (
@@ -2548,23 +2579,28 @@ export default function HomeScreen() {
               )}
             </View>
           </Animated.View>
-          {!panelMode && <View style={[styles.playerMetaBlock, { top: playerLayout.metaTop, left: playerLayout.cover.x, width: playerLayout.cover.size, alignItems: "center", zIndex: 4 }]}>
-            <View style={[styles.playerMeta, { width: "100%", minWidth: 0, overflow: "hidden", alignItems: "center" }]}>
-              <MarqueeTitle text={activeTrack.title} width={playerLayout.cover.size} color="#fff" fontSize={isLandscape ? 14 : 18} lineHeight={isLandscape ? 17 : 22} dpiScale={dpiScale} />
-              <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={[styles.playerArtist, { width: "100%", flexShrink: 1, minWidth: 0, textAlign: "center" }, isLandscape && { fontSize: 12, lineHeight: 15, marginTop: 2 }]}>{activeTrack.artist}</DpiScaledText>
-            </View>
-            {!isLandscape && infoExpanded && <View style={styles.playerInfoCard}><DpiScaledText style={styles.infoEyebrow}>INFORMAÇÕES</DpiScaledText><DpiScaledText style={styles.infoTitle}>{activeTrack.title}</DpiScaledText><DpiScaledText style={styles.infoArtist}>{activeTrack.artist}</DpiScaledText></View>}
+          {!panelMode && <View style={[styles.playerMetaBlock, { top: playerLayout.metaTop, left: isLandscape ? playerLayout.cover.x : playerLayout.cover.x, width: playerLayout.cover.size, alignItems: isLandscape ? "center" : "flex-start", zIndex: 4 }]}>
+            {isLandscape ? <View style={[styles.playerMeta, { width: "100%", minWidth: 0, overflow: "hidden", alignItems: "center" }]}>
+              <MarqueeTitle text={displayTrack.title} width={playerLayout.cover.size} color="#fff" fontSize={14} lineHeight={17} dpiScale={dpiScale} />
+              <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={[styles.playerArtist, { width: "100%", flexShrink: 1, minWidth: 0, textAlign: "center", fontSize: 12, lineHeight: 15, marginTop: 2 }]}>{displayTrack.artist}</DpiScaledText>
+            </View> : <View style={[styles.playerMeta, { width: "100%", minWidth: 0, overflow: "hidden", alignItems: "stretch" }]}>
+              <View style={styles.portraitMetadataTitleRow}>
+                <MarqueeTitle key={`portrait-${displayTrack.id}-${playerLayout.cover.size}`} text={displayTrack.title} width={Math.max(1, playerLayout.cover.size - 92 * dpiScale)} color="#fff" fontSize={18} lineHeight={22} dpiScale={dpiScale} align="left" />
+                <View style={[styles.playerTrailingActions, styles.portraitMetadataActions]}>
+                  <Pressable onPress={() => toggleFavorite(displayTrack)} style={({ pressed }) => [styles.playerUtilityButton, { width: 40 * dpiScale, height: 42 * dpiScale }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(displayTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} accessibilityState={{ selected: favoriteTrackIds.includes(displayTrack.id) }}>
+                    <DpiScaledIcon name={favoriteTrackIds.includes(displayTrack.id) ? "star" : "star-border"} size={25} color="#fff" />
+                  </Pressable>
+                  <Pressable onPress={() => setActionTrack(displayTrack)} style={({ pressed }) => [styles.playerUtilityButton, { width: 40 * dpiScale, height: 42 * dpiScale }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Mais opções da faixa">
+                    <DpiScaledIcon name="more-vert" size={25} color="#fff" />
+                  </Pressable>
+                </View>
+              </View>
+              <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={[styles.playerArtist, { width: "100%", flexShrink: 1, minWidth: 0, textAlign: "left" }]}>{displayTrack.artist}</DpiScaledText>
+            </View>}
+
+            {!isLandscape && infoExpanded && <View style={styles.playerInfoCard}><DpiScaledText style={styles.infoEyebrow}>INFORMAÇÕES</DpiScaledText><DpiScaledText style={styles.infoTitle}>{displayTrack.title}</DpiScaledText><DpiScaledText style={styles.infoArtist}>{displayTrack.artist}</DpiScaledText></View>}
           </View>}
-          {!panelMode && !isLandscape && <View style={[styles.playerUtilityActions, { zIndex: 12, top: playerLayout.utilityActionsTop, left: playerLayout.contentLeft, right: playerLayout.contentRight + 4, justifyContent: "flex-end", transform: [{ scale: dpiScale }] }]} accessibilityLabel="Favoritos e opções da faixa">
-            <View style={[styles.playerTrailingActions, isLandscape && { gap: 12 * playerLayout.uiScale }]}>
-              <Pressable onPress={() => toggleFavorite(activeTrack)} style={({ pressed }) => [styles.playerUtilityButton, isLandscape && { width: 34 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} accessibilityState={{ selected: favoriteTrackIds.includes(activeTrack.id) }}>
-                <DpiScaledIcon name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={isLandscape ? 22 : 25} color="#fff" />
-              </Pressable>
-              <Pressable onPress={() => setActionTrack(activeTrack)} style={({ pressed }) => [styles.playerUtilityButton, isLandscape && { width: 34 * playerLayout.uiScale }, !isLandscape && { transform: [{ translateX: -6 }] }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Mais opções da faixa">
-                <DpiScaledIcon name="more-vert" size={isLandscape ? 22 : 25} color="#fff" />
-              </Pressable>
-            </View>
-          </View>}
+
           {!isLandscape && <Animated.View onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} style={[styles.progressArea, { opacity: panelMode ? lyricsControlsOpacity : 1, position: "absolute", top: playerLayout.progressTop, left: playerColumnLeft, width: playerColumnWidth, right: undefined, paddingHorizontal: 24, transform: [], zIndex: 6 }]}>
             {progressControl}
           </Animated.View>}
@@ -2798,7 +2834,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, minWidth: 0, minHeight: 0, backgroundColor: "#000", overflow: "hidden" }, screenLandscape: { width: "100%", marginLeft: 0, marginRight: 0 }, deviceStatusBanner: { position: "absolute", top: 68, right: 18, zIndex: 20, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 16, backgroundColor: "#202020", borderWidth: 1, borderColor: "#383838" }, deviceStatusText: { color: "#fff", fontSize: 12, fontWeight: "700" }, swipeRowContainer: { position: "relative", overflow: "hidden" }, swipeRow: { flexDirection: "row", alignItems: "center", minWidth: 0 }, trackRowMain: { flex: 1, minWidth: 0 }, moreButton: { width: 48, minHeight: 76, alignItems: "center", justifyContent: "center" }, deleteButton: { minHeight: 44, marginRight: 14, paddingHorizontal: 12, borderRadius: 10, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: "#7d2525" }, deleteButtonText: { color: "#fff", fontSize: 13, fontWeight: "700" }, deleteReveal: { position: "absolute", left: 0, top: 0, bottom: 0, width: 150, alignItems: "flex-end", justifyContent: "center", paddingRight: 22, backgroundColor: "#3a1717" }, header: { width: "100%", minWidth: 0, height: 76, paddingHorizontal: 22, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },   headerActions: { flexDirection: "row", alignItems: "center", gap: 8 }, searchButton: { width: 42, height: 42, borderRadius: 13, borderWidth: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#151515" }, settingsButton: { width: 42, height: 42, borderRadius: 0, borderWidth: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#151515" }, searchBox: { flexGrow: 0, flexShrink: 1, width: 190, maxWidth: "100%", height: 42, paddingHorizontal: 10, borderRadius: 13, borderWidth: 1, backgroundColor: "#151515", flexDirection: "row", alignItems: "center", gap: 7, overflow: "hidden" }, settingsPanel: { marginTop: 10, marginBottom: 4, borderRadius: 14, backgroundColor: "#111", borderWidth: 1, borderColor: "#222", overflow: "hidden" }, settingsRow: { minHeight: 48, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, settingsRowLabel: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }, settingsText: { color: "#ddd", fontSize: 14 }, wallpaperOptions: { paddingHorizontal: 8, paddingBottom: 8 }, wallpaperOption: { minHeight: 48, paddingHorizontal: 8, borderRadius: 10, flexDirection: "row", alignItems: "center", gap: 10 }, wallpaperOptionActive: { backgroundColor: "#1d1d1d" }, wallpaperPreview: { width: 30, height: 30, borderRadius: 8, borderWidth: 1, borderColor: "#333" }, wallpaperPreviewAmbient: { backgroundColor: "#251919" }, wallpaperPreviewBlack: { backgroundColor: "#000" }, searchInput: { flex: 1, minWidth: 0, height: "100%", color: "#fff", backgroundColor: "transparent", borderWidth: 0, paddingHorizontal: 0, paddingVertical: 0, fontSize: 15, textAlign: "left", textAlignVertical: "center" }, brand: { flexDirection: "row", alignItems: "center", gap: 10 }, brandName: { color: "#fff", fontSize: 22, fontWeight: "700", letterSpacing: -0.5 },   tabHeading: { flexDirection: "row", gap: 24, paddingHorizontal: 22, paddingBottom: 16 }, heading: { color: "#555", fontSize: 16, fontWeight: "700" }, headingActive: { color: "#fff" }, list: { paddingBottom: 24 }, loader: { marginTop: 80 }, trackRow: { minHeight: 76, paddingHorizontal: 22, paddingVertical: 12, flexDirection: "row", alignItems: "center", borderBottomColor: "#101010", borderBottomWidth: 1, gap: 15 }, trackThumb: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#151515", alignItems: "center", justifyContent: "center", overflow: "hidden" }, trackThumbImage: { width: "100%", height: "100%" }, trackInfo: { flex: 1, minWidth: 0 }, artistLabel: { width: "100%", minWidth: 0, flexShrink: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, artistText: { flex: 1, minWidth: 0 }, artistBitrate: { marginLeft: 8, fontSize: 11, fontWeight: "700", letterSpacing: 0.2 }, trackTitle: { color: "#f5f5f5", fontSize: 15, fontWeight: "700" }, trackArtist: { color: "#777", fontSize: 13, marginTop: 4 }, empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 24 }, emptyTitle: { color: "rgba(255,255,255,0.68)", fontSize: 15, fontWeight: "600" }, emptyRefresh: { flexGrow: 1, minHeight: 420 }, emptyHint: { color: "#555", fontSize: 12, marginTop: 8 }, emptyText: { color: "#777", marginTop: 18, fontSize: 14 }, bottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, height: 82, paddingBottom: 12, backgroundColor: "#000", borderTopColor: "#111", borderTopWidth: 1, flexDirection: "row", justifyContent: "space-around", alignItems: "center" }, bottomItem: { alignItems: "center", gap: 3, minWidth: 110 }, bottomText: { color: "#666", fontSize: 12 }, bottomTextActive: { color: "#fff" },   playerScreen: { position: "absolute", left: 0, right: 0, top: 0, backgroundColor: "#000", overflow: "hidden" },
   appRoot: { flex: 1, width: "100%", minWidth: 0, minHeight: 0, backgroundColor: "#000" },
   playerLayer: { zIndex: 60, elevation: 9 },
-  playerMetaBlock: { position: "absolute" },
+  playerMetaBlock: { position: "absolute" }, portraitMetadataTitleRow: { width: "100%", flexDirection: "row", alignItems: "center", minWidth: 0 }, portraitMetadataActions: { flexShrink: 0, gap: 0 },
   playerPanelBody: { position: "absolute", overflow: "visible" },
   playerPanelHeaderBar: { position: "absolute", elevation: 12, flexDirection: "row", alignItems: "center", gap: 6, zIndex: 7 },
   playerPanelHeaderCoverSlot: { width: 56 },

@@ -279,21 +279,23 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
   const desiredCover = Math.min(contentWidth * 0.95, usableHeight * 0.44, MAX_COVER_SIZE);
   // Se os respiros grandes apertarem a capa, eles encolhem primeiro: a capa é
   // o elemento que o usuário quer ver sempre no mesmo tamanho.
-  const roomWithStack = (candidate: typeof stack) => candidate.progressVisualTop - coverY - (12 + 44 + metaHeight) * scale;
+  const roomWithStack = (candidate: typeof stack) => candidate.progressVisualTop - coverY - (12 + metaHeight) * scale;
   if (!compactLayout && roomWithStack(stack) < Math.min(desiredCover, contentWidth * 0.8)) {
     stack = buildStack(false);
   }
-  // Altura reservada para a linha de ações (favorito/mais opções) + título.
-  const metaSlotHeight = (12 + 44 + metaHeight) * scale;
+  // Ações e título dividem a primeira linha do mesmo bloco; só reservamos
+  // o respiro sob a capa e a altura dos metadados.
+  const metaSlotHeight = (12 + metaHeight) * scale;
   const roomForTopMeta = stack.progressVisualTop - coverY - metaSlotHeight;
   const useTopMeta = roomForTopMeta >= MIN_COVER_SIZE;
   const artworkRoom = Math.max(MIN_COVER_FLOOR, (useTopMeta ? roomForTopMeta : stack.metaVisualTop - coverY - 10 * scale));
   const coverSize = Math.floor(Math.max(Math.min(MIN_COVER_SIZE, artworkRoom), Math.min(desiredCover, artworkRoom)));
   const coverX = contentLeft + (contentWidth - coverSize) / 2;
-  // Em telas altas o título fica logo abaixo da capa (como no Apple Music);
-  // em janelas curtas ele divide a linha com as ações para nada colidir.
-  const utilityActionsTop = useTopMeta ? coverY + coverSize + 12 * scale : stack.metaVisualTop;
-  const metaTop = useTopMeta ? utilityActionsTop + 44 * scale : stack.metaTop;
+  // Em retrato, título e ações compartilham a primeira linha abaixo da capa.
+  // O artista fica na linha seguinte; em layout compacto, o bloco usa a área
+  // já reservada pela pilha para nunca sobrepor o progresso.
+  const metaTop = useTopMeta ? coverY + coverSize + 12 * scale : stack.metaTop;
+  const utilityActionsTop = metaTop;
 
   const headerTop = insets.top + 4 + PLAYER_PANEL_HEADER_OFFSET;
   const headerCover = {

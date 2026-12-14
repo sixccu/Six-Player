@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { deleteMediaLibraryAssets } from "../lib/media-library-deletion";
 const playerSource = readFileSync(join(process.cwd(), "app", "(tabs)", "index.tsx"), "utf8");
 const configSource = readFileSync(join(process.cwd(), "app.config.ts"), "utf8");
 
@@ -10,7 +11,7 @@ describe("ad-free delete flow", () => {
     expect(playerSource).not.toMatch(/google-mobile-ads|admob|ca-app-pub|InterstitialAd|BannerAd/i);
   });
 
-  it("moves deleted tracks and folders to the trash instead of deleting them immediately", () => {
+  it("requires explicit confirmation before permanently deleting a selected track", () => {
     expect(playerSource).toContain("function moveTracksToTrash(items: Track[])");
     expect(playerSource).toContain("function removeTrackFromLibrary(track: Track)");
     expect(playerSource).toContain("onPress={() => actionTrack && removeTrackFromLibrary(actionTrack)}");
@@ -18,10 +19,26 @@ describe("ad-free delete flow", () => {
     expect(playerSource).toContain("onPress={() => { if (actionFolder) removeFolderFromLibrary(actionFolder); }}");
     expect(playerSource).toContain("createTrashedEntry(track, now)");
     expect(playerSource).toContain('{ id: "trash", title: "Lixeira"');
-    // O arquivo só sai do aparelho quando a Lixeira expira (30 dias), sem aviso.
-    const expire = playerSource.indexOf("const { kept, expired } = pruneTrash<Track>(entries);");
-    const deleteAssets = playerSource.indexOf("void MediaLibrary.deleteAssetsAsync(assetIds)", expire);
-    expect(expire).toBeGreaterThan(-1);
-    expect(deleteAssets).toBeGreaterThan(expire);
+    expect(playerSource).toContain('"Excluir música do dispositivo?"');
+    expect(playerSource).toContain('MediaLibrary.deleteAssetsAsync([id])');
+    expect(playerSource).toContain("result.deletedIds.length !== 1");
+    expect(playerSource).toContain("Música não excluída");
+    expect(playerSource).toContain("setTrash(entries)");
+  });
+
+  it("waits for confirmed native deletion and retains failed assets for retry", async () => {
+    const calls: string[] = [];
+    const result = await deleteMediaLibraryAssets(["a", "b", "a", "", "c"], async (id) => {
+      calls.push(id);
+      if (id === "b") throw new Error("permission denied or consent canceled");
+      return id === "a";
+    });
+    expect(calls).toEqual(["a", "b", "c"]);
+    expect(result).toEqual({ deletedIds: ["a"], failedIds: ["b", "c"] });
+  });
+
+  it("does not remove trash records automatically on launch", () => {
+    expect(playerSource).toContain("Não apagar arquivos externos automaticamente ao abrir o app");
+    expect(playerSource).not.toContain("void MediaLibrary.deleteAssetsAsync(assetIds)");
   });
 });
