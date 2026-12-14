@@ -78,6 +78,8 @@ describe("Media3 playback engine", () => {
     expect(serviceSource).toContain("SIX_CLOSE_NOTIFICATION");
     expect(serviceSource).toContain("session.broadcastCustomCommand(favoriteCommand, Bundle.EMPTY)");
     expect(serviceSource).toContain("stopForeground(STOP_FOREGROUND_REMOVE)");
+    expect(serviceSource).toContain("refreshMediaNotification()");
+    expect(serviceSource).toContain("onUpdateNotification(session, true)");
     expect(serviceSource).not.toContain("session.player.clearMediaItems()");
     expect(serviceSource).not.toContain("session.player.stop()");
     expect(media3ModuleSource).toContain('Events("onProgress", "onPlaybackState", "onTrackChanged", "onQueueEnded", "onAudioSample", "onFavoriteToggle")');

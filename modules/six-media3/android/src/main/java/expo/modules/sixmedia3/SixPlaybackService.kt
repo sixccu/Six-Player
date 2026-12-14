@@ -109,6 +109,7 @@ class SixPlaybackService : MediaSessionService() {
       override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         restoreNotificationAfterPlaybackChange()
         persistPlaybackState(player)
+        refreshMediaNotification()
       }
 
       override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
@@ -278,6 +279,14 @@ class SixPlaybackService : MediaSessionService() {
     notificationDismissed = false
     // Media3 1.6.1 atualiza a notificação a partir da próxima mudança do Player;
     // não há triggerNotificationUpdate() nesta versão.
+  }
+
+  /** Publica novamente título, artista e artwork do item que acabou de iniciar. */
+  private fun refreshMediaNotification() {
+    val session = mediaSession ?: return
+    // Media3 pode agrupar a mudança de item com eventos de progresso quando o
+    // app está suspenso; executar depois do callback garante o metadata atual.
+    persistenceHandler.post { onUpdateNotification(session, true) }
   }
 
   /**

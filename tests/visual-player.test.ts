@@ -148,8 +148,12 @@ describe("player visual motion", () => {
     expect(settingsSource).toContain("onOpenPrivacy");
     expect(settingsSource).toContain("termsLink: { color: \"#65AFFF\"");
     expect(playerSource).toContain("<SpicyDynamicBackground");
-    expect(playerSource).toContain("animationEnabled={isExpanded && appState === \"active\"}");
-    expect(playerSource).toContain('coverUri={displayTrack.coverUri ?? APP_LOGO_URI}');
+    expect(playerSource).toContain("animationEnabled={isExpanded && appState === \"active\" && !(performanceEnabled && performanceDragActive)}");
+    expect(playerSource).toContain("performanceEnabled && performanceCoverUri ? performanceCoverUri : displayTrack.coverUri ?? APP_LOGO_URI");
+    expect(settingsSource).toContain("Função Performance");
+    expect(settingsSource).toContain("Isso reduz o consumo do dispositivo");
+    expect(playerSource).toContain("compress: 0.9");
+    expect(playerSource).toContain('AsyncStorage.setItem(PERFORMANCE_MODE_STORAGE_KEY, next ? "1" : "0")');
     expect(playerSource).toContain('backgroundColor: "#000" }, playerSheetAnimatedStyle');
     expect(playerSource).toContain('backgroundColor: "transparent", elevation: 0, shadowOpacity: 0, height: playerLayout.miniPlayerHeight');
     expect(playerSource).toContain("miniPlayerBar: { position: \"absolute\", left: 0, right: 0, bottom: 0, zIndex: 50, elevation: 8");

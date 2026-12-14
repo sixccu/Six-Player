@@ -409,10 +409,10 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
   // Paisagem minimalista: centralizar a capa na metade esquerda, tanto
   // horizontalmente como no espaço vertical acima dos atalhos inferiores.
   const coverSize = Math.floor(Math.max(40, Math.min(columnWidth * 0.72, usableHeight * 0.58, 340)));
-  const coverX = Math.floor(columnLeft + (columnWidth - coverSize) / 2 - 10 * scale);
+  const coverX = Math.floor(columnLeft + (columnWidth - coverSize) / 2 - 46 * scale);
   const upperContentBottom = bottomActionsVisualTop - 38 * scale;
   const upperContentTop = insets.top + 8 * scale;
-  const coverY = Math.round(upperContentTop + Math.max(0, (upperContentBottom - upperContentTop - coverSize) / 2) + 10 * scale);
+  const coverY = Math.round(Math.min(upperContentBottom - coverSize, upperContentTop + Math.max(0, (upperContentBottom - upperContentTop - coverSize) / 2) + 46 * scale));
 
   const metaTop = coverY + coverSize + LANDSCAPE_COVER_META_GAP * scale;
   const progressTop = metaTop + (LANDSCAPE_META_HEIGHT + LANDSCAPE_META_PROGRESS_GAP) * scale;
@@ -449,7 +449,7 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
     equalizerTop: progressTop,
     headerTop,
     headerCover: {
-      x: panelLeft,
+      x: panelLeft + 18 * scale,
       y: headerTop,
       size: PLAYER_PANEL_COVER_SIZE,
     },

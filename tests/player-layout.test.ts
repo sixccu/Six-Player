@@ -137,7 +137,7 @@ describe("player layout", () => {
       expect(layout.progressTrackWidth).toBe(layout.playerColumnWidth);
       // A capa está centralizada na metade esquerda e os três atalhos ficam
       // alinhados à borda inferior; seek/volume são feitos por gestos na capa.
-      expect(Math.abs(layout.cover.x + layout.cover.size / 2 - (layout.playerColumnLeft + layout.playerColumnWidth / 2 - 10 * scale))).toBeLessThanOrEqual(1);
+      expect(Math.abs(layout.cover.x + layout.cover.size / 2 - (layout.playerColumnLeft + layout.playerColumnWidth / 2 - 46 * scale))).toBeLessThanOrEqual(1);
       expect(layout.bottomActionsTop).toBeGreaterThan(layout.cover.y);
       expect(layout.bottomActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT * scale).toBeLessThanOrEqual(layout.height - window.insets.bottom + 0.001);
       // O painel da direita começa depois da coluna do player e nunca invade.

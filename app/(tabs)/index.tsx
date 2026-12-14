@@ -4,6 +4,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import * as FileSystem from "expo-file-system/legacy";
 import * as ImagePicker from "expo-image-picker";
+import * as ImageManipulator from "expo-image-manipulator";
 import { Asset } from "expo-asset";
 import Constants from "expo-constants";
 import * as NavigationBar from "expo-navigation-bar";
@@ -90,6 +91,7 @@ function DpiScaledIcon({ size = 24, ...props }: ComponentProps<typeof MaterialIc
 const USER_LOGO = require("../../assets/images/icon.png");
 const APP_LOGO_ASSET = Asset.fromModule(USER_LOGO);
 const APP_LOGO_URI = APP_LOGO_ASSET.localUri ?? APP_LOGO_ASSET.uri;
+const PERFORMANCE_MODE_STORAGE_KEY = "one.performanceMode.v1";
 
 type Track = {
   id: string;
@@ -702,6 +704,10 @@ export default function HomeScreen() {
   const bottomActionRowLeft = playerLayout.contentLeft + (playerLayout.contentWidth - bottomActionRowWidth) / 2;
   const [playMode, setPlayMode] = useState<PlaybackMode>("off");
   const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [performanceEnabled, setPerformanceEnabled] = useState(false);
+  const [performanceDragActive, setPerformanceDragActive] = useState(false);
+  const [performanceCoverUri, setPerformanceCoverUri] = useState<string | null>(null);
+  const performanceCoverCacheRef = useRef(new Map<string, string>());
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [resumeStateLoaded, setResumeStateLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -1044,6 +1050,7 @@ export default function HomeScreen() {
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: () => {
       cancelAnimation(playerDismissOffset);
+      setPerformanceDragActive(true);
     },
     onPanResponderMove: (_, gesture) => {
       const height = playerLayoutRef.current.height;
@@ -1052,10 +1059,12 @@ export default function HomeScreen() {
     onPanResponderRelease: (_, gesture) => {
       const height = playerLayoutRef.current.height;
       const shouldCollapse = gesture.dy > height * 0.5 || (gesture.vy > 0.75 && gesture.dy > 24);
+      setPerformanceDragActive(false);
       if (shouldCollapse) closePlayerRef.current();
       else playerDismissOffset.value = 0;
     },
     onPanResponderTerminate: () => {
+      setPerformanceDragActive(false);
       playerDismissOffset.value = 0;
     },
   }), [playerDismissOffset]);
@@ -1066,6 +1075,7 @@ export default function HomeScreen() {
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: () => {
       cancelAnimation(playerDismissOffset);
+      setPerformanceDragActive(true);
       playerDismissOffset.value = playerLayoutRef.current.height;
       isExpandedRef.current = true;
       setIsExpanded(true);
@@ -1080,10 +1090,12 @@ export default function HomeScreen() {
       const offset = Math.max(0, Math.min(height, height + gesture.dy));
       // Past the middle (or a quick flick) the player finishes opening by
       // itself; otherwise it goes back down into the mini player.
+      setPerformanceDragActive(false);
       if (offset < height * 0.5 || gesture.vy < -0.6) animatePlayerOpenRef.current();
       else closePlayerRef.current();
     },
     onPanResponderTerminate: () => {
+      setPerformanceDragActive(false);
       closePlayerRef.current();
     },
   }), [playerDismissOffset]);
@@ -1157,6 +1169,47 @@ export default function HomeScreen() {
       if (stored) setFavoriteTrackIds(parseStoredStringArray(stored));
     }).catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void AsyncStorage.getItem(PERFORMANCE_MODE_STORAGE_KEY).then((stored) => {
+      if (!cancelled) setPerformanceEnabled(stored === "1");
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+
+  const togglePerformanceMode = useCallback(() => {
+    setPerformanceEnabled((current) => {
+      const next = !current;
+      void AsyncStorage.setItem(PERFORMANCE_MODE_STORAGE_KEY, next ? "1" : "0").catch(() => undefined);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const sourceUri = (pendingMiniTrack ?? activeTrack)?.coverUri;
+    if (!performanceEnabled || !sourceUri) {
+      setPerformanceCoverUri(null);
+      return;
+    }
+    let cancelled = false;
+    const cached = performanceCoverCacheRef.current.get(sourceUri);
+    if (cached) {
+      setPerformanceCoverUri(cached);
+      return;
+    }
+    setPerformanceCoverUri(null);
+    void ImageManipulator.manipulateAsync(sourceUri, [], {
+      compress: 0.9,
+      format: ImageManipulator.SaveFormat.JPEG,
+    }).then((result) => {
+      performanceCoverCacheRef.current.set(sourceUri, result.uri);
+      if (!cancelled) setPerformanceCoverUri(result.uri);
+    }).catch(() => {
+      if (!cancelled) setPerformanceCoverUri(sourceUri);
+    });
+    return () => { cancelled = true; };
+  }, [activeTrack?.coverUri, activeTrack?.id, pendingMiniTrack?.coverUri, pendingMiniTrack?.id, performanceEnabled]);
 
   useEffect(() => {
     void AsyncStorage.setItem("one.favoriteTrackIds.v1", JSON.stringify(favoriteTrackIds)).catch(() => undefined);
@@ -2148,9 +2201,10 @@ export default function HomeScreen() {
   const activeCover = useMemo(
     () => {
       const coverUri = pendingMiniTrack ? pendingMiniTrack.coverUri : activeTrack?.coverUri;
-      return coverUri ? { uri: coverUri } : USER_LOGO;
+      const displayUri = performanceEnabled && performanceCoverUri ? performanceCoverUri : coverUri;
+      return displayUri ? { uri: displayUri } : USER_LOGO;
     },
-    [activeTrack?.coverUri, pendingMiniTrack],
+    [activeTrack?.coverUri, pendingMiniTrack, performanceEnabled, performanceCoverUri],
   );
   const miniTrack = pendingMiniTrack ?? activeTrack;
   const displayTrack = pendingMiniTrack ?? activeTrack!;
@@ -2432,6 +2486,8 @@ export default function HomeScreen() {
           accentColor={wallpaperTheme.accentText}
           accentBorder={wallpaperTheme.accentBorder}
           wallpaperType={appWallpaper?.type ?? null}
+          performanceEnabled={performanceEnabled}
+          onTogglePerformance={togglePerformanceMode}
           onPickWallpaper={pickAppWallpaper}
           onRemoveWallpaper={removeAppWallpaper}
           onOpenTerms={() => { setSettingsOpen(false); setLegalDocumentOpen("terms"); }}
@@ -2509,9 +2565,9 @@ export default function HomeScreen() {
           {Platform.OS === "android" ? (
             <SpicyDynamicBackground
               style={StyleSheet.absoluteFillObject}
-              coverUri={displayTrack.coverUri ?? APP_LOGO_URI}
+              coverUri={performanceEnabled && performanceCoverUri ? performanceCoverUri : displayTrack.coverUri ?? APP_LOGO_URI}
               isPlaying={visualPlaying}
-              animationEnabled={isExpanded && appState === "active"}
+              animationEnabled={isExpanded && appState === "active" && !(performanceEnabled && performanceDragActive)}
             />
           ) : (
             <Svg pointerEvents="none" width="100%" height="100%" style={StyleSheet.absoluteFillObject}>
@@ -2544,7 +2600,7 @@ export default function HomeScreen() {
                   {/* Paisagem: letras/playlist são escolhidas pelos botões da
                       coluna esquerda; aqui fica só a faixa da faixa atual e as
                       ações, com respiro entre elas. */}
-                  <Image source={activeCover} style={{ width: 38, height: 38, borderRadius: 9, backgroundColor: "rgba(255,255,255,0.12)" }} resizeMode="cover" resizeMethod="scale" fadeDuration={0} />
+                  <Image source={activeCover} style={{ width: 38, height: 38, marginLeft: 54 * playerLayout.uiScale, borderRadius: 9, backgroundColor: "rgba(255,255,255,0.12)" }} resizeMode="cover" resizeMethod="scale" fadeDuration={0} />
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <DpiScaledText numberOfLines={1} style={{ color: "#fff", fontSize: 14, fontWeight: "800" }}>{activeTrack.title}</DpiScaledText>
                     <DpiScaledText numberOfLines={1} style={{ color: "rgba(255,255,255,0.62)", fontSize: 11, marginTop: 2 }}>{activeTrack.artist}</DpiScaledText>
@@ -2597,7 +2653,7 @@ export default function HomeScreen() {
                     <DpiScaledIcon name={favoriteTrackIds.includes(displayTrack.id) ? "star" : "star-border"} size={25} color="#fff" />
                   </Pressable>
                   <Pressable onPress={() => setActionTrack(displayTrack)} style={({ pressed }) => [styles.playerUtilityButton, { width: 40 * dpiScale, height: 42 * dpiScale }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Mais opções da faixa">
-                    <DpiScaledIcon name="more-vert" size={25} color="#fff" />
+                    <DpiScaledIcon name="more-vert" size={25} color="#fff" style={{ transform: [{ translateX: 6 * dpiScale }] }} />
                   </Pressable>
                 </View>
               </View>

@@ -194,7 +194,7 @@ describe("Android responsive layout profiles", () => {
             expect(visualTop(layout.transportTop, PLAYER_TRANSPORT_HEIGHT) + PLAYER_TRANSPORT_HEIGHT * s).toBeLessThanOrEqual(visualTop(layout.volumeTop, PLAYER_VOLUME_CONTROL_HEIGHT) + 0.01);
             expect(visualTop(layout.volumeTop, PLAYER_VOLUME_CONTROL_HEIGHT) + PLAYER_VOLUME_CONTROL_HEIGHT * s).toBeLessThanOrEqual(visualTop(layout.bottomActionsTop, PLAYER_BOTTOM_ACTIONS_HEIGHT) + 0.01);
           } else {
-            expect(Math.abs(layout.cover.x + layout.cover.size / 2 - (layout.playerColumnLeft + layout.playerColumnWidth / 2 - 10 * s))).toBeLessThan(1.5);
+            expect(Math.abs(layout.cover.x + layout.cover.size / 2 - (layout.playerColumnLeft + layout.playerColumnWidth / 2 - 46 * s))).toBeLessThan(1.5);
             expect(layout.bottomActionsTop).toBeGreaterThan(layout.cover.y);
           }
           expect(visualTop(layout.bottomActionsTop, PLAYER_BOTTOM_ACTIONS_HEIGHT) + PLAYER_BOTTOM_ACTIONS_HEIGHT * s).toBeLessThanOrEqual(layout.height - 16 + 0.01);

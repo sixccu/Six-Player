@@ -42,7 +42,7 @@ const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
   owner: "onexxem",
-  version: "1.2.2",
+  version: "1.2.3",
   // Cada release precisa de um versionCode maior para o Android aceitar a atualização.
   // A Activity é totalmente redimensionável e a orientação é liberada em tempo
   // de execução (expo-screen-orientation), então o app segue a rotação
@@ -76,7 +76,7 @@ const config: ExpoConfig = {
       }
   },
   android: {
-    versionCode: 16,
+    versionCode: 17,
     adaptiveIcon: {
       backgroundColor: "#000000",
       foregroundImage: "./assets/images/android-icon-foreground.png",
