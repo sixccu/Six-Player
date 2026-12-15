@@ -70,7 +70,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('pointerEvents={landscapeControlsVisible ? "auto" : "none"} style={{ flexDirection: "row", alignItems: "center", gap: 10, opacity: landscapeControlsVisible ? 1 : 0 }}');
     expect(playerSource.match(/borderRadius: 0, backgroundColor: "transparent", borderWidth: 0/g)?.length).toBeGreaterThanOrEqual(3);
     expect(playerSource).toContain("desktopPanelLeft - 36 * playerLayout.uiScale");
-    expect(playerSource).toContain("left: isLandscape ? playerLayout.cover.x : playerLayout.progressTrackLeft");
+    expect(playerSource).toContain("left: playerLayout.progressTrackLeft");
     expect(playerSource).toContain("compactInsetLeft={Math.max(0, playerLayout.headerCover.x - desktopPanelLeft)}");
     expect(playerSource).toContain("useLayoutEffect(() => {");
     expect(lyricsSource).toContain("paddingLeft: Math.max(0, compactInsetLeft)");
@@ -82,8 +82,9 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("styles.portraitMetadataActions");
     expect(playerSource).toContain("styles.playerMetaBlock, { top: playerLayout.metaTop");
     expect(playerSource).toContain("const desktopPanelLeft = isLandscape ? playerLayout.panelLeft");
-    // Retrato: título alinhado à esquerda com ações na mesma linha; paisagem centralizada sob a capa.
-    expect(playerSource).toContain('alignItems: isLandscape ? "center" : "flex-start"');
+    // Título/artista sob a capa ficam apenas no retrato; paisagem omite esse bloco.
+    expect(playerSource).toContain("{!panelMode && !isLandscape && <View style={[styles.playerMetaBlock");
+    expect(playerSource).not.toContain('alignItems: isLandscape ? "center" : "flex-start"');
     expect(playerSource).toContain("<MarqueeTitle key={`portrait-${displayTrack.id}-${playerLayout.cover.size}`} text={displayTrack.title}");
     expect(playerSource).toContain('align="left"');
     expect(marqueeSource).toContain('ellipsizeMode="clip"');
@@ -107,7 +108,7 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain("styles.playerModeButtons");
     expect(playerSource).not.toContain("top: playerLayout.utilityActionsTop");
     expect(playerSource).not.toContain('numberOfLines={1} ellipsizeMode="tail" style={[styles.playerTitle');
-    expect(playerSource).toContain('textAlign: "center"');
+    expect(playerSource).toContain("{!panelMode && !isLandscape && <View style={[styles.playerMetaBlock");
     expect(playerSource).toContain('"Deslize para cima ou para baixo para mudar o tempo, para os lados para ajustar o volume; toque à esquerda para voltar faixa e à direita para avançar."');
     expect(playerSource).toContain('action === "show-playlist"');
     expect(playerSource).toContain('action === "show-lyrics"');
@@ -148,12 +149,11 @@ describe("player visual motion", () => {
     expect(settingsSource).toContain("onOpenPrivacy");
     expect(settingsSource).toContain("termsLink: { color: \"#65AFFF\"");
     expect(playerSource).toContain("<SpicyDynamicBackground");
-    expect(playerSource).toContain("animationEnabled={isExpanded && appState === \"active\" && !(performanceEnabled && performanceDragActive)}");
-    expect(playerSource).toContain("performanceEnabled && performanceCoverUri ? performanceCoverUri : displayTrack.coverUri ?? APP_LOGO_URI");
-    expect(settingsSource).toContain("Função Performance");
-    expect(settingsSource).toContain("Isso reduz o consumo do dispositivo");
-    expect(playerSource).toContain("compress: 0.9");
-    expect(playerSource).toContain('AsyncStorage.setItem(PERFORMANCE_MODE_STORAGE_KEY, next ? "1" : "0")');
+    expect(playerSource).toContain("animationEnabled={isExpanded && appState === \"active\" && !playerDragActive}");
+    expect(playerSource).not.toContain("performanceEnabled");
+    expect(settingsSource).not.toContain("Função Performance");
+    expect(settingsSource).not.toContain("performanceEnabled");
+    expect(playerSource).not.toContain("ImageManipulator");
     expect(playerSource).toContain('backgroundColor: "#000" }, playerSheetAnimatedStyle');
     expect(playerSource).toContain('backgroundColor: "transparent", elevation: 0, shadowOpacity: 0, height: playerLayout.miniPlayerHeight');
     expect(playerSource).toContain("miniPlayerBar: { position: \"absolute\", left: 0, right: 0, bottom: 0, zIndex: 50, elevation: 8");
@@ -185,7 +185,7 @@ describe("player visual motion", () => {
     expect(lyricsSource).not.toContain("setInterval");
     expect(lyricsSource).toContain('<LyricText text={lyricText} dpiScale={dpiScale} style={[styles.line, compact && styles.compactLine]} />');
     expect(lyricsSource).not.toContain("getLyricKaraokeSegments");
-    expect(lyricsSource).toContain("LYRICS_PAST_LINE_FADE_MS");
+    expect(lyricsSource).toContain("getLyricsActiveOpacity(progress)");
     expect(lyricsSource).toContain('textBreakStrategy="simple"');
     expect(lyricsSource).toContain("ReanimatedAnimated.View style={[styles.lineMotion, opacityStyle]}");
     expect(lyricsSource).not.toContain("getNextLyricTimestamp");
@@ -194,7 +194,8 @@ describe("player visual motion", () => {
     expect(lyricsSource).not.toContain("interpolateColor");
     expect(lyricsSource).not.toContain("lineProgressTrack");
     expect(lyricsSource).not.toContain("lineProgressFill");
-    expect(lyricsSource).toContain("opacity.value = withDelay(cascadeDelay, withTiming(targetOpacity");
+    expect(lyricsSource).toContain("opacity.value = withTiming(targetOpacity");
+    expect(lyricsSource).toContain("A cascata só reinicia quando a linha ativa muda");
     expect(lyricsSource).not.toContain("Animated.timing");
     expect(lyricsSource).toContain("verticalOffset");
     expect(lyricsSource).toContain("translateY: verticalOffset.value");
@@ -214,10 +215,10 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("scrollTo(scrollRef, 0, targetScrollOffset.value, false)");
     expect(lyricsSource).not.toContain("scaleY");
     expect(lyricsSource).not.toContain("activeLineTranslateY");
-    // A linha ativa preserva a escala e fica centralizada no painel.
+    // A linha ativa preserva a escala e fica alinhada à esquerda no painel.
     expect(lyricsSource).toContain("targetScale = 1");
     expect(lyricsSource).toContain('line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32');
-    expect(lyricsSource).toContain('textAlign: "center"');
+    expect(lyricsSource).toContain('textAlign: "left"');
     expect(lyricsSource).toContain('emptyTitle: { color: "#fff", fontSize: 17, fontWeight: "800", textAlign: "center" }');
     expect(lyricsSource).toContain("removeClippedSubviews={false}");
     expect(lyricsSource).not.toContain("useKeepAwake");
@@ -314,7 +315,6 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("visualPlaying ? 1 : 0.94");
     expect(playerSource).toContain("actionSheetEntrance");
     expect(playerSource).toContain('Modal visible={actionTrack !== null} transparent animationType="fade"');
-    expect(playerSource).toContain('textAlign: "left"');
     expect(playerSource).not.toContain("actionSheetOffset");
     expect(playerSource).toContain("searchReveal");
     expect(playerSource).not.toContain("searchInputRef.current?.focus()");

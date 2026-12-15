@@ -4,7 +4,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import * as FileSystem from "expo-file-system/legacy";
 import * as ImagePicker from "expo-image-picker";
-import * as ImageManipulator from "expo-image-manipulator";
 import { Asset } from "expo-asset";
 import Constants from "expo-constants";
 import * as NavigationBar from "expo-navigation-bar";
@@ -15,6 +14,7 @@ import type { ComponentProps } from "react";
 import {
   ActivityIndicator,
   Animated,
+  FlatList,
   Alert,
   AppState,
   Easing,
@@ -68,6 +68,7 @@ import { computeDesktopPlayerLayout, computePlayerLayout, getResponsiveFolderCar
 import { createTrashedEntry, parseStoredTrash, type TrashedEntry } from "@/lib/trash";
 import { deleteMediaLibraryAssets } from "@/lib/media-library-deletion";
 import { parseTrackMetadata } from "@/lib/track-metadata";
+import { filterTracksByQuery } from "@/lib/track-search";
 
 
 const DpiScaleContext = createContext(1);
@@ -91,7 +92,6 @@ function DpiScaledIcon({ size = 24, ...props }: ComponentProps<typeof MaterialIc
 const USER_LOGO = require("../../assets/images/icon.png");
 const APP_LOGO_ASSET = Asset.fromModule(USER_LOGO);
 const APP_LOGO_URI = APP_LOGO_ASSET.localUri ?? APP_LOGO_ASSET.uri;
-const PERFORMANCE_MODE_STORAGE_KEY = "one.performanceMode.v1";
 
 type Track = {
   id: string;
@@ -489,16 +489,18 @@ function formatBitrateK(value?: number) {
   return `${kilobitsPerSecond}K`;
 }
 
-async function readEmbeddedAudioMetadata(uri?: string): Promise<EmbeddedAudioMetadata | undefined> {
+async function readEmbeddedAudioMetadata(uri?: string, includeArtwork = true): Promise<EmbeddedAudioMetadata | undefined> {
   if (!uri || Platform.OS === "web") return undefined;
   let nativeMetadata: EmbeddedAudioMetadata | undefined;
   if (Platform.OS === "android") {
     try {
       const nativeReader = NativeModules.OneAudioMetadata as {
         getMetadata?: (sourceUri: string) => Promise<EmbeddedAudioMetadata>;
+        getBasicMetadata?: (sourceUri: string) => Promise<EmbeddedAudioMetadata>;
       } | undefined;
-      if (nativeReader?.getMetadata) {
-        nativeMetadata = (await nativeReader.getMetadata(uri)) ?? undefined;
+      const readMetadata = includeArtwork ? nativeReader?.getMetadata : nativeReader?.getBasicMetadata;
+      if (readMetadata) {
+        nativeMetadata = (await readMetadata(uri)) ?? undefined;
         // A native result is authoritative even when the file has no embedded
         // fields. This prevents the Android fallback from reading the whole
         // audio file into a Base64 string.
@@ -704,10 +706,7 @@ export default function HomeScreen() {
   const bottomActionRowLeft = playerLayout.contentLeft + (playerLayout.contentWidth - bottomActionRowWidth) / 2;
   const [playMode, setPlayMode] = useState<PlaybackMode>("off");
   const [settingsLoaded, setSettingsLoaded] = useState(false);
-  const [performanceEnabled, setPerformanceEnabled] = useState(false);
-  const [performanceDragActive, setPerformanceDragActive] = useState(false);
-  const [performanceCoverUri, setPerformanceCoverUri] = useState<string | null>(null);
-  const performanceCoverCacheRef = useRef(new Map<string, string>());
+  const [playerDragActive, setPlayerDragActive] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [resumeStateLoaded, setResumeStateLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -1050,7 +1049,7 @@ export default function HomeScreen() {
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: () => {
       cancelAnimation(playerDismissOffset);
-      setPerformanceDragActive(true);
+      setPlayerDragActive(true);
     },
     onPanResponderMove: (_, gesture) => {
       const height = playerLayoutRef.current.height;
@@ -1059,12 +1058,12 @@ export default function HomeScreen() {
     onPanResponderRelease: (_, gesture) => {
       const height = playerLayoutRef.current.height;
       const shouldCollapse = gesture.dy > height * 0.5 || (gesture.vy > 0.75 && gesture.dy > 24);
-      setPerformanceDragActive(false);
+      setPlayerDragActive(false);
       if (shouldCollapse) closePlayerRef.current();
       else playerDismissOffset.value = 0;
     },
     onPanResponderTerminate: () => {
-      setPerformanceDragActive(false);
+      setPlayerDragActive(false);
       playerDismissOffset.value = 0;
     },
   }), [playerDismissOffset]);
@@ -1075,7 +1074,7 @@ export default function HomeScreen() {
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: () => {
       cancelAnimation(playerDismissOffset);
-      setPerformanceDragActive(true);
+      setPlayerDragActive(true);
       playerDismissOffset.value = playerLayoutRef.current.height;
       isExpandedRef.current = true;
       setIsExpanded(true);
@@ -1090,12 +1089,12 @@ export default function HomeScreen() {
       const offset = Math.max(0, Math.min(height, height + gesture.dy));
       // Past the middle (or a quick flick) the player finishes opening by
       // itself; otherwise it goes back down into the mini player.
-      setPerformanceDragActive(false);
+      setPlayerDragActive(false);
       if (offset < height * 0.5 || gesture.vy < -0.6) animatePlayerOpenRef.current();
       else closePlayerRef.current();
     },
     onPanResponderTerminate: () => {
-      setPerformanceDragActive(false);
+      setPlayerDragActive(false);
       closePlayerRef.current();
     },
   }), [playerDismissOffset]);
@@ -1105,6 +1104,7 @@ export default function HomeScreen() {
   const lyricsRequestId = useRef(0);
   const libraryRefreshId = useRef(0);
   const libraryRefreshInFlight = useRef(false);
+  const refreshLibraryRef = useRef<(manual?: boolean) => Promise<void>>(async () => undefined);
   const screenMountedRef = useRef(true);
   const playOperationId = useRef(0);
   const ignoreCoverTapUntilRef = useRef(0);
@@ -1114,7 +1114,6 @@ export default function HomeScreen() {
   const requestedTrackRef = useRef<Track | null>(activeTrack);
   const playbackSpeedRef = useRef(playbackSpeed);
   const trashIdsRef = useRef<Set<string>>(trashIds);
-  const preloadCoversRef = useRef<(items: Track[]) => void>(() => undefined);
   const playTrackRef = useRef<(track: Track, options?: PlayTrackOptions) => void>(() => undefined);
   const playbackResumeRef = useRef<PlaybackResume | null>(null);
   const restoredPlaybackRef = useRef(false);
@@ -1171,46 +1170,6 @@ export default function HomeScreen() {
     }).catch(() => undefined);
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    void AsyncStorage.getItem(PERFORMANCE_MODE_STORAGE_KEY).then((stored) => {
-      if (!cancelled) setPerformanceEnabled(stored === "1");
-    }).catch(() => undefined);
-    return () => { cancelled = true; };
-  }, []);
-
-  const togglePerformanceMode = useCallback(() => {
-    setPerformanceEnabled((current) => {
-      const next = !current;
-      void AsyncStorage.setItem(PERFORMANCE_MODE_STORAGE_KEY, next ? "1" : "0").catch(() => undefined);
-      return next;
-    });
-  }, []);
-
-  useEffect(() => {
-    const sourceUri = (pendingMiniTrack ?? activeTrack)?.coverUri;
-    if (!performanceEnabled || !sourceUri) {
-      setPerformanceCoverUri(null);
-      return;
-    }
-    let cancelled = false;
-    const cached = performanceCoverCacheRef.current.get(sourceUri);
-    if (cached) {
-      setPerformanceCoverUri(cached);
-      return;
-    }
-    setPerformanceCoverUri(null);
-    void ImageManipulator.manipulateAsync(sourceUri, [], {
-      compress: 0.9,
-      format: ImageManipulator.SaveFormat.JPEG,
-    }).then((result) => {
-      performanceCoverCacheRef.current.set(sourceUri, result.uri);
-      if (!cancelled) setPerformanceCoverUri(result.uri);
-    }).catch(() => {
-      if (!cancelled) setPerformanceCoverUri(sourceUri);
-    });
-    return () => { cancelled = true; };
-  }, [activeTrack?.coverUri, activeTrack?.id, pendingMiniTrack?.coverUri, pendingMiniTrack?.id, performanceEnabled]);
 
   useEffect(() => {
     void AsyncStorage.setItem("one.favoriteTrackIds.v1", JSON.stringify(favoriteTrackIds)).catch(() => undefined);
@@ -1348,6 +1307,7 @@ export default function HomeScreen() {
         void savePlaybackResume();
       }
       if (nextState === "active") {
+        if (Platform.OS === "android") setTimeout(() => { void refreshLibraryRef.current(false); }, 350);
         const liveTrack = audioSourceTrackRef.current;
         if (liveTrack && activeTrackRef.current?.id !== liveTrack.id) {
           activeTrackRef.current = liveTrack;
@@ -1411,46 +1371,6 @@ export default function HomeScreen() {
   }, [audioPlayer, resumeStateLoaded, tracks]);
 
 
-  async function preloadCovers(items: Track[]) {
-    const scanId = ++coverScanId.current;
-    const pending = items.filter((track) => !track.coverUri && track.assetId && Platform.OS !== "web");
-    const stored = await AsyncStorage.getItem("one.coverCache.v3").catch(() => null);
-    let cache: Record<string, { uri: string; coverUri: string }> = {};
-    cache = parseStoredRecord<typeof cache>(stored);
-
-    for (let start = 0; start < pending.length; start += 3) {
-      if (scanId !== coverScanId.current) return;
-      const batch = pending.slice(start, start + 3);
-      const resolvedCovers = await Promise.all(batch.map(async (track) => {
-        try {
-          const sourceUri = track.uri;
-          if (!sourceUri) return;
-          const cachedCover = cache[track.id];
-          const coverUri = (isAudioCacheForUri(cachedCover, sourceUri) ? cachedCover.coverUri : undefined) ?? await readEmbeddedCover(sourceUri);
-          if (!coverUri || scanId !== coverScanId.current) return;
-          cache[track.id] = { uri: sourceUri, coverUri };
-          return { id: track.id, coverUri };
-        } catch {
-          // Uma faixa sem capa não interrompe o pré-carregamento das demais.
-        }
-      }));
-      if (scanId !== coverScanId.current) return;
-      const coverMap = new Map(resolvedCovers.filter((item): item is { id: string; coverUri: string } => Boolean(item)).map((item) => [item.id, item.coverUri]));
-      if (coverMap.size > 0) {
-        setTracks((current) => current.map((item) => {
-          const coverUri = coverMap.get(item.id);
-          return coverUri ? { ...item, coverUri } : item;
-        }));
-        setActiveTrack((current) => {
-          if (!current) return current;
-          const coverUri = coverMap.get(current.id);
-          return coverUri ? { ...current, coverUri } : current;
-        });
-      }
-      await AsyncStorage.setItem("one.coverCache.v3", JSON.stringify(cache)).catch(() => undefined);
-      await new Promise<void>((resolve) => setTimeout(resolve, 24));
-    }
-  }
 
   const refreshLibrary = useCallback(async (manual = false) => {
     if (libraryRefreshInFlight.current) return;
@@ -1523,7 +1443,7 @@ export default function HomeScreen() {
           if (isAudioCacheForUri(cached, localUri)) {
             return { id: asset.id, title: cached.title, artist: cached.artist, album: cached.album, uri: localUri, duration: asset.duration, assetId: asset.id, coverUri: cached.coverUri ?? cachedCoverUri, dominantColor: cached.dominantColor, coverColors: cached.coverColors, bitrateMbps: cached.bitrateMbps } satisfies Track;
           }
-          const embedded = await readEmbeddedAudioMetadata(localUri);
+          const embedded = await readEmbeddedAudioMetadata(localUri, false);
           const metadata = parseTrackMetadata(asset.filename, embedded?.artist || (asset as unknown as { artist?: string }).artist, embedded?.title);
           const enrichedTrack = { id: asset.id, title: metadata.title, artist: metadata.artist, album: embedded?.album, uri: localUri, duration: asset.duration, assetId: asset.id, coverUri: embedded?.coverUri ?? cachedCoverUri, dominantColor: embedded?.dominantColor, coverColors: embedded?.coverColors, bitrateMbps: bitrateToMbps(embedded?.bitrate) } satisfies Track;
           metadataCache[asset.id] = { uri: localUri, title: enrichedTrack.title, artist: enrichedTrack.artist, album: enrichedTrack.album, coverUri: enrichedTrack.coverUri, dominantColor: enrichedTrack.dominantColor, coverColors: enrichedTrack.coverColors, bitrateMbps: enrichedTrack.bitrateMbps };
@@ -1542,7 +1462,7 @@ export default function HomeScreen() {
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
       }
       void AsyncStorage.setItem("one.metadataCache.v3", JSON.stringify(metadataCache)).catch(() => undefined);
-      void preloadCoversRef.current(enrichedTracks);
+      // Artwork será carregado no fluxo da faixa ativa; não varrer tudo em background.
     } catch {
       if (!manual) setTracks([]);
     } finally {
@@ -1552,6 +1472,8 @@ export default function HomeScreen() {
       setRefreshing(false);
     }
   }, [audioPlayer]);
+
+  refreshLibraryRef.current = refreshLibrary;
 
   useEffect(() => {
     void refreshLibrary();
@@ -1584,7 +1506,6 @@ export default function HomeScreen() {
     };
   }, []);
 
-  preloadCoversRef.current = preloadCovers;
 
   useEffect(() => {
     if (Platform.OS === "web") return;
@@ -1596,9 +1517,7 @@ export default function HomeScreen() {
 
   const visibleTracks = useMemo(() => {
     const availableTracks = tracks.filter((track) => !trashIds.has(track.id));
-    const query = searchQuery.trim().toLowerCase();
-    if (!query) return availableTracks;
-    return availableTracks.filter((track) => `${track.title} ${track.artist}`.toLowerCase().includes(query));
+    return filterTracksByQuery(availableTracks, searchQuery);
   }, [trashIds, tracks, searchQuery]);
   const folders = useMemo<TrackFolder[]>(() => {
     const albumGroups = new Map<string, Track[]>();
@@ -1702,11 +1621,36 @@ export default function HomeScreen() {
   function removeFolderFromLibrary(folder: TrackFolder) {
     setActionFolder(null);
     if (folder.id === "all" || folder.id === "favorites" || folder.id === "trash") return;
-    moveTracksToTrash(folder.tracks);
-    if (selectedFolder?.id === folder.id) {
-      setSelectedFolder(null);
-      selectedFolderRef.current = null;
-    }
+    const items = folder.tracks.filter((track) => track.assetId || track.id);
+    Alert.alert(
+      "Excluir músicas do dispositivo?",
+      `“${folder.title}” é uma coleção por artista, não uma pasta física. Serão solicitadas as exclusões de ${items.length} arquivo(s) desta coleção. Essa ação não pode ser desfeita.`,
+      [
+        { text: "Cancelar", style: "cancel" },
+        { text: "Excluir arquivos", style: "destructive", onPress: () => { void (async () => {
+          const ids = items.map((track) => track.assetId ?? track.id);
+          const result = await deleteMediaLibraryAssets(ids, async (id) => await MediaLibrary.deleteAssetsAsync([id]));
+          const deleted = new Set(result.deletedIds);
+          const removedTracks = items.filter((track) => deleted.has(track.assetId ?? track.id));
+          const failedTracks = items.filter((track) => !deleted.has(track.assetId ?? track.id));
+          if (failedTracks.length) moveTracksToTrash(failedTracks);
+          if (removedTracks.length) {
+            setTracks((current) => current.filter((track) => !deleted.has(track.assetId ?? track.id)));
+            setFavoriteTrackIds((current) => current.filter((id) => !deleted.has(id)));
+            if (activeTrackRef.current && deleted.has(activeTrackRef.current.assetId ?? activeTrackRef.current.id)) {
+              playOperationId.current += 1;
+              audioPlayer.stop();
+              activeTrackRef.current = null;
+              audioSourceTrackRef.current = null;
+              setActiveTrack(null);
+              setIsExpanded(false);
+            }
+          }
+          if (failedTracks.length) Alert.alert("Exclusão parcial", `${removedTracks.length} arquivo(s) excluído(s). ${failedTracks.length} permaneceram na Lixeira; o Android pode ter negado ou cancelado a permissão.`);
+          if (selectedFolder?.id === folder.id) { setSelectedFolder(null); selectedFolderRef.current = null; }
+        })(); } },
+      ],
+    );
   }
 
   function favoriteSelection(trackIds: string[]) {
@@ -1716,7 +1660,36 @@ export default function HomeScreen() {
   function trashSelection(trackIds: string[]) {
     const folder = selectionFolder;
     if (!folder) return;
-    moveTracksToTrash(folder.tracks.filter((track) => trackIds.includes(track.id)));
+    const selectedTracks = folder.tracks.filter((track) => trackIds.includes(track.id));
+    if (selectedTracks.length === 0) return;
+    Alert.alert(
+      "Excluir músicas do dispositivo?",
+      `“${folder.title}” é uma coleção da biblioteca, não uma pasta física. Serão solicitadas as exclusões de ${selectedTracks.length} arquivo(s). Essa ação não pode ser desfeita.`,
+      [
+        { text: "Cancelar", style: "cancel" },
+        { text: "Excluir arquivos", style: "destructive", onPress: () => { void (async () => {
+          const ids = selectedTracks.map((track) => track.assetId ?? track.id);
+          const result = await deleteMediaLibraryAssets(ids, async (id) => await MediaLibrary.deleteAssetsAsync([id]));
+          const deleted = new Set(result.deletedIds);
+          const failedTracks = selectedTracks.filter((track) => !deleted.has(track.assetId ?? track.id));
+          const deletedTracks = selectedTracks.filter((track) => deleted.has(track.assetId ?? track.id));
+          if (failedTracks.length) moveTracksToTrash(failedTracks);
+          if (deletedTracks.length) {
+            setTracks((current) => current.filter((track) => !deleted.has(track.assetId ?? track.id)));
+            setFavoriteTrackIds((current) => current.filter((id) => !deleted.has(id)));
+            if (activeTrackRef.current && deleted.has(activeTrackRef.current.assetId ?? activeTrackRef.current.id)) {
+              playOperationId.current += 1;
+              audioPlayer.stop();
+              activeTrackRef.current = null;
+              audioSourceTrackRef.current = null;
+              setActiveTrack(null);
+              setIsExpanded(false);
+            }
+          }
+          if (failedTracks.length) Alert.alert("Exclusão parcial", `${deletedTracks.length} arquivo(s) excluído(s). ${failedTracks.length} permaneceram na Lixeira do app porque o Android não confirmou a exclusão.`);
+        })(); } },
+      ],
+    );
   }
 
   function restoreSelection(trackIds: string[]) {
@@ -1972,7 +1945,12 @@ export default function HomeScreen() {
       }
       if (!uri) { playbackTransitionRef.current = false; requestedTrackRef.current = activeTrackRef.current; setPendingMiniTrack(null); updatePlayIntent(null); return; }
       const nextTrack = { ...track, uri };
-      const coverPromise = track.coverUri ? Promise.resolve(track.coverUri) : readEmbeddedCover(uri);
+      const artworkMetadataPromise = track.dominantColor || track.coverColors?.length
+        ? Promise.resolve(undefined)
+        : readEmbeddedAudioMetadata(uri, true);
+      const coverPromise = track.coverUri
+        ? Promise.resolve(track.coverUri)
+        : artworkMetadataPromise.then((metadata) => metadata?.coverUri ?? readEmbeddedCover(uri));
       if (!isCurrentOperation()) return;
       // Keep notification metadata tied to the source actually loaded by the
       // native player instead of the requested (but not yet audible) track.
@@ -2036,11 +2014,17 @@ export default function HomeScreen() {
 
       const coverUri = await coverPromise;
       if (!isCurrentOperation()) return;
-      if (coverUri) {
-        const trackWithCover = { ...nextTrack, coverUri };
+      const artworkMetadata = await artworkMetadataPromise.catch(() => undefined);
+      if (coverUri || artworkMetadata?.dominantColor || artworkMetadata?.coverColors) {
+        const trackWithCover = { ...nextTrack, coverUri: coverUri ?? nextTrack.coverUri, dominantColor: artworkMetadata?.dominantColor ?? nextTrack.dominantColor, coverColors: artworkMetadata?.coverColors ?? nextTrack.coverColors };
         activeTrackRef.current = trackWithCover;
         setActiveTrack((current) => current?.id === track.id ? trackWithCover : current);
-        setTracks((current) => current.map((item) => item.id === track.id ? { ...item, coverUri } : item));
+        setTracks((current) => current.map((item) => item.id === track.id ? { ...item, ...trackWithCover } : item));
+        void AsyncStorage.getItem("one.metadataCache.v3").then((stored) => {
+          const cache = parseStoredRecord<Record<string, { uri: string; title: string; artist: string; album?: string; coverUri?: string; dominantColor?: string; coverColors?: string[]; bitrateMbps?: number }>>(stored);
+          cache[track.id] = { uri, title: trackWithCover.title, artist: trackWithCover.artist, album: trackWithCover.album, coverUri: trackWithCover.coverUri, dominantColor: trackWithCover.dominantColor, coverColors: trackWithCover.coverColors, bitrateMbps: trackWithCover.bitrateMbps };
+          return AsyncStorage.setItem("one.metadataCache.v3", JSON.stringify(cache));
+        }).catch(() => undefined);
         syncMediaControlMetadata(trackWithCover, audioPlayer.duration || trackWithCover.duration || 0);
       }
     } catch {
@@ -2223,10 +2207,10 @@ export default function HomeScreen() {
   const activeCover = useMemo(
     () => {
       const coverUri = pendingMiniTrack ? pendingMiniTrack.coverUri : activeTrack?.coverUri;
-      const displayUri = performanceEnabled && performanceCoverUri ? performanceCoverUri : coverUri;
+      const displayUri = coverUri;
       return displayUri ? { uri: displayUri } : USER_LOGO;
     },
-    [activeTrack?.coverUri, pendingMiniTrack, performanceEnabled, performanceCoverUri],
+    [activeTrack?.coverUri, pendingMiniTrack],
   );
   const miniTrack = pendingMiniTrack ?? activeTrack;
   const displayTrack = pendingMiniTrack ?? activeTrack!;
@@ -2460,12 +2444,12 @@ export default function HomeScreen() {
           {(settingsOpen || searchOpen) && (
             <Pressable
               style={[StyleSheet.absoluteFillObject, { zIndex: 4 }]}
-              onPress={() => { setSettingsOpen(false); setSearchOpen(false); }}
+              onPress={() => { setSettingsOpen(false); setSearchOpen(false); setSearchQuery(""); }}
               accessibilityRole="button"
               accessibilityLabel="Fechar configurações"
             />
           )}
-          <View style={[styles.header, { justifyContent: "flex-end", height: 76 + insets.top, paddingTop: insets.top }]}>
+          <View style={[styles.header, { justifyContent: "flex-end", height: 76 + insets.top, paddingTop: insets.top, zIndex: 5, elevation: 5 }]}>
           <View style={styles.headerActions}>
             {!searchOpen && <Animated.View
               style={{
@@ -2479,7 +2463,7 @@ export default function HomeScreen() {
             </Animated.View>}
             {searchOpen ? (
               <Animated.View style={[styles.searchBox, { width: searchWidth, height: searchBoxHeight, backgroundColor: wallpaperTheme.accentSurface, borderColor: wallpaperTheme.accentBorder, opacity: searchReveal, transform: [{ translateX: searchReveal.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }, { scaleX: searchReveal.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] }) }] }]}>
-                <Pressable onPress={() => { setSearchOpen(false); setSettingsOpen(false); }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Fechar pesquisa">
+                <Pressable onPress={() => { setSearchOpen(false); setSettingsOpen(false); setSearchQuery(""); }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Fechar pesquisa">
                   <DpiScaledIcon name="search" size={19} color={wallpaperTheme.accentText} />
                 </Pressable>
                 <TextInput
@@ -2508,8 +2492,6 @@ export default function HomeScreen() {
           accentColor={wallpaperTheme.accentText}
           accentBorder={wallpaperTheme.accentBorder}
           wallpaperType={appWallpaper?.type ?? null}
-          performanceEnabled={performanceEnabled}
-          onTogglePerformance={togglePerformanceMode}
           onPickWallpaper={pickAppWallpaper}
           onRemoveWallpaper={removeAppWallpaper}
           onOpenTerms={() => { setSettingsOpen(false); setLegalDocumentOpen("terms"); }}
@@ -2537,7 +2519,7 @@ export default function HomeScreen() {
             contentContainerStyle={styles.emptyRefresh}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refreshLibrary(true)} tintColor={wallpaperTheme.accentText} colors={[wallpaperTheme.accentText]} />}
           >
-            <View style={styles.empty}><DpiScaledText style={styles.emptyTitle}>Nada por aqui</DpiScaledText></View>
+            <View style={styles.empty}><DpiScaledText style={styles.emptyTitle}>{searchQuery.trim() ? "Nenhuma música encontrada" : "Nada por aqui"}</DpiScaledText>{searchQuery.trim() ? <Pressable onPress={() => setSearchQuery("")} accessibilityRole="button" accessibilityLabel="Limpar pesquisa"><DpiScaledText style={[styles.emptyTitle, { color: wallpaperTheme.accentText, fontSize: 14 }]}>Limpar pesquisa</DpiScaledText></Pressable> : null}</View>
           </ScrollView>
         ) : (
           <ScrollView
@@ -2587,9 +2569,9 @@ export default function HomeScreen() {
           {Platform.OS === "android" ? (
             <SpicyDynamicBackground
               style={StyleSheet.absoluteFillObject}
-              coverUri={performanceEnabled && performanceCoverUri ? performanceCoverUri : displayTrack.coverUri ?? APP_LOGO_URI}
+              coverUri={displayTrack.coverUri ?? APP_LOGO_URI}
               isPlaying={visualPlaying}
-              animationEnabled={isExpanded && appState === "active" && !(performanceEnabled && performanceDragActive)}
+              animationEnabled={isExpanded && appState === "active" && !playerDragActive}
             />
           ) : (
             <Svg pointerEvents="none" width="100%" height="100%" style={StyleSheet.absoluteFillObject}>
@@ -2663,11 +2645,8 @@ export default function HomeScreen() {
               )}
             </View>
           </Animated.View>
-          {!panelMode && <View style={[styles.playerMetaBlock, { top: playerLayout.metaTop, left: isLandscape ? playerLayout.cover.x : playerLayout.progressTrackLeft, width: isLandscape ? playerLayout.cover.size : Math.max(1, playerLayout.cover.size - (playerLayout.progressTrackLeft - playerLayout.cover.x)), alignItems: isLandscape ? "center" : "flex-start", zIndex: 4 }]}>
-            {isLandscape ? <View style={[styles.playerMeta, { width: "100%", minWidth: 0, overflow: "hidden", alignItems: "center" }]}>
-              <MarqueeTitle text={displayTrack.title} width={playerLayout.cover.size} color="#fff" fontSize={14} lineHeight={17} dpiScale={dpiScale} />
-              <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={[styles.playerArtist, { width: "100%", flexShrink: 1, minWidth: 0, textAlign: "center", fontSize: 12, lineHeight: 15, marginTop: 2 }]}>{displayTrack.artist}</DpiScaledText>
-            </View> : <View style={[styles.playerMeta, { width: "100%", minWidth: 0, overflow: "hidden", alignItems: "stretch" }]}>
+          {!panelMode && !isLandscape && <View style={[styles.playerMetaBlock, { top: playerLayout.metaTop, left: playerLayout.progressTrackLeft, width: Math.max(1, playerLayout.cover.size - (playerLayout.progressTrackLeft - playerLayout.cover.x)), alignItems: "flex-start", zIndex: 4 }]}>
+            <View style={[styles.playerMeta, { width: "100%", minWidth: 0, overflow: "hidden", alignItems: "stretch" }]}>
               <View style={styles.portraitMetadataTitleRow}>
                 <MarqueeTitle key={`portrait-${displayTrack.id}-${playerLayout.cover.size}`} text={displayTrack.title} width={Math.max(1, playerLayout.cover.size - (playerLayout.progressTrackLeft - playerLayout.cover.x) - 92 * dpiScale)} color="#fff" fontSize={18} lineHeight={22} dpiScale={dpiScale} align="left" />
                 <View style={[styles.playerTrailingActions, styles.portraitMetadataActions]}>
@@ -2680,9 +2659,9 @@ export default function HomeScreen() {
                 </View>
               </View>
               <DpiScaledText numberOfLines={1} ellipsizeMode="tail" style={[styles.playerArtist, { width: "100%", flexShrink: 1, minWidth: 0, textAlign: "left" }]}>{displayTrack.artist}</DpiScaledText>
-            </View>}
+            </View>
 
-            {!isLandscape && infoExpanded && <View style={styles.playerInfoCard}><DpiScaledText style={styles.infoEyebrow}>INFORMAÇÕES</DpiScaledText><DpiScaledText style={styles.infoTitle}>{displayTrack.title}</DpiScaledText><DpiScaledText style={styles.infoArtist}>{displayTrack.artist}</DpiScaledText></View>}
+            {infoExpanded && <View style={styles.playerInfoCard}><DpiScaledText style={styles.infoEyebrow}>INFORMAÇÕES</DpiScaledText><DpiScaledText style={styles.infoTitle}>{displayTrack.title}</DpiScaledText><DpiScaledText style={styles.infoArtist}>{displayTrack.artist}</DpiScaledText></View>}
           </View>}
 
           {!isLandscape && <Animated.View onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} style={[styles.progressArea, { opacity: panelMode ? lyricsControlsOpacity : 1, position: "absolute", top: playerLayout.progressTop, left: playerColumnLeft, width: playerColumnWidth, right: undefined, paddingHorizontal: 24, transform: [], zIndex: 6 }]}>
@@ -2725,15 +2704,23 @@ export default function HomeScreen() {
             </Animated.View>
           )}
           {activeListMode && <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} pointerEvents="auto" style={[styles.playerPanelBody, { overflow: "hidden", top: lyricsPanelTop, bottom: lyricsControlsVisible && !isLandscape ? Math.max(lyricsPanelBottom, playerLayout.height - (playerLayout.progressTop - 10 * dpiScale)) : lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 3, opacity: playerListReveal, transform: [{ translateY: playerListReveal.interpolate({ inputRange: [0, 1], outputRange: [playerLayout.height * 0.12, 0] }) }] }]}>
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.playerMusicPanel}>
-              <DpiScaledText style={styles.playerPanelEyebrow}>{activeListMode === "playlist" ? "PLAYLIST" : "MÚSICAS"}</DpiScaledText>
-              <DpiScaledText numberOfLines={1} style={styles.playerPanelTitle}>{activeListMode === "playlist" && selectedFolder && selectedFolder.id !== "trash" && (selectedFolder.id !== "favorites" || selectedFolder.tracks.length > 0) ? selectedFolder.title : "Todas as músicas"}</DpiScaledText>
-              {(activeListMode === "playlist" ? (selectedFolder && selectedFolder.id !== "trash" && (selectedFolder.id !== "favorites" || selectedFolder.tracks.length > 0) ? selectedFolder.tracks : visibleTracks) : visibleTracks).map((track) => <Pressable key={track.id} onPress={() => { void playTrack(track, { openPlayer: false, autoPlay: true }); }} style={({ pressed }) => [styles.playerMusicRow, pressed && styles.playerMusicRowPressed]} accessibilityRole="button" accessibilityLabel={`Tocar ${track.title}`}>
+            <FlatList
+              style={{ flex: 1 }}
+              data={activeListMode === "playlist" && selectedFolder && selectedFolder.id !== "trash" && (selectedFolder.id !== "favorites" || selectedFolder.tracks.length > 0) ? selectedFolder.tracks : visibleTracks}
+              keyExtractor={(track) => track.id}
+              initialNumToRender={8}
+              maxToRenderPerBatch={8}
+              windowSize={5}
+              removeClippedSubviews
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.playerMusicPanel}
+              ListHeaderComponent={<View><DpiScaledText style={styles.playerPanelEyebrow}>{activeListMode === "playlist" ? "PLAYLIST" : "MÚSICAS"}</DpiScaledText><DpiScaledText numberOfLines={1} style={styles.playerPanelTitle}>{activeListMode === "playlist" && selectedFolder && selectedFolder.id !== "trash" && (selectedFolder.id !== "favorites" || selectedFolder.tracks.length > 0) ? selectedFolder.title : "Todas as músicas"}</DpiScaledText></View>}
+              renderItem={({ item: track }) => <Pressable onPress={() => { void playTrack(track, { openPlayer: false, autoPlay: true }); }} style={({ pressed }) => [styles.playerMusicRow, pressed && styles.playerMusicRowPressed]} accessibilityRole="button" accessibilityLabel={`Tocar ${track.title}`}>
                 {track.coverUri ? <Image source={{ uri: track.coverUri }} style={styles.playerMusicThumb} resizeMode="cover" /> : <View style={styles.playerMusicThumbFallback}><DpiScaledIcon name="music-note" size={18} color="#fff" /></View>}
                 <View style={styles.playerMusicInfo}><DpiScaledText numberOfLines={1} style={styles.playerMusicTitle}>{track.title}</DpiScaledText><DpiScaledText numberOfLines={1} style={styles.playerMusicArtist}>{track.artist}</DpiScaledText></View>
                 {track.id === activeTrack.id && <DpiScaledIcon name="equalizer" size={18} color={wallpaperTheme.accentText} />}
-              </Pressable>)}
-            </ScrollView>
+              </Pressable>}
+            />
           </Animated.View>}
           <Animated.View {...lyricsPlaylistSwipeResponder.panHandlers} onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} pointerEvents={lyricsViewActive ? "auto" : "none"} style={[styles.playerPanelBody, { top: lyricsPanelTop, bottom: lyricsPanelBottom, left: desktopPanelLeft, right: desktopPanelRight, zIndex: 2, opacity: lyricsViewActive ? 1 : 0 }]}> 
             {lyricsViewActive && <ActiveLyricsPanel

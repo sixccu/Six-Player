@@ -15,7 +15,7 @@ describe("round three fixes", () => {
   });
 
   it("centers lyric lines without zooming the active line", () => {
-    expect(lyrics).toContain('textAlign: "center"');
+    expect(lyrics).toContain('textAlign: "left"');
     expect(lyrics).toContain("targetScale = 1");
     expect(lyrics).toContain("overflow: \"visible\"");
     expect(lyrics).toContain("paddingHorizontal: 0");

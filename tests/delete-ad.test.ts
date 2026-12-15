@@ -17,6 +17,11 @@ describe("ad-free delete flow", () => {
     expect(playerSource).toContain("onPress={() => actionTrack && removeTrackFromLibrary(actionTrack)}");
     expect(playerSource).toContain("function removeFolderFromLibrary(folder: TrackFolder)");
     expect(playerSource).toContain("onPress={() => { if (actionFolder) removeFolderFromLibrary(actionFolder); }}");
+    expect(playerSource).toContain("function trashSelection(trackIds: string[])");
+    expect(playerSource).toContain("onDeleteFolder={trashSelection}");
+    expect(playerSource).toContain('"Excluir músicas do dispositivo?"');
+    expect(playerSource).toContain('"Excluir arquivos"');
+    expect(playerSource).toContain("if (failedTracks.length) moveTracksToTrash(failedTracks)");
     expect(playerSource).toContain("createTrashedEntry(track, now)");
     expect(playerSource).toContain('{ id: "trash", title: "Lixeira"');
     expect(playerSource).toContain('"Excluir música do dispositivo?"');

@@ -20,10 +20,11 @@ import {
   getLyricsBottomPadding,
   getLyricsCascadeDelay,
   getLyricsCascadeRise,
+  getLyricsActiveOpacity,
   getLyricsLineOpacity,
+  getLyricsPastOpacity,
   getLyricsTransitionDuration,
   LYRICS_CASCADE_DURATION_MS,
-  LYRICS_PAST_LINE_FADE_MS,
   shouldAnimateLyricsScroll,
 } from "@/lib/lyrics-motion";
 
@@ -77,6 +78,8 @@ type LyricsLineItemProps = {
   line: LyricsLine;
   index: number;
   activeIndex: number;
+  currentTime: number;
+  nextTime: number;
   lyricText: string;
   syncedMode: boolean;
   compact: boolean;
@@ -93,9 +96,13 @@ function lyricVisualLane(index: number, activeIndex: number, syncedMode: boolean
   return distance === 0 ? "active" : distance === 1 ? "near" : distance === 2 ? "mid" : "far";
 }
 
-const LyricsLineItem = memo(function LyricsLineItem({ line, lyricText, index, activeIndex, syncedMode, compact, onSeek, onInteraction, onLayout, dpiScale }: LyricsLineItemProps) {
+const LyricsLineItem = memo(function LyricsLineItem({ line, lyricText, index, activeIndex, currentTime, nextTime, syncedMode, compact, onSeek, onInteraction, onLayout, dpiScale }: LyricsLineItemProps) {
   const distance = activeIndex < 0 ? Number.POSITIVE_INFINITY : Math.abs(index - activeIndex);
-  const targetOpacity = getLyricsLineOpacity(index, activeIndex, syncedMode);
+  const interval = nextTime > line.time ? nextTime - line.time : 0;
+  const progress = interval > 0 ? Math.max(0, Math.min(1, (currentTime - line.time) / interval)) : 0;
+  const targetOpacity = !syncedMode ? getLyricsLineOpacity(index, activeIndex, syncedMode)
+    : index === activeIndex ? getLyricsActiveOpacity(progress)
+      : index < activeIndex ? getLyricsPastOpacity(progress) : getLyricsLineOpacity(index, activeIndex, syncedMode);
   // A cascata continua vertical e atrasada, mas a linha ativa não dá zoom.
   const targetScale = 1;
   const opacity = useSharedValue(targetOpacity);
@@ -107,19 +114,17 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, lyricText, index, ac
   }));
 
   useEffect(() => {
-    // Cascata: a linha ativa assenta primeiro; as seguintes sobem 60 ms depois
-    // por linha de distância, com um limite para evitar atrasos excessivos.
+    cancelAnimation(opacity);
+    opacity.value = withTiming(targetOpacity, { duration: 140, easing: ReanimatedEasing.linear });
+  }, [opacity, targetOpacity]);
+
+  useEffect(() => {
+    // A cascata só reinicia quando a linha ativa muda, não a cada tick do player.
     const cascadeDelay = activeIndex < 0 ? 0 : getLyricsCascadeDelay(distance);
     const rise = activeIndex < 0 ? 0 : getLyricsCascadeRise(distance);
-    cancelAnimation(opacity);
     cancelAnimation(scale);
     cancelAnimation(verticalOffset);
-    // Começa deslocada e sobe até a posição final; a linha ativa não se move.
     verticalOffset.value = rise;
-    opacity.value = withDelay(cascadeDelay, withTiming(targetOpacity, {
-      duration: syncedMode && activeIndex >= 0 && index < activeIndex ? LYRICS_PAST_LINE_FADE_MS : LYRICS_CASCADE_DURATION_MS,
-      easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
-    }));
     scale.value = withDelay(cascadeDelay, withTiming(targetScale, {
       duration: LYRICS_CASCADE_DURATION_MS,
       easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
@@ -129,11 +134,10 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, lyricText, index, ac
       easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
     }));
     return () => {
-      cancelAnimation(opacity);
       cancelAnimation(scale);
       cancelAnimation(verticalOffset);
     };
-  }, [activeIndex, distance, index, opacity, scale, syncedMode, targetOpacity, targetScale, verticalOffset]);
+  }, [activeIndex, distance, index, scale, targetScale, verticalOffset]);
 
   const text = (
     <ReanimatedAnimated.View style={[styles.lineMotion, opacityStyle]}>
@@ -145,7 +149,7 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, lyricText, index, ac
     ? <Pressable onLayout={onLayout} onPress={() => { onInteraction?.(); onSeek(line.time); }} style={lineStyle}>{text}</Pressable>
     : <View onLayout={onLayout} style={lineStyle}>{text}</View>;
 }, (previous, next) => {
-  if (previous.line !== next.line || previous.index !== next.index || previous.syncedMode !== next.syncedMode
+  if (previous.line !== next.line || previous.index !== next.index || previous.syncedMode !== next.syncedMode || previous.currentTime !== next.currentTime || previous.nextTime !== next.nextTime
     || previous.compact !== next.compact || previous.onSeek !== next.onSeek || previous.onInteraction !== next.onInteraction
     || previous.dpiScale !== next.dpiScale) return false;
   const previousLane = lyricVisualLane(previous.index, previous.activeIndex, previous.syncedMode);
@@ -162,7 +166,7 @@ export const ActiveLyricsPanel = memo(function ActiveLyricsPanel({ result, loadi
   return <PlayerLyrics result={result} loading={loading} activeIndex={activeIndex} currentTime={safeTime} accentColor={accentColor} compact={compact} error={error} onRetry={onRetry} onSeek={onSeek} onInteraction={onInteraction} dpiScale={dpiScale} compactInsetLeft={compactInsetLeft} clipTop={clipTop} clipBottom={clipBottom} stableViewportHeight={stableViewportHeight} />;
 });
 
-export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, activeIndex, accentColor, compact = false, error, onRetry, onSeek, onInteraction, dpiScale = 1, compactInsetLeft = 0, clipTop = 0, clipBottom = 0, stableViewportHeight }: PlayerLyricsProps) {
+export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, activeIndex, currentTime = 0, accentColor, compact = false, error, onRetry, onSeek, onInteraction, dpiScale = 1, compactInsetLeft = 0, clipTop = 0, clipBottom = 0, stableViewportHeight }: PlayerLyricsProps) {
   const scrollRef = useAnimatedRef<LyricScrollView>();
   const targetScrollOffset = useSharedValue(0);
   const currentScrollOffset = useSharedValue(0);
@@ -283,6 +287,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
     contentContainerStyle={[styles.lines, compact && styles.compactLines, compact && compactEdgePadding, !compact && { paddingBottom: getLyricsBottomPadding(measuredViewportHeight, 88) }]}
   >
     {lines.map((line, index) => {
+      const nextTime = lines.slice(index + 1).find((nextLine) => nextLine.time > line.time)?.time ?? line.time;
       const onLayout = layoutHandlers.current[index] ?? (layoutHandlers.current[index] = (event: LayoutChangeEvent) => {
         const { y, height } = event.nativeEvent.layout;
         const previous = lineLayouts.current[index];
@@ -291,7 +296,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
           setLayoutRevision((revision) => revision + 1);
         }
       });
-      return <LyricsLineItem key={`${line.time}-${index}-${line.text}`} line={line} lyricText={line.text} index={index} activeIndex={activeIndex} syncedMode={syncedMode} compact={compact} onSeek={onSeek} onInteraction={onInteraction} onLayout={onLayout} dpiScale={dpiScale} />;
+      return <LyricsLineItem key={`${line.time}-${index}-${line.text}`} line={line} lyricText={line.text} index={index} activeIndex={activeIndex} currentTime={currentTime ?? 0} nextTime={nextTime} syncedMode={syncedMode} compact={compact} onSeek={onSeek} onInteraction={onInteraction} onLayout={onLayout} dpiScale={dpiScale} />;
     })}
   </ReanimatedAnimated.ScrollView>;
 
@@ -314,7 +319,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
 });
 
 const styles = StyleSheet.create({
-  // O texto ativo permanece centralizado; a área de toque ocupa toda a largura.
+  // O texto permanece alinhado à esquerda; a área de toque ocupa toda a largura.
   container: { flex: 1, minHeight: 0, paddingHorizontal: 22, paddingTop: 20, overflow: "visible" },
   compactContainer: { paddingHorizontal: 8, paddingTop: 0, overflow: "visible" },
   compactLyricsClipViewport: { flex: 1, minHeight: 0, overflow: "hidden" },
@@ -334,8 +339,8 @@ const styles = StyleSheet.create({
   // O tamanho da fonte e a altura da linha nunca mudam quando a linha fica
   // ativa: só a escala/opacidade animam, então o layout não recalcula e o
   // texto não "treme" ao centralizar.
-   line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32, fontWeight: "700", textAlign: "center", flexShrink: 1, includeFontPadding: false, paddingHorizontal: 0 },
-   compactLine: { fontSize: 25, lineHeight: 35, textAlign: "center" },
+   line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32, fontWeight: "700", textAlign: "left", flexShrink: 1, includeFontPadding: false, paddingHorizontal: 0 },
+   compactLine: { fontSize: 25, lineHeight: 35, textAlign: "left" },
   emptyState: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 22, gap: 10 },
   emptyTitle: { color: "#fff", fontSize: 17, fontWeight: "800", textAlign: "center" },
   emptyText: { color: "rgba(255,255,255,0.52)", fontSize: 13, textAlign: "center" },

@@ -27,8 +27,6 @@ export type PlayerSettingsPopoverProps = {
   accentColor: string;
   accentBorder: string;
   wallpaperType: "photo" | null;
-  performanceEnabled: boolean;
-  onTogglePerformance: () => void;
   onPickWallpaper: () => void;
   onRemoveWallpaper: () => void;
   onOpenTerms: () => void;
@@ -43,8 +41,6 @@ export function PlayerSettingsPopover({
   accentColor,
   accentBorder,
   wallpaperType,
-  performanceEnabled,
-  onTogglePerformance,
   onPickWallpaper,
   onRemoveWallpaper,
   onOpenTerms,
@@ -85,22 +81,6 @@ export function PlayerSettingsPopover({
           </Pressable>
         )}
 
-        <Pressable
-          onPress={onTogglePerformance}
-          accessibilityRole="switch"
-          accessibilityLabel="Função Performance"
-          accessibilityHint="Reduz o consumo do dispositivo"
-          accessibilityState={{ checked: performanceEnabled }}
-          style={({ pressed }) => [styles.performanceRow, pressed && styles.pressed]}
-        >
-          <View style={styles.performanceCopy}>
-            <DpiScaledText dpiScale={dpiScale} style={styles.label}>Função Performance</DpiScaledText>
-            <DpiScaledText dpiScale={dpiScale} style={styles.hint}>Isso reduz o consumo do dispositivo</DpiScaledText>
-          </View>
-          <View style={[styles.performanceSwitch, { backgroundColor: performanceEnabled ? "#34C759" : accentColor }]}>
-            <View style={[styles.performanceThumb, performanceEnabled ? styles.performanceThumbOn : styles.performanceThumbOff]} />
-          </View>
-        </Pressable>
 
         <View style={styles.separator} />
         <DpiScaledText dpiScale={dpiScale} style={styles.sectionTitle}>LEGAL</DpiScaledText>
@@ -215,12 +195,6 @@ const styles = StyleSheet.create({
   wallpaperRow: { minHeight: 54, flexDirection: "row", alignItems: "center", gap: 10 },
   legalRow: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 10 },
   wallpaperText: { flex: 1, minWidth: 0, gap: 2 },
-  performanceRow: { minHeight: 58, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
-  performanceCopy: { flex: 1, minWidth: 0, gap: 3 },
-  performanceSwitch: { width: 50, height: 30, borderRadius: 16, padding: 3, justifyContent: "center" },
-  performanceThumb: { width: 24, height: 24, borderRadius: 12, backgroundColor: "#fff", elevation: 2 },
-  performanceThumbOn: { alignSelf: "flex-end" },
-  performanceThumbOff: { alignSelf: "flex-start" },
   removeWallpaperRow: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 30 },
   hint: { color: "rgba(255,255,255,0.5)", fontSize: 11 },
   label: { color: "rgba(255,255,255,0.9)", fontSize: 13, fontWeight: "600" },

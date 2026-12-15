@@ -1,6 +1,6 @@
 import { MaterialIcons as NativeMaterialIcons } from "@expo/vector-icons";
 import { useEffect, useState, type ComponentProps } from "react";
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text as NativeText, View, useWindowDimensions } from "react-native";
+import { FlatList, Image, Modal, Pressable, StyleSheet, Text as NativeText, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 function DpiScaledText({ dpiScale, style, ...props }: ComponentProps<typeof NativeText> & { dpiScale: number }) {
@@ -94,33 +94,35 @@ export function FolderSelectionSheet({
             </Pressable>
           )}
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
-          {tracks.map((track) => {
+        <FlatList
+          horizontal
+          data={tracks}
+          keyExtractor={(track) => track.id}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={5}
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.rail}
+          ListEmptyComponent={<DpiScaledText dpiScale={dpiScale} style={styles.hint}>Pasta vazia</DpiScaledText>}
+          renderItem={({ item: track }) => {
             const selected = selectedIds.includes(track.id);
-            return (
-              <Pressable
-                key={track.id}
-                onPress={() => toggleTrack(track.id)}
-                style={({ pressed }) => [{ width: size, height: size }, pressed && { opacity: 0.75 }]}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: selected }}
-                accessibilityLabel={`${selected ? "Desmarcar" : "Marcar"} ${track.title}`}
+            return <Pressable
+              onPress={() => toggleTrack(track.id)}
+              style={({ pressed }) => [{ width: size, height: size }, pressed && { opacity: 0.75 }]}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: selected }}
+              accessibilityLabel={`${selected ? "Desmarcar" : "Marcar"} ${track.title}`}
+            >
+              <View style={[styles.coverBox, { width: size, height: size, borderColor: selected ? accentColor : "rgba(255,255,255,0.12)" }]}
               >
-                <View style={[styles.coverBox, { width: size, height: size, borderColor: selected ? accentColor : "rgba(255,255,255,0.12)" }]}>
-                  {track.coverUri
-                    ? <Image source={{ uri: track.coverUri }} style={styles.cover} resizeMode="cover" />
-                    : <View style={[styles.cover, styles.coverFallback]}><DpiScaledIcon dpiScale={dpiScale} name="music-note" size={22} color="rgba(255,255,255,0.6)" /></View>}
-                  {selected && (
-                    <View style={[styles.check, { backgroundColor: accentColor }]}>
-                      <DpiScaledIcon dpiScale={dpiScale} name="check" size={14} color="#000" />
-                    </View>
-                  )}
-                </View>
-              </Pressable>
-            );
-          })}
-          {tracks.length === 0 && <DpiScaledText dpiScale={dpiScale} style={styles.hint}>Pasta vazia</DpiScaledText>}
-        </ScrollView>
+                {track.coverUri
+                  ? <Image source={{ uri: track.coverUri }} style={styles.cover} resizeMode="cover" />
+                  : <View style={[styles.cover, styles.coverFallback]}><DpiScaledIcon dpiScale={dpiScale} name="music-note" size={22} color="rgba(255,255,255,0.6)" /></View>}
+                {selected && <View style={[styles.check, { backgroundColor: accentColor }]}><DpiScaledIcon dpiScale={dpiScale} name="check" size={14} color="#000" /></View>}
+              </View>
+            </Pressable>;
+          }}
+        />
         <View style={styles.actions}>
           {mode === "library" ? (
             <>

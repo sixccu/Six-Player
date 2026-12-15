@@ -58,10 +58,10 @@ describe("round two fixes", () => {
 
   it("renders visible loading feedback and centered white active lyric", () => {
     expect(lyricsComponent).toContain("Buscando letras no LRCLIB");
-    expect(lyricsComponent).toContain('textAlign: "center"');
+    expect(lyricsComponent).toContain('textAlign: "left"');
     expect(lyricsComponent).toContain("O destaque é aplicado à linha central inteira");
     expect(lyricsComponent).toContain("function LyricText");
-    expect(lyricsComponent).toContain("LYRICS_PAST_LINE_FADE_MS");
+    expect(lyricsComponent).toContain("getLyricsActiveOpacity");
   });
 
   it("ships the +5 dB audio enhancement on the Media3 audio session", () => {

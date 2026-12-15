@@ -64,14 +64,24 @@ function normalizeMetadata(value: string | undefined) {
   return (value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
 }
 
+function normalizeTitle(value: string | undefined) {
+  const withoutVersion = (value ?? "").replace(/\s*\((?:\s*(?:live|remaster(?:ed)?(?:\s+\d{4})?|remix|radio edit|album version|single version|acoustic|karaoke|instrumental|mono|stereo|explicit|clean)(?:\s+version)?\s*)\)\s*$/i, "");
+  return normalizeMetadata(withoutVersion);
+}
+
+function normalizeArtist(value: string | undefined) {
+  return normalizeMetadata((value ?? "").replace(/\s+(?:feat\.?|featuring|ft\.?)\s+.+$/i, ""));
+}
+
 function metadataMatchScore(record: LrclibRecord, track: LyricsTrack) {
-  const wantedTitle = normalizeMetadata(track.title);
-  const foundTitle = normalizeMetadata(record.trackName);
-  const wantedArtist = normalizeMetadata(track.artist);
-  const foundArtist = normalizeMetadata(record.artistName);
-  if (!foundTitle || (foundTitle !== wantedTitle && !foundTitle.startsWith(`${wantedTitle} `))) return -1;
+  const wantedTitle = normalizeTitle(track.title);
+  const foundTitle = normalizeTitle(record.trackName);
+  const wantedArtist = normalizeArtist(track.artist);
+  const foundArtist = normalizeArtist(record.artistName);
+  if (!foundTitle || foundTitle !== wantedTitle) return -1;
   if (wantedArtist && (!foundArtist || (foundArtist !== wantedArtist && !foundArtist.startsWith(`${wantedArtist} `) && !wantedArtist.startsWith(`${foundArtist} `)))) return -1;
-  return (foundTitle === wantedTitle ? 4 : 0) + (foundArtist === wantedArtist && wantedArtist ? 2 : 0);
+  const rawTitleExact = normalizeMetadata(record.trackName) === normalizeMetadata(track.title);
+  return (rawTitleExact ? 4 : 3) + (foundArtist === wantedArtist && wantedArtist ? 2 : 0);
 }
 
 /**

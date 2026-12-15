@@ -146,6 +146,26 @@ class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) 
   }
 
   @ReactMethod
+  fun getBasicMetadata(uriString: String, promise: Promise) {
+    executor.execute {
+      val retriever = MediaMetadataRetriever()
+      try {
+        retriever.setDataSource(reactContext, Uri.parse(uriString))
+        val result: WritableMap = Arguments.createMap()
+        putIfPresent(result, "title", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE))
+        putIfPresent(result, "artist", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST))
+        putIfPresent(result, "album", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM))
+        putIfPresent(result, "bitrate", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE))
+        promise.resolve(result)
+      } catch (_: Exception) {
+        promise.resolve(Arguments.createMap())
+      } finally {
+        try { retriever.release() } catch (_: Exception) { }
+      }
+    }
+  }
+
+  @ReactMethod
   fun getMetadata(uriString: String, promise: Promise) {
     executor.execute {
       val retriever = MediaMetadataRetriever()

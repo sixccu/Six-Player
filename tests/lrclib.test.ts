@@ -167,4 +167,19 @@ describe("cliente direto do LRCLIB", () => {
     ], { title: "Coracao de Ouro", artist: "Joao Maria", duration: 180 });
     expect(result?.plainText).toBe("Letra correta");
   });
+
+  it("aceita sufixos comuns de versão sem casar títulos apenas por prefixo", () => {
+    const result = selectBestSearchResult([
+      { trackName: "Hate (Remastered 2019)", artistName: "ThxSoMch", duration: 198, plainLyrics: "Versão compatível" },
+      { trackName: "Hate You", artistName: "ThxSoMch", duration: 198, plainLyrics: "Título diferente" },
+    ], { title: "Hate", artist: "ThxSoMch", duration: 198 });
+    expect(result?.plainText).toBe("Versão compatível");
+  });
+
+  it("normaliza artista com crédito feat. ao comparar a faixa principal", () => {
+    const result = selectBestSearchResult([
+      { trackName: "Hate", artistName: "ThxSoMch feat. Artist X", duration: 198, plainLyrics: "Letra encontrada" },
+    ], { title: "Hate", artist: "ThxSoMch", duration: 198 });
+    expect(result?.plainText).toBe("Letra encontrada");
+  });
 });
