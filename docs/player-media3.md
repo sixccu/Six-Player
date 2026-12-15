@@ -59,11 +59,13 @@ O manifesto do módulo declara o serviço com
 `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`,
 `WAKE_LOCK` e `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`.
 
-`onTaskRemoved` só encerra o serviço quando nada está tocando, então fechar o
-app pela lista de recentes não corta a música. Com a tela bloqueada, o ExoPlayer
-segue tocando e a notificação mostra capa, título, artista e os controles de
-pausa, avançar e voltar — sem os botões antigos de favorito e descartar, que
-eram um patch do `expo-media-control`.
+`onTaskRemoved` preserva o serviço sempre que `playWhenReady` estiver ativo
+(inclusive durante buffering), então remover o app da lista de recentes não
+corta a música. O JS apenas salva o ponto e reconcilia o estado MediaSession ao
+voltar: não manda um `play()` automático que poderia desfazer uma pausa acionada
+pela notificação ou tela bloqueada. A taxa de reprodução é persistida junto da
+fila nativa e reaplicada quando o serviço é recriado. Com a tela bloqueada, a
+notificação mostra capa, título, artista e controles de pausa/avançar/voltar.
 
 ## Diálogo de bateria
 

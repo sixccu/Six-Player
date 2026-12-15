@@ -55,7 +55,7 @@ describe("cliente direto do LRCLIB", () => {
     expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
-  it("cai para /api/search no 404 e prefere o candidato sincronizado dentro da tolerância", async () => {
+  it("cai para /api/search no 404 e prefere identidade exata antes de sincronização", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       if (requestedUrl(input).pathname === "/api/get") return response(404, { code: 404, name: "TrackNotFound" });
       return response(200, [
@@ -68,8 +68,8 @@ describe("cliente direto do LRCLIB", () => {
 
     const result = await lookupLrclibLyrics(yellow);
 
-    expect(result?.synced).toBe(true);
-    expect(result?.lines[0]).toEqual({ time: 2, text: "Ao vivo." });
+    expect(result?.synced).toBe(false);
+    expect(result?.plainText).toBe("Só a letra simples");
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const searchUrl = requestedUrl(fetchMock.mock.calls[1]?.[0] as RequestInfo | URL);
     expect(searchUrl.pathname).toBe("/api/search");
@@ -122,13 +122,14 @@ describe("cliente direto do LRCLIB", () => {
     const startedAt: number[] = [];
     let active = 0;
     let maxActive = 0;
-    const fetchMock = vi.fn(async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       startedAt.push(Date.now());
       active += 1;
       maxActive = Math.max(maxActive, active);
       await new Promise<void>((resolve) => setTimeout(resolve, 20));
       active -= 1;
-      return response(200, { syncedLyrics: "[00:01.00]Fila" });
+      const url = requestedUrl(input);
+      return response(200, { trackName: url.searchParams.get("track_name"), artistName: "Artista", syncedLyrics: "[00:01.00]Fila" });
     });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -144,11 +145,26 @@ describe("cliente direto do LRCLIB", () => {
 
   it("escolhe letra simples exata quando não há candidato sincronizado", () => {
     const result = selectBestSearchResult([
-      { trackName: "Yellow", duration: 300, plainLyrics: "Longe", syncedLyrics: null },
-      { trackName: "Yellow", duration: 267, plainLyrics: "Exata", syncedLyrics: null },
+      { trackName: "Yellow", artistName: "Coldplay", duration: 300, plainLyrics: "Longe", syncedLyrics: null },
+      { trackName: "Yellow", artistName: "Coldplay", duration: 267, plainLyrics: "Exata", syncedLyrics: null },
     ], yellow);
 
     expect(result?.synced).toBe(false);
     expect(result?.plainText).toBe("Exata");
+  });
+
+  it("ignora uma letra de outra banda mesmo quando o título é idêntico", () => {
+    const result = selectBestSearchResult([
+      { trackName: "Yellow", artistName: "The Beatles", duration: 267, syncedLyrics: "[00:01.00]Falsa" },
+      { trackName: "Yellow", artistName: "Coldplay", duration: 267, plainLyrics: "Correta" },
+    ], yellow);
+    expect(result?.plainText).toBe("Correta");
+  });
+
+  it("normaliza acentos e pontuação ao comparar metadados", () => {
+    const result = selectBestSearchResult([
+      { trackName: "Coração, de Ouro!", artistName: "João & Maria", duration: 180, plainLyrics: "Letra correta" },
+    ], { title: "Coracao de Ouro", artist: "Joao Maria", duration: 180 });
+    expect(result?.plainText).toBe("Letra correta");
   });
 });

@@ -12,6 +12,8 @@ import {
   LYRICS_KARAOKE_FILLED_COLOR,
   LYRICS_KARAOKE_WAITING_COLOR,
   LYRICS_MIN_LINE_OPACITY,
+  LYRICS_PAST_LINE_FADE_MS,
+  LYRICS_PAST_LINE_OPACITY,
   LYRICS_OPACITY_ACTIVE,
   LYRICS_OPACITY_FAR,
   LYRICS_OPACITY_IDLE,
@@ -59,7 +61,7 @@ describe("lyrics motion", () => {
 });
 
 describe("lyrics legibility over the animated wallpaper", () => {
-  it("steps down the opacity by distance without dropping below the 0.45 floor", () => {
+  it("fades passed lyrics directionally while keeping them readable", () => {
     expect(LYRICS_OPACITY_ACTIVE).toBe(1);
     expect(LYRICS_OPACITY_NEAR).toBeCloseTo(0.68);
     expect(LYRICS_OPACITY_MID).toBeCloseTo(0.55);
@@ -68,10 +70,11 @@ describe("lyrics legibility over the animated wallpaper", () => {
 
     expect(getLyricsLineOpacity(3, 3, true)).toBe(1);
     expect(getLyricsLineOpacity(4, 3, true)).toBeCloseTo(0.68);
-    expect(getLyricsLineOpacity(2, 3, true)).toBeCloseTo(0.68);
+    expect(getLyricsLineOpacity(2, 3, true)).toBeCloseTo(LYRICS_PAST_LINE_OPACITY);
     expect(getLyricsLineOpacity(5, 3, true)).toBeCloseTo(0.55);
     expect(getLyricsLineOpacity(9, 3, true)).toBeCloseTo(0.45);
-    expect(getLyricsLineOpacity(0, 40, true)).toBeCloseTo(0.45);
+    expect(getLyricsLineOpacity(0, 40, true)).toBeGreaterThanOrEqual(LYRICS_MIN_LINE_OPACITY);
+    expect(LYRICS_PAST_LINE_FADE_MS).toBe(2000);
   });
 
   it("never dims any line below the floor, even outside the synced timeline", () => {

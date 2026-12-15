@@ -120,6 +120,10 @@ class SixPlaybackService : MediaSessionService() {
         persistPlaybackState(player)
       }
 
+      override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) {
+        persistPlaybackState(player)
+      }
+
       override fun onAudioSessionIdChanged(audioSessionId: Int) {
         if (ENABLE_LEGACY_AUDIO_EFFECTS) effects?.attach(audioSessionId)
         SixPlaybackBridge.updateAudioSessionId(audioSessionId)
@@ -152,13 +156,18 @@ class SixPlaybackService : MediaSessionService() {
   }
 
   override fun onTaskRemoved(rootIntent: Intent?) {
-    // Ir para outro app não chega aqui e continua permitindo áudio em segundo
-    // plano. Remover explicitamente a tarefa dos recentes encerra a sessão.
-    mediaSession?.player?.let { player ->
-      player.pause()
-      player.stop()
-      player.clearMediaItems()
+    val player = mediaSession?.player
+    // Algumas versões/fabricantes chamam onTaskRemoved ao remover a Activity
+    // dos recentes. Preserve também o estado durante buffering (playWhenReady).
+    if (player != null && player.playWhenReady && player.playbackState != Player.STATE_ENDED) {
       persistPlaybackState(player)
+      return
+    }
+    player?.let {
+      it.pause()
+      it.stop()
+      it.clearMediaItems()
+      persistPlaybackState(it)
     }
     notificationDismissed = true
     stopForeground(STOP_FOREGROUND_REMOVE)
@@ -213,6 +222,7 @@ class SixPlaybackService : MediaSessionService() {
       .putInt(KEY_INDEX, currentIndex.coerceIn(0, items.length() - 1))
       .putLong(KEY_POSITION_MS, player.currentPosition.coerceAtLeast(0L))
       .putInt(KEY_REPEAT_MODE, player.repeatMode)
+      .putFloat(KEY_PLAYBACK_SPEED, player.playbackParameters.speed.coerceIn(0.25f, 4.0f))
       .apply()
   }
 
@@ -249,6 +259,8 @@ class SixPlaybackService : MediaSessionService() {
       val index = preferences.getInt(KEY_INDEX, 0).coerceIn(0, items.lastIndex)
       player.repeatMode = preferences.getInt(KEY_REPEAT_MODE, Player.REPEAT_MODE_OFF)
         .coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
+      val restoredSpeed = preferences.getFloat(KEY_PLAYBACK_SPEED, 1.0f).coerceIn(0.25f, 4.0f)
+      player.setPlaybackParameters(androidx.media3.common.PlaybackParameters(restoredSpeed, restoredSpeed))
       player.setMediaItems(items, index, preferences.getLong(KEY_POSITION_MS, 0L).coerceAtLeast(0L))
       // Restaura a fila PAUSADA: o serviço pode ser recriado pelo Android
       // (START_STICKY, abertura do app, reconexão do controle) e a música não
@@ -380,6 +392,7 @@ class SixPlaybackService : MediaSessionService() {
     private const val KEY_INDEX = "index"
     private const val KEY_POSITION_MS = "position_ms"
     private const val KEY_REPEAT_MODE = "repeat_mode"
+    private const val KEY_PLAYBACK_SPEED = "playback_speed"
     private const val STATE_PERSIST_INTERVAL_MS = 10_000L
   }
 }

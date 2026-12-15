@@ -183,8 +183,9 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("targetOpacity");
     expect(lyricsSource).toContain("useLayoutEffect(() => {");
     expect(lyricsSource).not.toContain("setInterval");
-    expect(lyricsSource).toContain('<KaraokeText segments={karaokeSegments} dpiScale={dpiScale} style={[styles.line, compact && styles.compactLine]} />');
-    expect(lyricsSource).toContain("getLyricKaraokeSegments(lines, index, currentTime)");
+    expect(lyricsSource).toContain('<LyricText text={lyricText} dpiScale={dpiScale} style={[styles.line, compact && styles.compactLine]} />');
+    expect(lyricsSource).not.toContain("getLyricKaraokeSegments");
+    expect(lyricsSource).toContain("LYRICS_PAST_LINE_FADE_MS");
     expect(lyricsSource).toContain('textBreakStrategy="simple"');
     expect(lyricsSource).toContain("ReanimatedAnimated.View style={[styles.lineMotion, opacityStyle]}");
     expect(lyricsSource).not.toContain("getNextLyricTimestamp");
@@ -213,10 +214,10 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("scrollTo(scrollRef, 0, targetScrollOffset.value, false)");
     expect(lyricsSource).not.toContain("scaleY");
     expect(lyricsSource).not.toContain("activeLineTranslateY");
-    // A linha ativa preserva a escala e fica alinhada à esquerda, sob a capa.
+    // A linha ativa preserva a escala e fica centralizada no painel.
     expect(lyricsSource).toContain("targetScale = 1");
     expect(lyricsSource).toContain('line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32');
-    expect(lyricsSource).toContain('textAlign: "left"');
+    expect(lyricsSource).toContain('textAlign: "center"');
     expect(lyricsSource).toContain('emptyTitle: { color: "#fff", fontSize: 17, fontWeight: "800", textAlign: "center" }');
     expect(lyricsSource).toContain("removeClippedSubviews={false}");
     expect(lyricsSource).not.toContain("useKeepAwake");

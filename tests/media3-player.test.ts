@@ -43,8 +43,8 @@ describe("Media3 playback engine", () => {
     expect(serviceSource).toContain("MediaSession.Builder(this, player)");
     expect(serviceSource).toContain("override fun onGetSession(");
     expect(serviceSource).toContain("player.release()");
-    // Só a remoção explícita dos recentes para o serviço; segundo plano normal segue ativo.
-    expect(serviceSource).toContain("Remover explicitamente a tarefa dos recentes encerra a sessão.");
+    // A reprodução em andamento sobrevive inclusive à remoção da tarefa dos recentes.
+    expect(serviceSource).toContain("player != null && player.playWhenReady && player.playbackState != Player.STATE_ENDED");
     expect(serviceSource).toContain("return START_STICKY");
     expect(serviceSource).toContain("restorePlaybackState(player)");
     expect(serviceSource).toContain("persistPlaybackState(player)");
@@ -55,11 +55,13 @@ describe("Media3 playback engine", () => {
     const restoreBody = serviceSource.slice(serviceSource.indexOf("private fun restorePlaybackState"), serviceSource.indexOf("private fun buildSessionActivity"));
     expect(restoreBody).not.toContain("player.play()");
     expect(restoreBody).toContain("player.prepare()");
+    expect(serviceSource).toContain("KEY_PLAYBACK_SPEED");
+    expect(restoreBody).toContain("player.setPlaybackParameters");
     expect(moduleManifest).toContain('android:process=":playback"');
     const taskRemovedBody = serviceSource.slice(serviceSource.indexOf("override fun onTaskRemoved"), serviceSource.indexOf("override fun onDestroy"));
     expect(taskRemovedBody).toContain("stopSelf()");
-    expect(taskRemovedBody).toContain("player.stop()");
-    expect(taskRemovedBody).toContain("player.clearMediaItems()");
+    expect(taskRemovedBody).toContain("it.stop()");
+    expect(taskRemovedBody).toContain("it.clearMediaItems()");
   });
 
   it("uses Player-derived playback controls and keeps favorite/close in the overflow slot", () => {

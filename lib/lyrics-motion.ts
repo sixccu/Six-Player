@@ -17,17 +17,22 @@ export const LYRICS_OPACITY_UNSYNCED = 0.82;
 export const LYRICS_OPACITY_IDLE = 0.55;
 /** Nenhuma linha pode ficar mais apagada que isto. */
 export const LYRICS_MIN_LINE_OPACITY = 0.45;
+/** Linhas que já passaram fazem fade lento sem desaparecer durante o scroll manual. */
+export const LYRICS_PAST_LINE_FADE_MS = 2_000;
+export const LYRICS_PAST_LINE_OPACITY = 0.58;
 
 /**
- * Opacidade alvo de uma linha: 1 na ativa, 0.68 na vizinha, 0.55 a duas linhas
- * e 0.45 (piso) para as demais.
+ * Linhas anteriores recebem fade direcional, mas continuam legíveis durante
+ * o scroll manual. Linhas futuras preservam o gradiente de proximidade.
  */
 export function getLyricsLineOpacity(index: number, activeIndex: number, synced: boolean): number {
   if (!synced) return LYRICS_OPACITY_UNSYNCED;
   if (!Number.isFinite(activeIndex) || activeIndex < 0) return LYRICS_OPACITY_IDLE;
   const safeIndex = Number.isFinite(index) ? Math.max(0, Math.floor(index)) : 0;
-  const distance = Math.abs(safeIndex - Math.floor(activeIndex));
+  const safeActiveIndex = Math.floor(activeIndex);
+  const distance = Math.abs(safeIndex - safeActiveIndex);
   if (distance === 0) return LYRICS_OPACITY_ACTIVE;
+  if (safeIndex < safeActiveIndex) return LYRICS_PAST_LINE_OPACITY;
   if (distance === 1) return LYRICS_OPACITY_NEAR;
   if (distance === 2) return LYRICS_OPACITY_MID;
   return LYRICS_OPACITY_FAR;

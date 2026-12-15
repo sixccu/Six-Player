@@ -1120,6 +1120,7 @@ export default function HomeScreen() {
   const restoredPlaybackRef = useRef(false);
   const configureNativeQueueRef = useRef<(track: Track, resolvedUri: string, mode: PlaybackMode, options?: { autoPlay?: boolean; startPosition?: number }) => Promise<boolean>>(async () => false);
   const backgroundPlaybackIntentRef = useRef(false);
+  const transportCommandIntentRef = useRef<boolean | null>(null);
   statusRef.current = status;
   activeTrackRef.current = activeTrack;
   tracksRef.current = tracks;
@@ -1268,20 +1269,30 @@ export default function HomeScreen() {
   }, [status]);
 
   useEffect(() => {
+    transportCommandIntentRef.current = null;
+  }, [status?.playing]);
+
+  useEffect(() => {
     Promise.all([
       AsyncStorage.getItem("one.playbackSettings"),
       AsyncStorage.getItem("one.playbackResume.v1"),
     ]).then(([settingsValue, resumeValue]) => {
+      let preferredSpeed = 1;
       if (settingsValue) {
         const settings = parseStoredJson(settingsValue, {} as { playMode?: PlaybackMode; playbackSpeed?: number });
         setPlayMode(settings.playMode === "auto" || settings.playMode === "repeat" ? settings.playMode : "off");
-        setPlaybackSpeed(normalizePlaybackSpeed(settings.playbackSpeed ?? 1));
+        preferredSpeed = normalizePlaybackSpeed(settings.playbackSpeed ?? 1);
+        setPlaybackSpeed(preferredSpeed);
       }
       if (resumeValue) {
         const resume = parseStoredJson(resumeValue, {} as Partial<PlaybackResume>);
         const resumePosition = typeof resume.position === "number" && Number.isFinite(resume.position) ? resume.position : null;
         if (typeof resume.trackId === "string" && resumePosition !== null) {
-          const resumeSpeed = normalizePlaybackSpeed(typeof resume.speed === "number" ? resume.speed : 1);
+          // O ponto de retomada pode ter sido escrito antes da última mudança
+          // no controle; a preferência mais recente é a fonte de verdade.
+          const resumeSpeed = settingsValue
+            ? preferredSpeed
+            : normalizePlaybackSpeed(typeof resume.speed === "number" ? resume.speed : 1);
           playbackResumeRef.current = { trackId: resume.trackId, position: Math.max(0, resumePosition), speed: resumeSpeed };
           setPlaybackSpeed(resumeSpeed);
         }
@@ -1294,6 +1305,12 @@ export default function HomeScreen() {
     if (!settingsLoaded) return;
     AsyncStorage.setItem("one.playbackSettings", JSON.stringify({ playMode, playbackSpeed })).catch(() => undefined);
   }, [playMode, playbackSpeed, settingsLoaded]);
+
+  useEffect(() => {
+    if (Platform.OS === "web" || !settingsLoaded || !status?.isLoaded) return;
+    // Reaplica a preferência ao player nativo restaurado/reconectado, não só à UI.
+    applyPlaybackRateWithPitchShift({ shouldCorrectPitch: true, setPlaybackRate: (next) => audioPlayer.setPlaybackRate(next) }, playbackSpeedRef.current);
+  }, [audioPlayer, settingsLoaded, status?.isLoaded, playbackSpeed]);
 
 
   const currentPlaybackDuration = status?.duration ?? 0;
@@ -1330,27 +1347,17 @@ export default function HomeScreen() {
         if (statusRef.current?.playing) backgroundPlaybackIntentRef.current = true;
         void savePlaybackResume();
       }
-      if (nextState === "background" && (statusRef.current?.playing || backgroundPlaybackIntentRef.current)) {
-        backgroundPlaybackIntentRef.current = true;
-        // A reprodução já vive no serviço Media3; nada é pausado ao sair do app.
-        audioPlayer.play();
-      }
       if (nextState === "active") {
         const liveTrack = audioSourceTrackRef.current;
         if (liveTrack && activeTrackRef.current?.id !== liveTrack.id) {
           activeTrackRef.current = liveTrack;
           setActiveTrack(liveTrack);
         }
-        const shouldResumeBackgroundPlayback = backgroundPlaybackIntentRef.current;
-        backgroundPlaybackIntentRef.current = false;
         void audioPlayer.refreshStatus().then((refreshed) => {
           statusRef.current = refreshed;
-          const current = audioPlayer.currentStatus ?? statusRef.current;
-          const trackHasEnded = (current?.duration ?? 0) > 0 && (current?.currentTime ?? 0) >= (current?.duration ?? 0) - 0.75;
-          if (shouldResumeBackgroundPlayback && activeTrackRef.current && !trackHasEnded && !playbackTransitionRef.current) {
-            debugMediaControl("restoring playback after background interruption");
-            audioPlayer.play();
-          }
+          // O MediaSession é a fonte de verdade: não force play ao voltar,
+          // pois o usuário pode ter pausado pela notificação/tela bloqueada.
+          backgroundPlaybackIntentRef.current = refreshed.playing;
         }).catch(() => undefined);
       }
     });
@@ -2077,7 +2084,7 @@ export default function HomeScreen() {
 
   togglePlayRef.current = useCallback(() => {
     if (!activeTrack) return;
-    debugMediaControl(`play/pause requested track=${activeTrack.id} current=${status?.playing ? "playing" : "paused"} intent=${playIntentRef.current}`);
+    debugMediaControl(`play/pause requested track=${activeTrack.id} current=${statusRef.current?.playing ? "playing" : "paused"} intent=${playIntentRef.current}`);
     const intent = playIntentRef.current;
     if (intent !== null) {
       // A track change is still being prepared: flip the requested state
@@ -2094,17 +2101,27 @@ export default function HomeScreen() {
       }
       return;
     }
-    if (status?.playing) {
+    const currentPlaying = transportCommandIntentRef.current ?? statusRef.current?.playing ?? status?.playing ?? false;
+    if (currentPlaying) {
+      transportCommandIntentRef.current = false;
       backgroundPlaybackIntentRef.current = false;
-      audioPlayer.pause();
+      void audioPlayer.pause().then(() => audioPlayer.refreshStatus()).then((next) => {
+        statusRef.current = next;
+        transportCommandIntentRef.current = next.playing;
+      }).catch(() => { transportCommandIntentRef.current = null; });
     } else {
+      transportCommandIntentRef.current = true;
       backgroundPlaybackIntentRef.current = true;
-      if (status?.duration > 0 && status.currentTime >= status.duration - 0.25) {
-        audioPlayer.seekTo(0);
+      const currentStatus = statusRef.current ?? status;
+      if ((currentStatus?.duration ?? 0) > 0 && (currentStatus?.currentTime ?? 0) >= (currentStatus?.duration ?? 0) - 0.25) {
+        void audioPlayer.seekTo(0).catch(() => undefined);
       }
-      audioPlayer.play();
+      void audioPlayer.play().then(() => audioPlayer.refreshStatus()).then((next) => {
+        statusRef.current = next;
+        transportCommandIntentRef.current = next.playing;
+      }).catch(() => { transportCommandIntentRef.current = null; });
     }
-  }, [activeTrack, audioPlayer, status?.currentTime, status?.duration, status?.playing, updatePlayIntent]);
+  }, [activeTrack, audioPlayer, status, updatePlayIntent]);
 
   function publishSeekPreview(value: number | null) {
     seekPreviewRef.current = value;
@@ -2122,12 +2139,17 @@ export default function HomeScreen() {
       Number.isFinite(time) ? time : 0,
     ));
     setSeekCommitTime(target);
-    void audioPlayer.seekTo(target);
+    void audioPlayer.seekTo(target).then(() => audioPlayer.refreshStatus()).then((next) => {
+      statusRef.current = next;
+    }).catch((error) => {
+      console.warn("Seek não confirmado pelo player:", error);
+      setSeekCommitTime(null);
+    });
     if (seekCommitTimerRef.current !== null) clearTimeout(seekCommitTimerRef.current);
     seekCommitTimerRef.current = setTimeout(() => {
       seekCommitTimerRef.current = null;
       setSeekCommitTime(null);
-    }, 1400);
+    }, 2200);
   }, [audioPlayer]);
 
   const seekTrackLeftRef = useRef(0);

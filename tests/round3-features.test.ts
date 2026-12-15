@@ -41,19 +41,22 @@ describe("round three fixes", () => {
     expect(player).toContain('{ openPlayer: false }');
   });
 
-  it("continues in ordinary background but stops when the user removes the task from Recents", () => {
+  it("continues playing in background and keeps the service when the task leaves Recents", () => {
     expect(serviceSource).toContain("override fun onTaskRemoved(rootIntent: Intent?)");
-    expect(serviceSource).toContain("Ir para outro app não chega aqui e continua permitindo áudio em segundo");
+    expect(serviceSource).toContain("player != null && player.playWhenReady && player.playbackState != Player.STATE_ENDED");
     expect(serviceSource).toContain("notificationDismissed = true");
     const taskRemovedBody = serviceSource.slice(serviceSource.indexOf("override fun onTaskRemoved"), serviceSource.indexOf("override fun onDestroy"));
-    expect(taskRemovedBody).toContain("player.stop()");
-    expect(taskRemovedBody).toContain("player.clearMediaItems()");
+    expect(taskRemovedBody).toContain("persistPlaybackState(player)");
+    expect(taskRemovedBody).toContain("it.stop()");
+    expect(taskRemovedBody).toContain("it.clearMediaItems()");
     expect(taskRemovedBody).toContain("stopSelf()");
   });
 
-  it("reconciles the active native source when the app becomes active", () => {
+  it("reconciles active track and native status without overriding a remote pause", () => {
     expect(player).toContain("const liveTrack = audioSourceTrackRef.current");
     expect(player).toContain("setActiveTrack(liveTrack)");
     expect(player).toContain("void audioPlayer.refreshStatus().then((refreshed) => {");
+    expect(player).toContain("backgroundPlaybackIntentRef.current = refreshed.playing");
+    expect(player).not.toContain("restoring playback after background interruption");
   });
 });

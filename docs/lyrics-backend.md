@@ -18,9 +18,9 @@ Buscas simultâneas da mesma faixa são coalescidas (in-flight map), então abri
 - `GET https://lrclib.net/api/get?track_name=...&artist_name=...&album_name=...&duration=...`
   - `duration` vai em segundos inteiros (`Math.round`); álbum e duração só entram quando conhecidos.
   - Se não houver artista confiável, o passo é pulado e o app vai direto à busca.
-- Se `/api/get` responder **404**, tenta `GET https://lrclib.net/api/search?track_name=...&artist_name=...` e escolhe o melhor item:
-  - prefere `syncedLyrics != null`;
-  - dentro disso, a menor diferença de duração;
+- Se `/api/get` responder **404** (ou devolver metadados divergentes), tenta `GET https://lrclib.net/api/search?track_name=...&artist_name=...` e escolhe o melhor item:
+  - descarta incompatibilidade explícita de título/artista, comparando sem acentos, caixa ou pontuação;
+  - prefere título e artista exatos, depois letra sincronizada e menor diferença de duração;
   - itens com diferença acima de ~5 s são descartados; sem candidato adequado, o resultado é `null` ("não encontrado").
 - Cabeçalhos obrigatórios em toda requisição:
   - `User-Agent: SixPlayer/1.1.0 (https://github.com/sixccu/Six-Player)`

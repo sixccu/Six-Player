@@ -117,6 +117,8 @@ describe("cliente de letras direto no LRCLIB com cache local", () => {
   it("mantém a letra simples por 7 dias e renova depois disso", async () => {
     const fetchMock = vi.fn(async () => response(200, {
       trackName: "Plain song",
+      artistName: "Plain artist",
+      duration: 180,
       plainLyrics: "First line\nSecond line",
       syncedLyrics: null,
     }));
@@ -207,6 +209,8 @@ describe("cliente de letras direto no LRCLIB com cache local", () => {
 
   it("reprocessa Enhanced LRC do syncedText, inclusive após recarregar do cache", async () => {
     const fetchMock = vi.fn(async () => response(200, {
+      trackName: "Karaoke test",
+      artistName: "One artist",
       plainLyrics: "Never gonna",
       syncedLyrics: "[00:01.00]<00:01.00>Never <00:01.42>gonna",
     }));

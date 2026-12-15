@@ -60,6 +60,20 @@ function durationSeconds(track: LyricsTrack) {
   return Math.round(duration);
 }
 
+function normalizeMetadata(value: string | undefined) {
+  return (value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+}
+
+function metadataMatchScore(record: LrclibRecord, track: LyricsTrack) {
+  const wantedTitle = normalizeMetadata(track.title);
+  const foundTitle = normalizeMetadata(record.trackName);
+  const wantedArtist = normalizeMetadata(track.artist);
+  const foundArtist = normalizeMetadata(record.artistName);
+  if (!foundTitle || (foundTitle !== wantedTitle && !foundTitle.startsWith(`${wantedTitle} `))) return -1;
+  if (wantedArtist && (!foundArtist || (foundArtist !== wantedArtist && !foundArtist.startsWith(`${wantedArtist} `) && !wantedArtist.startsWith(`${foundArtist} `)))) return -1;
+  return (foundTitle === wantedTitle ? 4 : 0) + (foundArtist === wantedArtist && wantedArtist ? 2 : 0);
+}
+
 /**
  * GET no LRCLIB respeitando a fila e o intervalo mínimo.
  * Devolve null em 404 (faixa não encontrada); 429/5xx viram LrclibError e nunca cache negativo.
@@ -114,17 +128,20 @@ async function lookupExact(track: LyricsTrack): Promise<LyricsResult | null> {
   if (duration !== null) params.set("duration", String(duration));
   const record = await requestLrclib<LrclibRecord>(`${LRCLIB_API_BASE}/api/get?${params.toString()}`);
   if (!record || typeof record !== "object") return null;
+  if (metadataMatchScore(record, track) < 0) return null;
   return buildLyricsResult({ plainLyrics: record.plainLyrics ?? null, syncedLyrics: record.syncedLyrics ?? null });
 }
 
 /**
- * Escolhe o melhor item de /api/search: letra sincronizada primeiro e, dentro disso,
- * a menor diferença de duração. Fora da tolerância (~5 s) o item é descartado.
+ * Seleciona primeiro título/artista compatíveis; entre identidades igualmente
+ * exatas, prioriza letra sincronizada e a duração mais próxima.
  */
 export function selectBestSearchResult(items: LrclibRecord[], track: LyricsTrack): LyricsResult | null {
   const duration = durationSeconds(track);
   const candidates = items.flatMap((item) => {
     if (!item || typeof item !== "object") return [];
+    const identityScore = metadataMatchScore(item, track);
+    if (identityScore < 0) return [];
     const result = buildLyricsResult({ plainLyrics: item.plainLyrics ?? null, syncedLyrics: item.syncedLyrics ?? null });
     if (!result) return [];
     const candidateDuration = item.duration;
@@ -132,9 +149,9 @@ export function selectBestSearchResult(items: LrclibRecord[], track: LyricsTrack
       ? Math.abs(candidateDuration - duration)
       : null;
     if (gap !== null && gap > SEARCH_DURATION_TOLERANCE_SECONDS) return [];
-    return [{ result, gap: gap ?? SEARCH_DURATION_TOLERANCE_SECONDS }];
+    return [{ result, gap: gap ?? SEARCH_DURATION_TOLERANCE_SECONDS, identityScore }];
   });
-  candidates.sort((a, b) => Number(b.result.synced) - Number(a.result.synced) || a.gap - b.gap);
+  candidates.sort((a, b) => b.identityScore - a.identityScore || Number(b.result.synced) - Number(a.result.synced) || a.gap - b.gap);
   return candidates[0]?.result ?? null;
 }
 
