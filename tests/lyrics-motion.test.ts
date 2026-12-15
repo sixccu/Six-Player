@@ -64,23 +64,24 @@ describe("lyrics motion", () => {
 describe("lyrics legibility over the animated wallpaper", () => {
   it("fades passed lyrics directionally while keeping them readable", () => {
     expect(LYRICS_OPACITY_ACTIVE).toBe(1);
-    expect(LYRICS_OPACITY_NEAR).toBeCloseTo(0.68);
-    expect(LYRICS_OPACITY_MID).toBeCloseTo(0.55);
-    expect(LYRICS_OPACITY_FAR).toBeCloseTo(0.45);
-    expect(LYRICS_MIN_LINE_OPACITY).toBeCloseTo(0.2);
+    expect(LYRICS_OPACITY_NEAR).toBeCloseTo(0.8);
+    expect(LYRICS_OPACITY_MID).toBeCloseTo(0.8);
+    expect(LYRICS_OPACITY_FAR).toBeCloseTo(0.8);
+    expect(LYRICS_MIN_LINE_OPACITY).toBeCloseTo(0);
 
     expect(getLyricsLineOpacity(3, 3, true)).toBe(1);
-    expect(getLyricsLineOpacity(4, 3, true)).toBeCloseTo(0.68);
+    expect(getLyricsLineOpacity(4, 3, true)).toBeCloseTo(0.8);
     expect(getLyricsLineOpacity(2, 3, true)).toBeCloseTo(LYRICS_PAST_LINE_OPACITY);
-    expect(getLyricsLineOpacity(5, 3, true)).toBeCloseTo(0.55);
-    expect(getLyricsLineOpacity(9, 3, true)).toBeCloseTo(0.45);
+    expect(getLyricsLineOpacity(5, 3, true)).toBeCloseTo(0.8);
+    expect(getLyricsLineOpacity(9, 3, true)).toBeCloseTo(0.8);
     expect(getLyricsLineOpacity(0, 40, true)).toBeGreaterThanOrEqual(LYRICS_MIN_LINE_OPACITY);
-    expect(getLyricsActiveOpacity(0)).toBeCloseTo(0.2);
-    expect(getLyricsActiveOpacity(0.5)).toBeCloseTo(0.6);
+    expect(getLyricsActiveOpacity(0)).toBeCloseTo(0);
+    expect(getLyricsActiveOpacity(0.5)).toBeCloseTo(0.5);
     expect(getLyricsActiveOpacity(1)).toBeCloseTo(1);
-    expect(getLyricsActiveOpacity(Number.NaN)).toBeCloseTo(0.2);
-    expect(getLyricsPastOpacity(0)).toBeCloseTo(0.68);
-    expect(getLyricsPastOpacity(1)).toBeCloseTo(0.2);
+    expect(getLyricsActiveOpacity(Number.NaN)).toBeCloseTo(0);
+    expect(getLyricsPastOpacity(0)).toBeCloseTo(0.8);
+    expect(getLyricsPastOpacity(1)).toBeCloseTo(0.4);
+    expect(getLyricsPastOpacity(2)).toBeCloseTo(0);
   });
 
   it("never dims any line below the floor, even outside the synced timeline", () => {

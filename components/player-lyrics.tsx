@@ -20,7 +20,6 @@ import {
   getLyricsBottomPadding,
   getLyricsCascadeDelay,
   getLyricsCascadeRise,
-  getLyricsActiveOpacity,
   getLyricsLineOpacity,
   getLyricsPastOpacity,
   getLyricsTransitionDuration,
@@ -69,9 +68,14 @@ function DpiScaledIcon({ dpiScale, size = 24, ...props }: ComponentProps<typeof 
   return <NativeMaterialIcons {...props} size={size * dpiScale} />;
 }
 
-function LyricText({ text, dpiScale, style }: { text: string; dpiScale: number; style: ComponentProps<typeof NativeText>["style"] }) {
+function LyricText({ text, dpiScale, style, color }: { text: string; dpiScale: number; style: ComponentProps<typeof NativeText>["style"]; color: string }) {
   // O destaque é aplicado à linha central inteira, nunca varrido palavra a palavra.
-  return <DpiScaledText dpiScale={dpiScale} textBreakStrategy="simple" style={style}>{text}</DpiScaledText>;
+  return <DpiScaledText dpiScale={dpiScale} textBreakStrategy="simple" style={[style, { color }]}>{text}</DpiScaledText>;
+}
+
+function lyricActiveColor(progress: number) {
+  const channel = Math.round(255 * Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0)));
+  return `rgb(${channel}, ${channel}, ${channel})`;
 }
 
 type LyricsLineItemProps = {
@@ -100,9 +104,11 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, lyricText, index, ac
   const distance = activeIndex < 0 ? Number.POSITIVE_INFINITY : Math.abs(index - activeIndex);
   const interval = nextTime > line.time ? nextTime - line.time : 0;
   const progress = interval > 0 ? Math.max(0, Math.min(1, (currentTime - line.time) / interval)) : 0;
+  const secondsAfterLine = Math.max(0, currentTime - (line.time + interval));
   const targetOpacity = !syncedMode ? getLyricsLineOpacity(index, activeIndex, syncedMode)
-    : index === activeIndex ? getLyricsActiveOpacity(progress)
-      : index < activeIndex ? getLyricsPastOpacity(progress) : getLyricsLineOpacity(index, activeIndex, syncedMode);
+    : index === activeIndex ? 1
+      : index < activeIndex ? getLyricsPastOpacity(secondsAfterLine) : getLyricsLineOpacity(index, activeIndex, syncedMode);
+  const textColor = syncedMode && index === activeIndex ? lyricActiveColor(progress) : "#000000";
   // A cascata continua vertical e atrasada, mas a linha ativa não dá zoom.
   const targetScale = 1;
   const opacity = useSharedValue(targetOpacity);
@@ -141,7 +147,7 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, lyricText, index, ac
 
   const text = (
     <ReanimatedAnimated.View style={[styles.lineMotion, opacityStyle]}>
-      <LyricText text={lyricText} dpiScale={dpiScale} style={[styles.line, compact && styles.compactLine]} />
+      <LyricText text={lyricText} dpiScale={dpiScale} color={textColor} style={[styles.line, compact && styles.compactLine]} />
     </ReanimatedAnimated.View>
   );
   const lineStyle = [styles.lineButton, compact && styles.compactLineButton];
@@ -339,7 +345,7 @@ const styles = StyleSheet.create({
   // O tamanho da fonte e a altura da linha nunca mudam quando a linha fica
   // ativa: só a escala/opacidade animam, então o layout não recalcula e o
   // texto não "treme" ao centralizar.
-   line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32, fontWeight: "700", textAlign: "left", flexShrink: 1, includeFontPadding: false, paddingHorizontal: 0 },
+   line: { color: "#000000", width: "100%", fontSize: 22, lineHeight: 32, fontWeight: "700", textAlign: "left", flexShrink: 1, includeFontPadding: false, paddingHorizontal: 0 },
    compactLine: { fontSize: 25, lineHeight: 35, textAlign: "left" },
   emptyState: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 22, gap: 10 },
   emptyTitle: { color: "#fff", fontSize: 17, fontWeight: "800", textAlign: "center" },

@@ -67,9 +67,9 @@ describe("player visual motion", () => {
   });
 
   it("fades landscape top actions, keeps them borderless, and aligns compact lyrics to the cover", () => {
-    expect(playerSource).toContain('pointerEvents={landscapeControlsVisible ? "auto" : "none"} style={{ flexDirection: "row", alignItems: "center", gap: 10, opacity: landscapeControlsVisible ? 1 : 0 }}');
-    expect(playerSource.match(/borderRadius: 0, backgroundColor: "transparent", borderWidth: 0/g)?.length).toBeGreaterThanOrEqual(3);
-    expect(playerSource).toContain("desktopPanelLeft - 36 * playerLayout.uiScale");
+    expect(playerSource).toContain('pointerEvents={isLandscape && !landscapeControlsVisible ? "none" : "auto"}');
+    expect(playerSource).toContain("width: 42 * playerLayout.uiScale, height: 42 * playerLayout.uiScale, minHeight: 42 * playerLayout.uiScale");
+    expect(playerSource).toContain("playerLayout.cover.y + playerLayout.cover.size + 36 * playerLayout.uiScale");
     expect(playerSource).toContain("left: playerLayout.progressTrackLeft");
     expect(playerSource).toContain("compactInsetLeft={Math.max(0, playerLayout.headerCover.x - desktopPanelLeft)}");
     expect(playerSource).toContain("useLayoutEffect(() => {");
@@ -94,8 +94,7 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain('accessibilityLabel="Abrir letras"');
     expect(playerSource).not.toContain('accessibilityLabel="Abrir playlist"');
     expect(playerSource).not.toContain('!isLandscape && <Pressable onPress={() => setPlayMode(cyclePlaybackMode)}');
-    expect(playerSource).toContain('onPress={() => setPlayMode(cyclePlaybackMode)} hitSlop={6}');
-    expect(playerSource).toContain('onPress={() => setPlayMode(cyclePlaybackMode)} hitSlop={8}');
+    expect(playerSource).toContain('onPress={() => setPlayMode(cyclePlaybackMode)}');
     // Lyrics and Playlist share one header that receives the shrinking cover.
     expect(playerSource).toContain("const panelMode = !isLandscape && (showLyrics || Boolean(playerListMode))");
     expect(playerSource).toContain("styles.playerPanelHeaderBar, { opacity: panelMode ? 1 : panelReveal, top: playerLayout.headerTop");
@@ -142,9 +141,9 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain("appWallpaper && !isExpanded");
     expect(playerSource).toContain("onError={handleWallpaperRenderError}");
     expect(playerSource).toContain("ImagePicker.getPendingResultAsync()");
-    expect(playerSource).toContain('mediaTypes: ["images"]');
-    expect(playerSource).not.toContain("videoMaxDuration");
-    expect(settingsSource).toContain("Escolher imagem estática para wallpaper");
+    expect(playerSource).toContain('mediaTypes: ["images", "videos"]');
+    expect(playerSource).toContain("videoMaxDuration: 15");
+    expect(settingsSource).toContain("Escolher imagem ou vídeo para wallpaper");
     expect(settingsSource).toContain('accessibilityLabel="Ler Política de Privacidade"');
     expect(settingsSource).toContain("onOpenPrivacy");
     expect(settingsSource).toContain("termsLink: { color: \"#65AFFF\"");
@@ -183,15 +182,15 @@ describe("player visual motion", () => {
     expect(lyricsSource).toContain("targetOpacity");
     expect(lyricsSource).toContain("useLayoutEffect(() => {");
     expect(lyricsSource).not.toContain("setInterval");
-    expect(lyricsSource).toContain('<LyricText text={lyricText} dpiScale={dpiScale} style={[styles.line, compact && styles.compactLine]} />');
+    expect(lyricsSource).toContain('<LyricText text={lyricText} dpiScale={dpiScale} color={textColor} style={[styles.line, compact && styles.compactLine]} />');
     expect(lyricsSource).not.toContain("getLyricKaraokeSegments");
-    expect(lyricsSource).toContain("getLyricsActiveOpacity(progress)");
+    expect(lyricsSource).toContain("lyricActiveColor(progress)");
     expect(lyricsSource).toContain('textBreakStrategy="simple"');
     expect(lyricsSource).toContain("ReanimatedAnimated.View style={[styles.lineMotion, opacityStyle]}");
     expect(lyricsSource).not.toContain("getNextLyricTimestamp");
     expect(lyricsSource).not.toContain("LineSweepText");
     expect(lyricsSource).not.toContain("KaraokeWord");
-    expect(lyricsSource).not.toContain("interpolateColor");
+    expect(lyricsSource).toContain('"#000000"');
     expect(lyricsSource).not.toContain("lineProgressTrack");
     expect(lyricsSource).not.toContain("lineProgressFill");
     expect(lyricsSource).toContain("opacity.value = withTiming(targetOpacity");
@@ -217,7 +216,7 @@ describe("player visual motion", () => {
     expect(lyricsSource).not.toContain("activeLineTranslateY");
     // A linha ativa preserva a escala e fica alinhada à esquerda no painel.
     expect(lyricsSource).toContain("targetScale = 1");
-    expect(lyricsSource).toContain('line: { color: "#fff", width: "100%", fontSize: 22, lineHeight: 32');
+    expect(lyricsSource).toContain('line: { color: "#000000", width: "100%", fontSize: 22, lineHeight: 32');
     expect(lyricsSource).toContain('textAlign: "left"');
     expect(lyricsSource).toContain('emptyTitle: { color: "#fff", fontSize: 17, fontWeight: "800", textAlign: "center" }');
     expect(lyricsSource).toContain("removeClippedSubviews={false}");
@@ -272,8 +271,8 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("landscapeControlsTimerRef.current = setTimeout");
     expect(playerSource).toContain("}, 3000);");
     expect(playerSource).toContain("onTouchEnd={scheduleLandscapeControlsHide}");
-    expect(playerSource).toContain("width: isLandscape ? layoutWidth - 24 * playerLayout.uiScale : bottomActionRowWidth");
-    expect(playerSource).toContain("gap: 18 * playerLayout.uiScale");
+    expect(playerSource).toContain("width: isLandscape ? playerLayout.playerColumnWidth : bottomActionRowWidth");
+    expect(playerSource).toContain("gap: isLandscape ? 4 * playerLayout.uiScale : 0");
     expect(playerSource).toContain('name={coverGestureOverlay.value <= 0.01 ? "volume-off" : "volume-up"}');
     expect(playerSource).toContain("coverGestureStartTimeRef.current - gesture.dy");
     expect(playerSource).toContain("coverGestureStartVolumeRef.current + gesture.dx / coverSize");

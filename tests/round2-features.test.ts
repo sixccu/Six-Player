@@ -61,7 +61,9 @@ describe("round two fixes", () => {
     expect(lyricsComponent).toContain('textAlign: "left"');
     expect(lyricsComponent).toContain("O destaque é aplicado à linha central inteira");
     expect(lyricsComponent).toContain("function LyricText");
-    expect(lyricsComponent).toContain("getLyricsActiveOpacity");
+    expect(lyricsComponent).toContain("function lyricActiveColor(progress: number)");
+    expect(lyricsComponent).toContain('syncedMode && index === activeIndex ? lyricActiveColor(progress) : "#000000"');
+    expect(lyricsComponent).toContain("getLyricsPastOpacity(secondsAfterLine)");
   });
 
   it("ships the +5 dB audio enhancement on the Media3 audio session", () => {

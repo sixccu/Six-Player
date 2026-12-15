@@ -719,6 +719,7 @@ export default function HomeScreen() {
   // anterior enquanto o Media3 ainda confirma o seek.
   const [seekCommitTime, setSeekCommitTime] = useState<number | null>(null);
   const [seekActive, setSeekActive] = useState(false);
+  const seekPlaybackWasPlaying = useRef(false);
   const [volume, setVolume] = useState(1);
   // Toda faixa excluída vai para a Lixeira e é apagada de verdade após 30 dias.
   const [trash, setTrash] = useState<TrashedEntry<Track>[]>([]);
@@ -1104,12 +1105,7 @@ export default function HomeScreen() {
   const lyricsRequestId = useRef(0);
   const libraryRefreshId = useRef(0);
   const libraryRefreshInFlight = useRef(false);
-  const lastAutomaticLibraryRefreshAt = useRef(0);
-  const libraryRefreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingLibraryRefresh = useRef(false);
-  const previousAppState = useRef(AppState.currentState);
   const refreshLibraryRef = useRef<(manual?: boolean) => Promise<void>>(async () => undefined);
-  const scheduleLibraryRefreshRef = useRef<() => void>(() => undefined);
   const screenMountedRef = useRef(true);
   const playOperationId = useRef(0);
   const ignoreCoverTapUntilRef = useRef(0);
@@ -1142,8 +1138,6 @@ export default function HomeScreen() {
       seekPreviewFrameRef.current = null;
       if (seekCommitTimerRef.current !== null) clearTimeout(seekCommitTimerRef.current);
       seekCommitTimerRef.current = null;
-      if (libraryRefreshTimer.current !== null) clearTimeout(libraryRefreshTimer.current);
-      libraryRefreshTimer.current = null;
     };
   }, []);
 
@@ -1306,8 +1300,6 @@ export default function HomeScreen() {
     if (Platform.OS === "web") return;
     audioPlayer.setProgressUpdatesEnabled(AppState.currentState === "active");
     const subscription = AppState.addEventListener("change", (nextState) => {
-      const previousState = previousAppState.current;
-      previousAppState.current = nextState;
       setAppState(nextState);
       audioPlayer.setProgressUpdatesEnabled(nextState === "active");
       debugMediaControl(`app state: ${nextState} track=${activeTrackRef.current?.id ?? "none"} playing=${statusRef.current?.playing ?? false} position=${statusRef.current?.currentTime ?? 0} duration=${statusRef.current?.duration ?? 0}`);
@@ -1316,8 +1308,6 @@ export default function HomeScreen() {
         void savePlaybackResume();
       }
       if (nextState === "active") {
-        const returnedToForeground = previousState === "background" || previousState === "inactive";
-        if (Platform.OS === "android" && returnedToForeground) scheduleLibraryRefreshRef.current();
         const liveTrack = audioSourceTrackRef.current;
         if (liveTrack && activeTrackRef.current?.id !== liveTrack.id) {
           activeTrackRef.current = liveTrack;
@@ -1336,14 +1326,6 @@ export default function HomeScreen() {
       void savePlaybackResume();
     };
   }, [audioPlayer, savePlaybackResume]);
-
-  useEffect(() => {
-    if (Platform.OS === "web") return undefined;
-    const subscription = MediaLibrary.addListener(() => {
-      scheduleLibraryRefreshRef.current();
-    });
-    return () => subscription.remove();
-  }, []);
 
   useEffect(() => {
     const subscription = audioPlayer.addListener("favoriteToggle", () => {
@@ -1391,13 +1373,9 @@ export default function HomeScreen() {
 
 
   const refreshLibrary = useCallback(async (manual = false) => {
-    if (libraryRefreshInFlight.current) {
-      if (!manual) pendingLibraryRefresh.current = true;
-      return;
-    }
+    if (libraryRefreshInFlight.current) return;
     const refreshId = ++libraryRefreshId.current;
     libraryRefreshInFlight.current = true;
-    if (!manual) lastAutomaticLibraryRefreshAt.current = Date.now();
     coverScanId.current += 1;
     const isCurrentRefresh = () => screenMountedRef.current && refreshId === libraryRefreshId.current;
     if (manual) setRefreshing(true);
@@ -1492,23 +1470,10 @@ export default function HomeScreen() {
       if (!screenMountedRef.current) return;
       setLoading(false);
       setRefreshing(false);
-      if (pendingLibraryRefresh.current) {
-        pendingLibraryRefresh.current = false;
-        scheduleLibraryRefreshRef.current();
-      }
     }
   }, [audioPlayer]);
 
   refreshLibraryRef.current = refreshLibrary;
-
-  scheduleLibraryRefreshRef.current = () => {
-    if (libraryRefreshTimer.current !== null) clearTimeout(libraryRefreshTimer.current);
-    const cooldownRemaining = Math.max(0, 30_000 - (Date.now() - lastAutomaticLibraryRefreshAt.current));
-    libraryRefreshTimer.current = setTimeout(() => {
-      libraryRefreshTimer.current = null;
-      void refreshLibraryRef.current(false);
-    }, Math.max(1_200, cooldownRemaining));
-  };
 
   useEffect(() => {
     void refreshLibrary();
@@ -1772,7 +1737,12 @@ export default function HomeScreen() {
     try {
       const type = getWallpaperMediaType(asset);
       if (!type) {
-        if (showErrors) Alert.alert("Formato não reconhecido", "Escolha uma imagem compatível para usar como wallpaper.");
+        if (showErrors) Alert.alert("Formato não reconhecido", "Escolha uma imagem ou um vídeo compatível para usar como wallpaper.");
+        return false;
+      }
+      const durationMs = type === "video" && typeof asset.duration === "number" ? asset.duration : undefined;
+      if (type === "video" && (typeof durationMs !== "number" || !Number.isFinite(durationMs) || durationMs <= 0 || durationMs > 15_000)) {
+        if (showErrors) Alert.alert("Vídeo muito longo", "Escolha um vídeo com até 15 segundos para usar como wallpaper.");
         return false;
       }
 
@@ -1785,7 +1755,7 @@ export default function HomeScreen() {
       const directoryInfo = await FileSystem.getInfoAsync(wallpaperDirectory).catch(() => null);
       if (!directoryInfo?.exists) await FileSystem.makeDirectoryAsync(wallpaperDirectory, { intermediates: true });
 
-      const extensionFromAsset = `${asset.fileName ?? ""} ${asset.uri}`.match(/\.(avif|heic|heif|png|jpe?g|webp|gif|bmp)(?:[?#\s]|$)/i)?.[1]?.toLowerCase();
+      const extensionFromAsset = `${asset.fileName ?? ""} ${asset.uri}`.match(/\.(avif|heic|heif|png|jpe?g|webp|gif|bmp|mp4|mov|m4v|3gp|webm|mkv)(?:[?#\s]|$)/i)?.[1]?.toLowerCase();
       const extensionByMime: Record<string, string> = {
         "image/jpeg": "jpg",
         "image/png": "png",
@@ -1793,12 +1763,17 @@ export default function HomeScreen() {
         "image/heic": "heic",
         "image/heif": "heif",
         "image/avif": "avif",
+        "video/mp4": "mp4",
+        "video/quicktime": "mov",
+        "video/webm": "webm",
       };
-      const extension = extensionFromAsset ?? (asset.mimeType ? extensionByMime[asset.mimeType.toLowerCase()] : undefined) ?? "jpg";
+      const extension = extensionFromAsset ?? (asset.mimeType ? extensionByMime[asset.mimeType.toLowerCase()] : undefined) ?? (type === "video" ? "mp4" : "jpg");
       copiedUri = `${wallpaperDirectory}user-wallpaper-${Date.now()}.${extension}`;
       await FileSystem.copyAsync({ from: asset.uri, to: copiedUri });
 
-      const nextWallpaper: AppWallpaper = { type, uri: copiedUri };
+      const nextWallpaper: AppWallpaper = type === "video"
+        ? { type, uri: copiedUri, durationMs: durationMs as number }
+        : { type, uri: copiedUri };
       await AsyncStorage.setItem(APP_WALLPAPER_STORAGE_KEY, JSON.stringify(nextWallpaper));
       const previousUri = appWallpaperRef.current?.uri;
       appWallpaperRef.current = nextWallpaper;
@@ -1826,7 +1801,8 @@ export default function HomeScreen() {
     wallpaperPickerActiveRef.current = true;
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
+        mediaTypes: ["images", "videos"],
+        videoMaxDuration: 15,
         allowsEditing: false,
         quality: 0.85,
       });
@@ -2151,17 +2127,25 @@ export default function HomeScreen() {
     });
   }
 
-  const commitSeek = useCallback((time: number) => {
+  const commitSeek = useCallback((time: number, preservePlayback = false) => {
     const duration = statusRef.current?.duration || activeTrackRef.current?.duration || 0;
     const target = Math.max(0, Math.min(
       duration > 0 ? duration : Number.MAX_SAFE_INTEGER,
       Number.isFinite(time) ? time : 0,
     ));
+    const resumeAfterSeek = preservePlayback && seekPlaybackWasPlaying.current;
+    if (preservePlayback) updatePlayIntent(resumeAfterSeek);
     setSeekCommitTime(target);
-    void audioPlayer.seekTo(target).then(() => audioPlayer.refreshStatus()).then((next) => {
-      statusRef.current = next;
+    void audioPlayer.seekTo(target).then(() => audioPlayer.refreshStatus()).then(async (next) => {
+      const finalStatus = resumeAfterSeek && !next.playing
+        ? await audioPlayer.play().then(() => audioPlayer.refreshStatus())
+        : next;
+      if (preservePlayback) updatePlayIntent(null);
+      transportCommandIntentRef.current = finalStatus.playing;
+      statusRef.current = finalStatus;
     }).catch((error) => {
       console.warn("Seek não confirmado pelo player:", error);
+      if (preservePlayback) updatePlayIntent(null);
       setSeekCommitTime(null);
     });
     if (seekCommitTimerRef.current !== null) clearTimeout(seekCommitTimerRef.current);
@@ -2169,7 +2153,7 @@ export default function HomeScreen() {
       seekCommitTimerRef.current = null;
       setSeekCommitTime(null);
     }, 2200);
-  }, [audioPlayer]);
+  }, [audioPlayer, updatePlayIntent]);
 
   const seekTrackLeftRef = useRef(0);
   seekTrackLeftRef.current = playerLayout.progressTrackLeft;
@@ -2188,6 +2172,8 @@ export default function HomeScreen() {
     onPanResponderGrant: (event) => {
       const tappedTime = seekTimeAt(event.nativeEvent.pageX) ?? statusRef.current?.currentTime ?? 0;
       seekStartTime.current = tappedTime;
+      seekPlaybackWasPlaying.current = playIntentRef.current ?? Boolean(statusRef.current?.playing);
+      updatePlayIntent(seekPlaybackWasPlaying.current);
       setSeekCommitTime(null);
       setSeekActive(true);
       publishSeekPreview(tappedTime);
@@ -2200,7 +2186,7 @@ export default function HomeScreen() {
     onPanResponderRelease: () => {
       const finalTime = seekPreviewRef.current;
       if (finalTime !== null) {
-        commitSeek(finalTime);
+        commitSeek(finalTime, true);
       }
       seekStartTime.current = finalTime ?? statusRef.current?.currentTime ?? seekStartTime.current;
       publishSeekPreview(null);
@@ -2211,8 +2197,9 @@ export default function HomeScreen() {
       publishSeekPreview(null);
       setSeekCommitTime(null);
       setSeekActive(false);
+      updatePlayIntent(null);
     },
-  }), [commitSeek]);
+  }), [commitSeek, updatePlayIntent]);
 
   function skip(direction: 1 | -1, openPlayer = true) {
     ignoreCoverTapUntilRef.current = Date.now() + 520;
@@ -2644,20 +2631,6 @@ export default function HomeScreen() {
                     <DpiScaledText numberOfLines={1} style={{ color: "#fff", fontSize: 14, fontWeight: "800" }}>{activeTrack.title}</DpiScaledText>
                     <DpiScaledText numberOfLines={1} style={{ color: "rgba(255,255,255,0.62)", fontSize: 11, marginTop: 2 }}>{activeTrack.artist}</DpiScaledText>
                   </View>
-                  <Animated.View pointerEvents={landscapeControlsVisible ? "auto" : "none"} style={{ flexDirection: "row", alignItems: "center", gap: 10, opacity: landscapeControlsVisible ? 1 : 0 }}>
-                    <Pressable onPress={() => setPlayMode(cyclePlaybackMode)} hitSlop={6} accessibilityRole="button" accessibilityLabel={getPlaybackModeLabel(playMode)} accessibilityState={{ selected: playMode !== "off" }} style={[styles.playerPanelHeaderButton, { width: 32, height: 32, borderRadius: 0, backgroundColor: "transparent", borderWidth: 0 }]}>
-                      <View style={styles.repeatIcon}>
-                        <DpiScaledIcon name="repeat" size={18} color={playMode === "off" ? "#fff" : wallpaperTheme.accentText} />
-                        {playMode === "repeat" && <DpiScaledText style={[styles.repeatOneBadge, { color: wallpaperTheme.accentText }]}>1</DpiScaledText>}
-                      </View>
-                    </Pressable>
-                    <Pressable onPress={() => toggleFavorite(activeTrack)} hitSlop={6} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} accessibilityState={{ selected: favoriteTrackIds.includes(activeTrack.id) }} style={[styles.playerPanelHeaderButton, { width: 32, height: 32, borderRadius: 0, backgroundColor: "transparent", borderWidth: 0 }]}>
-                      <DpiScaledIcon name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={18} color="#fff" />
-                    </Pressable>
-                    <Pressable onPress={() => setActionTrack(activeTrack)} hitSlop={6} accessibilityRole="button" accessibilityLabel="Mais opções da faixa" style={[styles.playerPanelHeaderButton, { width: 32, height: 32, borderRadius: 0, backgroundColor: "transparent", borderWidth: 0 }]}>
-                      <DpiScaledIcon name="more-vert" size={19} color="#fff" />
-                    </Pressable>
-                  </Animated.View>
                 </>
               ) : (
                 <>
@@ -2711,25 +2684,24 @@ export default function HomeScreen() {
           </Animated.View>}
           {!isLandscape && <Animated.View onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} style={[styles.volumeControlArea, { opacity: panelMode ? lyricsControlsOpacity : 1, zIndex: 6, top: playerLayout.volumeTop, left: playerColumnLeft, right: playerLayout.contentRight, transform: [{ scale: dpiScale }] }]}><VolumeSlider value={volume} onChange={applyVolume} /></Animated.View>}
           {(
-            <Animated.View pointerEvents={isLandscape && !landscapeControlsVisible ? "none" : "auto"} onTouchStart={isLandscape ? showLandscapeControls : beginLyricsControlTouch} onTouchEnd={isLandscape ? scheduleLandscapeControlsHide : endLyricsControlTouch} onTouchCancel={isLandscape ? scheduleLandscapeControlsHide : endLyricsControlTouch} style={{ opacity: isLandscape ? (landscapeControlsVisible ? 1 : 0) : panelMode ? lyricsControlsOpacity : 1, position: "absolute", top: playerLayout.bottomActionsTop, left: isLandscape ? 12 * playerLayout.uiScale : bottomActionRowLeft, right: undefined, width: isLandscape ? layoutWidth - 24 * playerLayout.uiScale : bottomActionRowWidth, height: isLandscape ? 52 * playerLayout.uiScale : 52, paddingHorizontal: isLandscape ? 0 : 0, flexDirection: "row", alignItems: "center", justifyContent: "space-between", transform: isLandscape ? [] : [{ scale: dpiScale }], zIndex: 8 }}>
+            <Animated.View pointerEvents={isLandscape && !landscapeControlsVisible ? "none" : "auto"} onTouchStart={isLandscape ? showLandscapeControls : beginLyricsControlTouch} onTouchEnd={isLandscape ? scheduleLandscapeControlsHide : endLyricsControlTouch} onTouchCancel={isLandscape ? scheduleLandscapeControlsHide : endLyricsControlTouch} style={{ opacity: isLandscape ? (landscapeControlsVisible ? 1 : 0) : panelMode ? lyricsControlsOpacity : 1, position: "absolute", top: isLandscape ? playerLayout.cover.y + playerLayout.cover.size + 36 * playerLayout.uiScale : playerLayout.bottomActionsTop, left: isLandscape ? playerLayout.playerColumnLeft : bottomActionRowLeft, right: undefined, width: isLandscape ? playerLayout.playerColumnWidth : bottomActionRowWidth, height: isLandscape ? 48 * playerLayout.uiScale : 52, paddingHorizontal: 0, flexDirection: "row", alignItems: "center", justifyContent: isLandscape ? "center" : "space-between", gap: isLandscape ? 4 * playerLayout.uiScale : 0, transform: isLandscape ? [] : [{ scale: dpiScale }], zIndex: 8 }}>
               <Pressable
                 onPress={() => selectPlayerPanel("lyrics")}
-                style={({ pressed }) => [styles.playerBottomAction, isLandscape && { width: 52 * playerLayout.uiScale, height: 52 * playerLayout.uiScale, minHeight: 52 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]}
+                style={({ pressed }) => [styles.playerBottomAction, isLandscape && { width: 42 * playerLayout.uiScale, height: 42 * playerLayout.uiScale, minHeight: 42 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]}
                 accessibilityRole="button"
                 accessibilityLabel="Acessar letras"
                 accessibilityState={{ selected: lyricsPanelSelected }}
               >
-                <LyricsGlyph size={26 * (isLandscape ? playerLayout.uiScale : 1)} color={lyricsPanelSelected ? wallpaperTheme.accentText : "#fff"} />
+                <LyricsGlyph size={23 * (isLandscape ? playerLayout.uiScale : 1)} color={lyricsPanelSelected ? wallpaperTheme.accentText : "#fff"} />
               </Pressable>
               {isLandscape ? (
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 18 * playerLayout.uiScale }}>
-                  <Pressable onPress={showAudioOutputOptions} style={({ pressed }) => [styles.playerBottomAction, { width: 44 * playerLayout.uiScale, height: 48 * playerLayout.uiScale, minHeight: 48 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Opções de saída de áudio" accessibilityHint="Abre o seletor de saída de mídia do Android.">
-                    <DpiScaledIcon name="cast" size={24} color="#fff" />
-                  </Pressable>
-                  <Pressable onPress={() => selectPlayerPanel("playlist")} style={({ pressed }) => [styles.playerBottomAction, { width: 44 * playerLayout.uiScale, height: 48 * playerLayout.uiScale, minHeight: 48 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Acessar playlist" accessibilityState={{ selected: activeListMode === "playlist" }}>
-                    <QueueGlyph color={activeListMode === "playlist" ? wallpaperTheme.accentText : "#fff"} size={26 * playerLayout.uiScale} />
-                  </Pressable>
-                </View>
+                <>
+                  <Pressable onPress={showAudioOutputOptions} style={({ pressed }) => [styles.playerBottomAction, { width: 42 * playerLayout.uiScale, height: 42 * playerLayout.uiScale, minHeight: 42 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Opções de saída de áudio" accessibilityHint="Abre o seletor de saída de mídia do Android."><DpiScaledIcon name="cast" size={21} color="#fff" /></Pressable>
+                  <Pressable onPress={() => selectPlayerPanel("playlist")} style={({ pressed }) => [styles.playerBottomAction, { width: 42 * playerLayout.uiScale, height: 42 * playerLayout.uiScale, minHeight: 42 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Acessar playlist" accessibilityState={{ selected: activeListMode === "playlist" }}><QueueGlyph color={activeListMode === "playlist" ? wallpaperTheme.accentText : "#fff"} size={22 * playerLayout.uiScale} /></Pressable>
+                  <Pressable onPress={() => setPlayMode(cyclePlaybackMode)} style={({ pressed }) => [styles.playerBottomAction, { width: 42 * playerLayout.uiScale, height: 42 * playerLayout.uiScale, minHeight: 42 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={getPlaybackModeLabel(playMode)} accessibilityState={{ selected: playMode !== "off" }}><View style={styles.repeatIcon}><DpiScaledIcon name="repeat" size={20} color={playMode === "off" ? "#fff" : wallpaperTheme.accentText} />{playMode === "repeat" && <DpiScaledText style={[styles.repeatOneBadge, { color: wallpaperTheme.accentText }]}>1</DpiScaledText>}</View></Pressable>
+                  <Pressable onPress={() => toggleFavorite(activeTrack)} style={({ pressed }) => [styles.playerBottomAction, { width: 42 * playerLayout.uiScale, height: 42 * playerLayout.uiScale, minHeight: 42 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} accessibilityState={{ selected: favoriteTrackIds.includes(activeTrack.id) }}><DpiScaledIcon name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={21} color="#fff" /></Pressable>
+                  <Pressable onPress={() => setActionTrack(activeTrack)} style={({ pressed }) => [styles.playerBottomAction, { width: 42 * playerLayout.uiScale, height: 42 * playerLayout.uiScale, minHeight: 42 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Mais opções da faixa"><DpiScaledIcon name="more-vert" size={22} color="#fff" /></Pressable>
+                </>
               ) : (
                 <>
                   <Pressable onPress={showAudioOutputOptions} style={({ pressed }) => [styles.playerBottomAction, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Opções de saída de áudio" accessibilityHint="Abre o seletor de saída de mídia do Android."><DpiScaledIcon name="cast" size={24} color="#fff" /></Pressable>
