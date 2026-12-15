@@ -42,7 +42,7 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 cmake;3.22.1'
       - name: Install JavaScript dependencies
         run: pnpm install --frozen-lockfile
       # O app busca letras direto no LRCLIB; o backend é só reserva. Se ele
