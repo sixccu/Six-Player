@@ -57,7 +57,7 @@ describe("player layout", () => {
     const layout = computePlayerLayout(fullScreen);
     expect(layout.compressed).toBe(false);
     expect(layout.uiScale).toBe(1);
-    expect(layout.cover.size).toBeGreaterThan(layout.contentWidth * 0.7);
+    expect(layout.cover.size).toBeGreaterThan(layout.contentWidth * 0.85);
     expect(layout.cover.x + layout.cover.size / 2).toBeCloseTo(fullScreen.width / 2, 5);
     // Título, estrela e opções compartilham a primeira linha sob a capa.
     expect(layout.metaTop).toBeCloseTo(layout.cover.y + layout.cover.size + 48, 5);
@@ -66,14 +66,15 @@ describe("player layout", () => {
     expectNoCollisions(layout, fullScreen.insets.bottom);
   });
 
-  it("uses the same large artwork size in portrait and landscape on the same phone", () => {
+  it("preserves the original large portrait artwork and the resized landscape artwork", () => {
     const portrait = computePlayerLayout(fullScreen);
     const landscape = computeDesktopPlayerLayout({
       width: fullScreen.height,
       height: fullScreen.width,
       insets: { top: 0, bottom: 0, left: fullScreen.insets.top, right: fullScreen.insets.bottom },
     });
-    expect(landscape.cover.size).toBe(portrait.cover.size);
+    expect(portrait.cover.size).toBeGreaterThan(landscape.cover.size);
+    expect(landscape.cover.size).toBeLessThanOrEqual(340);
     expect(landscape.cover.size).toBeGreaterThan(300);
   });
 

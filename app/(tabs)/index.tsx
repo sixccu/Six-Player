@@ -1104,7 +1104,12 @@ export default function HomeScreen() {
   const lyricsRequestId = useRef(0);
   const libraryRefreshId = useRef(0);
   const libraryRefreshInFlight = useRef(false);
+  const lastAutomaticLibraryRefreshAt = useRef(0);
+  const libraryRefreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingLibraryRefresh = useRef(false);
+  const previousAppState = useRef(AppState.currentState);
   const refreshLibraryRef = useRef<(manual?: boolean) => Promise<void>>(async () => undefined);
+  const scheduleLibraryRefreshRef = useRef<() => void>(() => undefined);
   const screenMountedRef = useRef(true);
   const playOperationId = useRef(0);
   const ignoreCoverTapUntilRef = useRef(0);
@@ -1137,6 +1142,8 @@ export default function HomeScreen() {
       seekPreviewFrameRef.current = null;
       if (seekCommitTimerRef.current !== null) clearTimeout(seekCommitTimerRef.current);
       seekCommitTimerRef.current = null;
+      if (libraryRefreshTimer.current !== null) clearTimeout(libraryRefreshTimer.current);
+      libraryRefreshTimer.current = null;
     };
   }, []);
 
@@ -1299,6 +1306,8 @@ export default function HomeScreen() {
     if (Platform.OS === "web") return;
     audioPlayer.setProgressUpdatesEnabled(AppState.currentState === "active");
     const subscription = AppState.addEventListener("change", (nextState) => {
+      const previousState = previousAppState.current;
+      previousAppState.current = nextState;
       setAppState(nextState);
       audioPlayer.setProgressUpdatesEnabled(nextState === "active");
       debugMediaControl(`app state: ${nextState} track=${activeTrackRef.current?.id ?? "none"} playing=${statusRef.current?.playing ?? false} position=${statusRef.current?.currentTime ?? 0} duration=${statusRef.current?.duration ?? 0}`);
@@ -1307,7 +1316,8 @@ export default function HomeScreen() {
         void savePlaybackResume();
       }
       if (nextState === "active") {
-        if (Platform.OS === "android") setTimeout(() => { void refreshLibraryRef.current(false); }, 350);
+        const returnedToForeground = previousState === "background" || previousState === "inactive";
+        if (Platform.OS === "android" && returnedToForeground) scheduleLibraryRefreshRef.current();
         const liveTrack = audioSourceTrackRef.current;
         if (liveTrack && activeTrackRef.current?.id !== liveTrack.id) {
           activeTrackRef.current = liveTrack;
@@ -1326,6 +1336,14 @@ export default function HomeScreen() {
       void savePlaybackResume();
     };
   }, [audioPlayer, savePlaybackResume]);
+
+  useEffect(() => {
+    if (Platform.OS === "web") return undefined;
+    const subscription = MediaLibrary.addListener(() => {
+      scheduleLibraryRefreshRef.current();
+    });
+    return () => subscription.remove();
+  }, []);
 
   useEffect(() => {
     const subscription = audioPlayer.addListener("favoriteToggle", () => {
@@ -1373,9 +1391,13 @@ export default function HomeScreen() {
 
 
   const refreshLibrary = useCallback(async (manual = false) => {
-    if (libraryRefreshInFlight.current) return;
+    if (libraryRefreshInFlight.current) {
+      if (!manual) pendingLibraryRefresh.current = true;
+      return;
+    }
     const refreshId = ++libraryRefreshId.current;
     libraryRefreshInFlight.current = true;
+    if (!manual) lastAutomaticLibraryRefreshAt.current = Date.now();
     coverScanId.current += 1;
     const isCurrentRefresh = () => screenMountedRef.current && refreshId === libraryRefreshId.current;
     if (manual) setRefreshing(true);
@@ -1470,10 +1492,23 @@ export default function HomeScreen() {
       if (!screenMountedRef.current) return;
       setLoading(false);
       setRefreshing(false);
+      if (pendingLibraryRefresh.current) {
+        pendingLibraryRefresh.current = false;
+        scheduleLibraryRefreshRef.current();
+      }
     }
   }, [audioPlayer]);
 
   refreshLibraryRef.current = refreshLibrary;
+
+  scheduleLibraryRefreshRef.current = () => {
+    if (libraryRefreshTimer.current !== null) clearTimeout(libraryRefreshTimer.current);
+    const cooldownRemaining = Math.max(0, 30_000 - (Date.now() - lastAutomaticLibraryRefreshAt.current));
+    libraryRefreshTimer.current = setTimeout(() => {
+      libraryRefreshTimer.current = null;
+      void refreshLibraryRef.current(false);
+    }, Math.max(1_200, cooldownRemaining));
+  };
 
   useEffect(() => {
     void refreshLibrary();

@@ -88,8 +88,8 @@ export const MINI_PLAYER_COVER_RADIUS = 8;
 const MIN_COVER_SIZE = 72;
 /** Piso absoluto: só é usado quando a janela é tão baixa que nada maior cabe. */
 const MIN_COVER_FLOOR = 40;
-/** Largest artwork shared by portrait and landscape layouts, in dp. */
-const MAX_COVER_SIZE = 340;
+/** Largest artwork the phone portrait layout draws, in dp. */
+const MAX_COVER_SIZE = 460;
 const MIN_UI_SCALE = 0.25;
 const MIN_RESPONSIVE_WIDTH_SCALE = 0.78;
 const MAX_UI_SCALE = 1.15;
@@ -106,13 +106,6 @@ function finite(value: number, fallback: number) {
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
-}
-
-/** One orientation-independent art size, derived from the window's short edge. */
-function getSharedCoverSize(width: number, height: number, insets: PlayerInsets) {
-  const usableWidth = Math.max(1, width - insets.left - insets.right);
-  const usableHeight = Math.max(1, height - insets.top - insets.bottom);
-  return Math.min(MAX_COVER_SIZE, Math.floor(Math.min(usableWidth, usableHeight) * 0.72));
 }
 
 export type PlayerFrame = { width: number; height: number };
@@ -283,7 +276,7 @@ export function computePlayerLayout({ width: rawWidth, height: rawHeight, insets
   const coverY = insets.top + usableHeight * (compactLayout ? 0.05 : 0.1);
   // The artwork is sized from the width, so its physical size stays the same
   // when Android raises the density (the dp window shrinks proportionally).
-  const desiredCover = Math.min(contentWidth * 0.95, usableHeight * 0.44, getSharedCoverSize(width, height, insets));
+  const desiredCover = Math.min(contentWidth * 0.95, usableHeight * 0.44, MAX_COVER_SIZE);
   // Se os respiros grandes apertarem a capa, eles encolhem primeiro: a capa é
   // o elemento que o usuário quer ver sempre no mesmo tamanho.
   const roomWithStack = (candidate: typeof stack) => candidate.progressVisualTop - coverY - (12 + 36 + metaHeight) * scale;
@@ -415,7 +408,7 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
   const columnWidth = Math.max(1, playerPaneWidth - 12 * scale);
   // Paisagem minimalista: centralizar a capa na metade esquerda, tanto
   // horizontalmente como no espaço vertical acima dos atalhos inferiores.
-  const coverSize = Math.floor(Math.max(40, Math.min(columnWidth * 0.9, usableHeight * 0.85, getSharedCoverSize(width, height, insets))));
+  const coverSize = Math.floor(Math.max(40, Math.min(columnWidth * 0.9, usableHeight * 0.85, 340)));
   const coverX = Math.floor(columnLeft + (columnWidth - coverSize) / 2 - 46 * scale);
   const upperContentBottom = bottomActionsVisualTop - 38 * scale;
   const upperContentTop = insets.top + 8 * scale;
