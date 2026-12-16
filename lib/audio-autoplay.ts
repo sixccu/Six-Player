@@ -1,5 +1,5 @@
 export async function ensureNativePlaybackStarted(options: {
-  play: () => void | Promise<unknown>;
+  play: () => void | boolean | Promise<unknown>;
   isPlaying: () => boolean;
   isCurrent?: () => boolean;
   attempts?: number;
@@ -12,17 +12,25 @@ export async function ensureNativePlaybackStarted(options: {
 
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     if (options.isCurrent && !options.isCurrent()) return false;
-    // The cached JS snapshot can remain true from the previous track while a
-    // native transition is still settling, so issue the idempotent play request
-    // before trusting that snapshot.
+    let accepted = false;
     try {
-      void Promise.resolve(options.play()).catch(() => undefined);
+      const result = await options.play();
+      accepted = result !== false;
     } catch {
-      // A brief native bridge error is retried on the next iteration.
+      // Retry a rejected bridge call. Once accepted, never resend play while
+      // waiting: a notification pause may arrive during buffering.
     }
     await wait(intervalMs);
     if (options.isCurrent && !options.isCurrent()) return false;
     if (options.isPlaying()) return true;
+    if (accepted) {
+      for (let confirmation = attempt + 1; confirmation < attempts; confirmation += 1) {
+        await wait(intervalMs);
+        if (options.isCurrent && !options.isCurrent()) return false;
+        if (options.isPlaying()) return true;
+      }
+      return false;
+    }
   }
   return false;
 }

@@ -233,15 +233,23 @@ export class SixMedia3Player {
     }
   }
 
-  async play(): Promise<void> {
-    if (!nativeModule) return;
-    await this.connect();
-    await nativeModule.play().catch(() => undefined);
+  async play(): Promise<boolean> {
+    if (!nativeModule) return false;
+    if (!(await this.connect())) return false;
+    try {
+      return (await nativeModule.play()) === true;
+    } catch {
+      return false;
+    }
   }
 
-  async pause(): Promise<void> {
-    if (!nativeModule) return;
-    await nativeModule.pause().catch(() => undefined);
+  async pause(): Promise<boolean> {
+    if (!nativeModule) return false;
+    try {
+      return (await nativeModule.pause()) === true;
+    } catch {
+      return false;
+    }
   }
 
   async stop(): Promise<void> {

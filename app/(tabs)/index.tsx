@@ -1230,6 +1230,12 @@ export default function HomeScreen() {
 
   useEffect(() => {
     transportCommandIntentRef.current = null;
+    // Os controles da notificação/tela bloqueada mudam o MediaSession sem
+    // passar pelo botão React. Manter a intenção em sincronia impede que uma
+    // mudança de modo remonte a fila e religue uma faixa pausada remotamente.
+    if (!playbackTransitionRef.current && playIntentRef.current === null) {
+      backgroundPlaybackIntentRef.current = Boolean(status?.playing);
+    }
   }, [status?.playing]);
 
   useEffect(() => {
@@ -2004,8 +2010,21 @@ export default function HomeScreen() {
       setPendingMiniTrack(null);
       syncMediaControlMetadata(nextTrack, audioPlayer.duration || nextTrack.duration || 0);
       const autoPlayAllowed = () => isCurrentOperation() && userPausedOperationRef.current !== operationId;
-      if (shouldPlay && autoPlayAllowed() && !(await playAudioWithRetry(autoPlayAllowed)) && autoPlayAllowed()) {
-        throw new Error("O player nativo carregou a faixa, mas não confirmou a reprodução.");
+      if (shouldPlay && autoPlayAllowed()) {
+        const playbackStarted = await playAudioWithRetry(autoPlayAllowed);
+        if (!playbackStarted && autoPlayAllowed()) {
+          // Se o Android pausou pela notificação durante o buffer, não deixe
+          // um play tardio começar a tocar depois de a interface mostrar pausa.
+          // A falha também não deve cair no catch, que recuperava a faixa antiga
+          // enviando outro play e podia desfazer a pausa remota.
+          debugMediaControl(`autoplay not confirmed; keep native player paused id=${track.id}`);
+          await audioPlayer.pause();
+          const pausedStatus = await audioPlayer.refreshStatus();
+          if (!isCurrentOperation()) return;
+          statusRef.current = pausedStatus;
+          transportCommandIntentRef.current = pausedStatus.playing;
+          backgroundPlaybackIntentRef.current = false;
+        }
       }
       if (isCurrentOperation()) {
         const pausedByUser = userPausedOperationRef.current === operationId;
@@ -2041,6 +2060,12 @@ export default function HomeScreen() {
       if (!isCurrentOperation()) return;
       setPendingMiniTrack(null);
       updatePlayIntent(null);
+      // Consulte a sessão antes de qualquer recuperação: um pause acionado na
+      // notificação não passa pelo toggle React e deve continuar prevalecendo.
+      const recoveryStatus = await audioPlayer.refreshStatus();
+      if (!isCurrentOperation()) return;
+      statusRef.current = recoveryStatus;
+      backgroundPlaybackIntentRef.current = recoveryStatus.playing;
       const loadedTrack = audioSourceTrackRef.current;
       if (loadedTrack && audioPlayer.currentStatus?.isLoaded) {
         if (loadedTrack.id !== track.id) {
@@ -2048,14 +2073,13 @@ export default function HomeScreen() {
           requestedTrackRef.current = loadedTrack;
           setActiveTrack(loadedTrack);
           syncMediaControlMetadata(loadedTrack, audioPlayer.currentStatus.duration || loadedTrack.duration || 0);
-          if (options.autoPlay !== false) void playAudioWithRetry(isCurrentOperation);
         } else if (previouslyLoadedTrack && previouslyLoadedTrack.id !== track.id) {
           requestedTrackRef.current = previouslyLoadedTrack;
-          void playTrack(previouslyLoadedTrack, { openPlayer: false, autoPlay: true });
+          void playTrack(previouslyLoadedTrack, { openPlayer: false, autoPlay: false });
         }
       } else if (previouslyLoadedTrack && previouslyLoadedTrack.id !== track.id) {
         requestedTrackRef.current = previouslyLoadedTrack;
-        void playTrack(previouslyLoadedTrack, { openPlayer: false, autoPlay: true });
+        void playTrack(previouslyLoadedTrack, { openPlayer: false, autoPlay: false });
       }
     }
   }

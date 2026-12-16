@@ -203,6 +203,19 @@ describe("Media3 playback engine", () => {
     expect(playerSource).toContain("const pausedStatus = await audioPlayer.refreshStatus();");
   });
 
+  it("syncs notification pause state before a playback-mode change can rebuild the queue", () => {
+    expect(playerSource).toContain("backgroundPlaybackIntentRef.current = Boolean(status?.playing);");
+    expect(playerSource).toContain("if (!playbackTransitionRef.current && playIntentRef.current === null)");
+    expect(playerSource).toContain("autoPlay: backgroundPlaybackIntentRef.current || statusRef.current?.playing === true");
+  });
+
+  it("checks the native session on playback errors and restores a prior track paused", () => {
+    expect(playerSource).toContain("const recoveryStatus = await audioPlayer.refreshStatus();");
+    expect(playerSource).toContain("backgroundPlaybackIntentRef.current = recoveryStatus.playing;");
+    expect(playerSource).toContain("void playTrack(previouslyLoadedTrack, { openPlayer: false, autoPlay: false });");
+    expect(playerSource).not.toContain("void playAudioWithRetry(isCurrentOperation);");
+  });
+
   it("keeps the three playback modes wired to the native repeat mode", () => {
     expect(playerSource).toContain("const nativeRepeatMode = mode === \"repeat\" ? 1 : mode === \"auto\" ? 2 : 0;");
     expect(playerSource).toContain("const queueTracks = playlistTracks;");

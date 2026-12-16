@@ -55,4 +55,22 @@ describe("native background autoplay", () => {
     expect(started).toBe(false);
     expect(play).toHaveBeenCalledTimes(1);
   });
+
+  it("does not resend an accepted play while waiting, so a remote notification pause cannot be undone", async () => {
+    let playing = false;
+    const play = vi.fn(async () => true);
+    const wait = vi.fn(async () => undefined);
+
+    const started = await ensureNativePlaybackStarted({
+      play,
+      isPlaying: () => playing,
+      wait,
+      attempts: 4,
+      intervalMs: 1,
+    });
+
+    expect(started).toBe(false);
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(wait).toHaveBeenCalledTimes(4);
+  });
 });
