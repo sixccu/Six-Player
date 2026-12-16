@@ -194,6 +194,15 @@ describe("Media3 playback engine", () => {
     expect(adapterSource).toContain("next.mediaItemArtist !== this.status.mediaItemArtist");
   });
 
+  it("keeps a user pause authoritative while a new track is being prepared", () => {
+    expect(playerSource).toContain("await audioPlayer.pause();\n          const previousSnapshot");
+    expect(playerSource).toContain("{ autoPlay: false, queueSnapshot: requestedQueueSnapshot }");
+    expect(playerSource).toContain("audioPlayer.replace({ uri }, false)");
+    expect(playerSource).toContain("const autoPlayAllowed = () => isCurrentOperation() && userPausedOperationRef.current !== operationId;");
+    expect(playerSource).toContain("if (pausedByUser) {\n          // Um play já enviado pode terminar depois do toque em pausar.");
+    expect(playerSource).toContain("const pausedStatus = await audioPlayer.refreshStatus();");
+  });
+
   it("keeps the three playback modes wired to the native repeat mode", () => {
     expect(playerSource).toContain("const nativeRepeatMode = mode === \"repeat\" ? 1 : mode === \"auto\" ? 2 : 0;");
     expect(playerSource).toContain("const queueTracks = playlistTracks;");

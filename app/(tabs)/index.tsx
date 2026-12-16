@@ -1737,12 +1737,7 @@ export default function HomeScreen() {
     try {
       const type = getWallpaperMediaType(asset);
       if (!type) {
-        if (showErrors) Alert.alert("Formato não reconhecido", "Escolha uma imagem ou um vídeo compatível para usar como wallpaper.");
-        return false;
-      }
-      const durationMs = type === "video" && typeof asset.duration === "number" ? asset.duration : undefined;
-      if (type === "video" && (typeof durationMs !== "number" || !Number.isFinite(durationMs) || durationMs <= 0 || durationMs > 15_000)) {
-        if (showErrors) Alert.alert("Vídeo muito longo", "Escolha um vídeo com até 15 segundos para usar como wallpaper.");
+        if (showErrors) Alert.alert("Formato não reconhecido", "Escolha uma imagem compatível para usar como wallpaper.");
         return false;
       }
 
@@ -1755,7 +1750,7 @@ export default function HomeScreen() {
       const directoryInfo = await FileSystem.getInfoAsync(wallpaperDirectory).catch(() => null);
       if (!directoryInfo?.exists) await FileSystem.makeDirectoryAsync(wallpaperDirectory, { intermediates: true });
 
-      const extensionFromAsset = `${asset.fileName ?? ""} ${asset.uri}`.match(/\.(avif|heic|heif|png|jpe?g|webp|gif|bmp|mp4|mov|m4v|3gp|webm|mkv)(?:[?#\s]|$)/i)?.[1]?.toLowerCase();
+      const extensionFromAsset = `${asset.fileName ?? ""} ${asset.uri}`.match(/\.(avif|heic|heif|png|jpe?g|webp|gif|bmp)(?:[?#\s]|$)/i)?.[1]?.toLowerCase();
       const extensionByMime: Record<string, string> = {
         "image/jpeg": "jpg",
         "image/png": "png",
@@ -1763,17 +1758,12 @@ export default function HomeScreen() {
         "image/heic": "heic",
         "image/heif": "heif",
         "image/avif": "avif",
-        "video/mp4": "mp4",
-        "video/quicktime": "mov",
-        "video/webm": "webm",
       };
-      const extension = extensionFromAsset ?? (asset.mimeType ? extensionByMime[asset.mimeType.toLowerCase()] : undefined) ?? (type === "video" ? "mp4" : "jpg");
+      const extension = extensionFromAsset ?? (asset.mimeType ? extensionByMime[asset.mimeType.toLowerCase()] : undefined) ?? "jpg";
       copiedUri = `${wallpaperDirectory}user-wallpaper-${Date.now()}.${extension}`;
       await FileSystem.copyAsync({ from: asset.uri, to: copiedUri });
 
-      const nextWallpaper: AppWallpaper = type === "video"
-        ? { type, uri: copiedUri, durationMs: durationMs as number }
-        : { type, uri: copiedUri };
+      const nextWallpaper: AppWallpaper = { type, uri: copiedUri };
       await AsyncStorage.setItem(APP_WALLPAPER_STORAGE_KEY, JSON.stringify(nextWallpaper));
       const previousUri = appWallpaperRef.current?.uri;
       appWallpaperRef.current = nextWallpaper;
@@ -1801,8 +1791,7 @@ export default function HomeScreen() {
     wallpaperPickerActiveRef.current = true;
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images", "videos"],
-        videoMaxDuration: 15,
+        mediaTypes: ["images"],
         allowsEditing: false,
         quality: 0.85,
       });
@@ -1973,12 +1962,14 @@ export default function HomeScreen() {
         .catch(() => undefined)
         .then(async () => {
           if (!isCurrentOperation()) return;
-          audioPlayer.pause();
+          await audioPlayer.pause();
           const previousSnapshot = audioPlayer.currentStatus;
           debugMediaControl(`player replace id=${track.id} uri=${uri}`);
-          const nativeQueue = await configureNativeQueue(track, uri, playModeRef.current, { autoPlay: shouldPlay, queueSnapshot: requestedQueueSnapshot });
+          // A fila deve ser carregada pausada. Só acionamos play depois de o
+          // carregamento terminar e ainda existir intenção atual de reproduzir.
+          const nativeQueue = await configureNativeQueue(track, uri, playModeRef.current, { autoPlay: false, queueSnapshot: requestedQueueSnapshot });
           const sourceReady = await waitForReplacedSource({
-            replace: () => { if (!nativeQueue) audioPlayer.replace({ uri }); },
+            replace: () => { if (!nativeQueue) audioPlayer.replace({ uri }, false); },
             getStatus: () => audioPlayer.currentStatus,
             subscribe: (listener) => audioPlayer.addListener("playbackStatusUpdate", listener),
             isCurrent: isCurrentOperation,
@@ -2018,8 +2009,15 @@ export default function HomeScreen() {
       }
       if (isCurrentOperation()) {
         const pausedByUser = userPausedOperationRef.current === operationId;
+        if (pausedByUser) {
+          // Um play já enviado pode terminar depois do toque em pausar.
+          // Reaplicar e confirmar a pausa antes de remover o estado otimista.
+          await audioPlayer.pause();
+          const pausedStatus = await audioPlayer.refreshStatus();
+          statusRef.current = pausedStatus;
+          transportCommandIntentRef.current = pausedStatus.playing;
+        }
         updatePlayIntent(null);
-        if (pausedByUser && audioPlayer.currentStatus?.playing) audioPlayer.pause();
       }
       debugMediaControl(`track active id=${nextTrack.id} playing=${statusRef.current?.playing ?? false} position=${statusRef.current?.currentTime ?? 0} duration=${audioPlayer.duration || nextTrack.duration || 0}`);
 

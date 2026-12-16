@@ -54,7 +54,7 @@ export const TERMS_OF_USE_LINES = [
   "Algumas capas poderão estar ausentes, danificadas ou incompatíveis com o aplicativo.",
   "O desenvolvedor também não garante que as capas presentes nos arquivos estejam livres de direitos autorais de terceiros.",
   "10. WALLPAPERS E PERSONALIZAÇÃO",
-  "O Six Player permite que o usuário personalize o player utilizando wallpapers e vídeos como fundo.",
+  "O Six Player permite que o usuário personalize o player utilizando imagens estáticas como fundo.",
   "O usuário poderá utilizar conteúdos provenientes de seu dispositivo ou de outras plataformas, conforme as funcionalidades disponíveis.",
   "Quando necessário para utilizar determinado conteúdo como fundo, o aplicativo poderá criar uma cópia local do arquivo selecionado.",
   "Essa cópia é utilizada para permitir a funcionalidade de personalização do aplicativo.",

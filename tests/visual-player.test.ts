@@ -141,9 +141,9 @@ describe("player visual motion", () => {
     expect(playerSource).not.toContain("appWallpaper && !isExpanded");
     expect(playerSource).toContain("onError={handleWallpaperRenderError}");
     expect(playerSource).toContain("ImagePicker.getPendingResultAsync()");
-    expect(playerSource).toContain('mediaTypes: ["images", "videos"]');
-    expect(playerSource).toContain("videoMaxDuration: 15");
-    expect(settingsSource).toContain("Escolher imagem ou vídeo para wallpaper");
+    expect(playerSource).toContain('mediaTypes: ["images"]');
+    expect(playerSource).not.toContain("videoMaxDuration");
+    expect(settingsSource).toContain("Escolher imagem estática para wallpaper");
     expect(settingsSource).toContain('accessibilityLabel="Ler Política de Privacidade"');
     expect(settingsSource).toContain("onOpenPrivacy");
     expect(settingsSource).toContain("termsLink: { color: \"#65AFFF\"");

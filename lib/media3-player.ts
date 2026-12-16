@@ -221,13 +221,13 @@ export class SixMedia3Player {
     }
   }
 
-  async replace(source: { uri: string } | string): Promise<boolean> {
+  async replace(source: { uri: string } | string, autoPlay = true): Promise<boolean> {
     if (!nativeModule) return false;
     const ready = await this.connect();
     if (!ready) return false;
     const uri = typeof source === "string" ? source : source.uri;
     try {
-      return await nativeModule.replace(uri, true);
+      return await nativeModule.replace(uri, autoPlay);
     } catch {
       return false;
     }
