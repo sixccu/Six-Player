@@ -38,7 +38,7 @@ describe("offline terms of use", () => {
     expect(settingsSource).not.toContain("onPress={(event) => event.stopPropagation()}");
     expect(settingsSource).toContain("lines.map((line, index)");
     expect(settingsSource).toContain("onPress={onClose}");
-    expect(settingsSource).toContain("termsLink: { color: \"#65AFFF\"");
+    expect(settingsSource).toContain("termsLink: { color: \"#1267B1\"");
     expect(settingsSource).toContain("Linking.openURL(url)");
     expect(settingsSource).not.toContain("termsCloseButton");
     expect(playerSource).toContain("<LegalDocumentModal visible={legalDocumentOpen !== null}");

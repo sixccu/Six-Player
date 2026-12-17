@@ -351,7 +351,10 @@ export class SixMedia3Player {
         this.trackListeners.forEach((listener) => listener(payload));
       }),
       nativeModule.addListener("onQueueEnded", () => {
-        this.applyStatus({ ...this.status, playing: false, state: "ended" });
+        // STATE_ENDED também precisa derrubar playWhenReady. Manter o valor
+        // anterior aqui deixa a UI otimista despausada enquanto a notificação
+        // já mostra pausa.
+        this.applyStatus({ ...this.status, playing: false, playWhenReady: false, state: "ended" });
         this.endListeners.forEach((listener) => listener());
       }),
       nativeModule.addListener("onAudioSample", (payload: AudioSample) => {

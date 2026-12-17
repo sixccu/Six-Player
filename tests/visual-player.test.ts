@@ -146,7 +146,7 @@ describe("player visual motion", () => {
     expect(settingsSource).toContain("Escolher imagem estática para wallpaper");
     expect(settingsSource).toContain('accessibilityLabel="Ler Política de Privacidade"');
     expect(settingsSource).toContain("onOpenPrivacy");
-    expect(settingsSource).toContain("termsLink: { color: \"#65AFFF\"");
+    expect(settingsSource).toContain("termsLink: { color: \"#1267B1\"");
     expect(playerSource).toContain("<SpicyDynamicBackground");
     expect(playerSource).toContain("animationEnabled={isExpanded && appState === \"active\" && !playerDragActive}");
     expect(playerSource).not.toContain("performanceEnabled");
@@ -310,8 +310,8 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("top: playerLayout.headerTop");
     expect(playerSource).toContain("Image.prefetch");
     expect(playerSource).not.toContain("trackSwitchProgress");
-    expect(playerSource).toContain("const stateScale = 1 + (coverPlayScale.value - 1) * (1 - collapse) * (1 - panel);");
-    expect(playerSource).toContain("visualPlaying ? 1 : 0.94");
+    expect(playerSource).toContain("A capa deve conservar o mesmo tamanho");
+    expect(playerSource).not.toContain("coverPlayScale");
     expect(playerSource).toContain("actionSheetEntrance");
     expect(playerSource).toContain('Modal visible={actionTrack !== null} transparent animationType="fade"');
     expect(playerSource).not.toContain("actionSheetOffset");

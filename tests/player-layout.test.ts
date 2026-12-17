@@ -217,9 +217,9 @@ describe("track change playback state", () => {
     expect(playerSource).not.toContain("finishTrackRef");
   });
 
-  it("scales the main artwork only from stable playback intent, not track-change animation", () => {
-    expect(playerSource).toContain("const stateScale = 1 + (coverPlayScale.value - 1) * (1 - collapse) * (1 - panel);");
-    expect(playerSource).toContain("visualPlaying ? 1 : 0.94");
+  it("keeps the main artwork size stable while preserving player morph geometry", () => {
+    expect(playerSource).toContain("A capa deve conservar o mesmo tamanho");
+    expect(playerSource).not.toContain("coverPlayScale");
     expect(playerSource).toContain("playIntent ?? transportCommandIntentRef.current ?? Boolean(status?.playWhenReady ?? status?.playing)");
   });
 });

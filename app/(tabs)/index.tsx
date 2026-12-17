@@ -709,7 +709,6 @@ export default function HomeScreen() {
   // Shared values drive the sheet, the travelling cover and the panel morph on
   // the UI thread. playerDismissOffset: 0 = open, layout height = collapsed.
   const panelProgress = useSharedValue(0);
-  const coverPlayScale = useSharedValue(1);
   const playerDismissOffset = useSharedValue(windowHeight);
   const [isExpanded, setIsExpanded] = useState(false);
   const isExpandedRef = useRef(false);
@@ -935,8 +934,9 @@ export default function HomeScreen() {
     const y = expandedY + (morphMiniY - expandedY) * miniProgress;
     const size = expandedSize + (morphMiniSize - expandedSize) * miniProgress;
     const radius = expandedRadius + (MINI_PLAYER_COVER_RADIUS - expandedRadius) * miniProgress;
-    const stateScale = 1 + (coverPlayScale.value - 1) * (1 - collapse) * (1 - panel);
-    const scale = Math.max(0.01, (size / morphNormalSize) * stateScale);
+    // A capa deve conservar o mesmo tamanho; somente o morph entre player,
+    // cabeçalho e mini player altera sua geometria.
+    const scale = Math.max(0.01, size / morphNormalSize);
     // Keep exactly one visible copy: the mini slot owns the artwork while
     // closed; the travelling cover takes over only after a meaningful rise.
     const miniArtworkVisible = collapse >= 0.88 ? 0 : 1;
@@ -949,7 +949,7 @@ export default function HomeScreen() {
         { scale },
       ],
     };
-  }, [coverPlayScale, morphHeaderSize, morphHeaderX, morphHeaderY, morphHeight, morphMiniSize, morphMiniX, morphMiniY, morphNormalSize, morphNormalX, morphNormalY]);
+  }, [morphHeaderSize, morphHeaderX, morphHeaderY, morphHeight, morphMiniSize, morphMiniX, morphMiniY, morphNormalSize, morphNormalX, morphNormalY]);
   const miniPlayerContentAnimatedStyle = useAnimatedStyle(() => {
     const collapse = playerDismissOffset.value / Math.max(1, morphHeight);
     return { opacity: Math.min(1, Math.max(0, collapse)) };
@@ -1396,6 +1396,19 @@ export default function HomeScreen() {
     });
     return () => subscription.remove();
   }, [audioPlayer]);
+
+  useEffect(() => {
+    const subscription = audioPlayer.addListener("queueEnded", () => {
+      // STATE_ENDED é uma confirmação nativa e tem prioridade sobre qualquer
+      // play otimista pendente de um toque ou comando remoto.
+      updatePlayIntent(null);
+      playIntentRef.current = null;
+      transportCommandIntentRef.current = false;
+      backgroundPlaybackIntentRef.current = false;
+      statusRef.current = audioPlayer.currentStatus;
+    });
+    return () => subscription.remove();
+  }, [audioPlayer, updatePlayIntent]);
 
   useEffect(() => {
     const current = activeTrackRef.current;
@@ -2476,10 +2489,6 @@ export default function HomeScreen() {
       });
     };
   }, [lyricsViewActive]);
-
-  useEffect(() => {
-    coverPlayScale.value = withTiming(visualPlaying ? 1 : 0.94, { duration: 180, easing: ReanimatedEasing.out(ReanimatedEasing.cubic) });
-  }, [coverPlayScale, visualPlaying]);
 
   useEffect(() => {
     Animated.spring(playerListReveal, { toValue: activeListMode ? 1 : 0, useNativeDriver: true, speed: 18, bounciness: 4 }).start();
