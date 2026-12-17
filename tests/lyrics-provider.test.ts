@@ -280,7 +280,8 @@ describe("cliente de letras direto no LRCLIB com cache local", () => {
     expect(player).not.toContain("Simples");
     expect(player).toContain("Boolean(result?.synced)");
     expect(app).toContain("lyricsReloadAttempt");
-    expect(app).toContain("const retryLyrics = useCallback(() => setLyricsReloadAttempt");
+    expect(app).toContain("lyricsRetryTrackIdRef.current = activeTrackRef.current?.id ?? null");
+    expect(app).toContain("const bypassCache = lyricsReloadAttempt > 0 && lyricsRetryTrackIdRef.current === lyricsTrackId");
     expect(app).toContain("onRetry={retryLyrics}");
   });
 });

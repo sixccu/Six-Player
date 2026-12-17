@@ -777,6 +777,10 @@ export default function HomeScreen() {
   const [lyricsLoading, setLyricsLoading] = useState(false);
   const [lyricsError, setLyricsError] = useState<string | null>(null);
   const [lyricsReloadAttempt, setLyricsReloadAttempt] = useState(0);
+  // O bypass do cache pertence somente à faixa para a qual o usuário pediu
+  // "Tentar novamente"; ele não pode transformar toda a playlist em buscas
+  // repetidas no LRCLIB.
+  const lyricsRetryTrackIdRef = useRef<string | null>(null);
   // O serviço Media3 publica o estado a cada 150 ms; a letra acompanha esse
   // currentTime, nunca um relógio da própria interface.
   const audioPlayer = useMemo(() => getSixMedia3Player(), []);
@@ -1883,13 +1887,36 @@ export default function HomeScreen() {
     syncMediaControlMetadata(current, status?.duration || current.duration || 0);
     // A fila pode ter sido criada antes de a capa embutida terminar de ser
     // extraída. Resolva-a na troca automática para não reutilizar a capa
-    // da faixa anterior na notificação.
+    // da faixa anterior na notificação. No Android, a leitura nativa também
+    // salva a capa no cache interno; readEmbeddedCover é apenas o fallback JS
+    // e não deve ser usado como caminho principal aqui.
     if (!current.coverUri && current.uri) {
-      void readEmbeddedCover(current.uri).then((coverUri) => {
+      void readEmbeddedAudioMetadata(current.uri, true).then((metadata) => {
+        const coverUri = metadata?.coverUri;
         if (!coverUri || activeTrackRef.current?.id !== current.id) return;
-        const withCover = { ...current, coverUri };
+        const withCover = {
+          ...current,
+          coverUri,
+          dominantColor: metadata?.dominantColor ?? current.dominantColor,
+          coverColors: metadata?.coverColors ?? current.coverColors,
+        };
         activeTrackRef.current = withCover;
         setActiveTrack((item) => item?.id === current.id ? withCover : item);
+        setTracks((items) => items.map((item) => item.id === current.id ? { ...item, ...withCover } : item));
+        void AsyncStorage.getItem("one.metadataCache.v3").then((stored) => {
+          const cache = parseStoredRecord<Record<string, { uri: string; title: string; artist: string; album?: string; coverUri?: string; dominantColor?: string; coverColors?: string[]; bitrateMbps?: number }>>(stored);
+          cache[current.id] = {
+            uri: current.uri ?? "",
+            title: withCover.title,
+            artist: withCover.artist,
+            album: withCover.album,
+            coverUri: withCover.coverUri,
+            dominantColor: withCover.dominantColor,
+            coverColors: withCover.coverColors,
+            bitrateMbps: withCover.bitrateMbps,
+          };
+          return AsyncStorage.setItem("one.metadataCache.v3", JSON.stringify(cache));
+        }).catch(() => undefined);
         syncMediaControlMetadata(withCover, statusRef.current?.duration || withCover.duration || 0);
       }).catch(() => undefined);
     }
@@ -2277,7 +2304,10 @@ export default function HomeScreen() {
   const displayedCurrentTime = seekPreviewTime ?? seekCommitTime ?? status?.currentTime ?? 0;
   const remainingTime = Math.max(0, progressDuration - displayedCurrentTime);
   const progressPercent = Math.max(0, Math.min(100, (displayedCurrentTime / progressDuration) * 100));
-  const retryLyrics = useCallback(() => setLyricsReloadAttempt((attempt) => attempt + 1), []);
+  const retryLyrics = useCallback(() => {
+    lyricsRetryTrackIdRef.current = activeTrackRef.current?.id ?? null;
+    setLyricsReloadAttempt((attempt) => attempt + 1);
+  }, []);
   const seekToLyric = commitSeek;
   const lyricsPanelTop = playerLayout.panelTop;
   const lyricsPanelHeight = Math.max(1, playerLayout.height - lyricsPanelTop - playerLayout.panelBottom);
@@ -2420,7 +2450,8 @@ export default function HomeScreen() {
     setLyricsError(null);
     setLyricsLoading(true);
     // "Tentar novamente" ignora o cache: o usuário pediu uma nova consulta.
-    void loadLyricsForTrack(lyricsTrack, { bypassCache: lyricsReloadAttempt > 0 })
+    const bypassCache = lyricsReloadAttempt > 0 && lyricsRetryTrackIdRef.current === lyricsTrackId;
+    void loadLyricsForTrack(lyricsTrack, { bypassCache })
       .then((result) => {
         if (cancelled || requestId !== lyricsRequestId.current) return;
         setLyrics(result);

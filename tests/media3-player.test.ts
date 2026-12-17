@@ -118,6 +118,19 @@ describe("Media3 playback engine", () => {
     expect(notificationProviderSource).toContain("val data = metadata.artworkData");
   });
 
+  it("resolves and persists artwork when the notification advances to an unenriched track", () => {
+    expect(playerSource).toContain("readEmbeddedAudioMetadata(current.uri, true)");
+    expect(playerSource).toContain("setTracks((items) => items.map((item) => item.id === current.id ? { ...item, ...withCover } : item))");
+    expect(playerSource).toContain('AsyncStorage.setItem("one.metadataCache.v3", JSON.stringify(cache))');
+    expect(playerSource).toContain("syncMediaControlMetadata(withCover");
+  });
+
+  it("bypasses the lyrics cache only for the track that was explicitly retried", () => {
+    expect(playerSource).toContain("lyricsRetryTrackIdRef.current = activeTrackRef.current?.id ?? null");
+    expect(playerSource).toContain("lyricsRetryTrackIdRef.current === lyricsTrackId");
+    expect(playerSource).toContain("loadLyricsForTrack(lyricsTrack, { bypassCache })");
+  });
+
   it("reduces background UI work while preserving the foreground playback service", () => {
     expect(media3ModuleSource).toContain('AsyncFunction("setProgressUpdatesEnabled")');
     expect(media3ModuleSource).toContain("if (!progressUpdatesEnabled || controller == null || progressRunnable != null) return");
