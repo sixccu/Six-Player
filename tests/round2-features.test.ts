@@ -62,7 +62,9 @@ describe("round two fixes", () => {
     expect(lyricsComponent).toContain("O destaque é aplicado à linha central inteira");
     expect(lyricsComponent).toContain("function LyricText");
     expect(lyricsComponent).toContain("function lyricActiveColor(progress: number)");
-    expect(lyricsComponent).toContain('syncedMode && index === activeIndex ? lyricActiveColor(progress) : "#000000"');
+    expect(lyricsComponent).toContain('syncedMode && index === activeIndex ? lyricActiveColor(progress) : "rgba(0,0,0,0.10)"');
+    expect(lyricsComponent).toContain("revealAllLines ? (index === activeIndex ? 1 : 0.82)");
+    expect(lyricsComponent).toContain("setRevealAllLines(true)");
     expect(lyricsComponent).toContain("getLyricsPastOpacity(secondsAfterLine)");
   });
 

@@ -167,12 +167,8 @@ class SixPlaybackService : MediaSessionService() {
 
   override fun onTaskRemoved(rootIntent: Intent?) {
     val player = mediaSession?.player
-    // Algumas versões/fabricantes chamam onTaskRemoved ao remover a Activity
-    // dos recentes. Preserve também o estado durante buffering (playWhenReady).
-    if (player != null && player.playWhenReady && player.playbackState != Player.STATE_ENDED) {
-      persistPlaybackState(player)
-      return
-    }
+    // Remover o app da tela de recentes é uma ação explícita do usuário para
+    // encerrar o app. Não manter o serviço/áudio vivo nesse caso.
     player?.let {
       it.pause()
       it.stop()
@@ -333,8 +329,12 @@ class SixPlaybackService : MediaSessionService() {
         if (livePlayer !== player || livePlayer.currentMediaItemIndex != index) return@post
         val liveItem = livePlayer.currentMediaItem ?: return@post
         if (liveItem.mediaId != mediaId) return@post
+        // Não deixe um URI vazio ou um bitmap antigo impedir a atualização da
+        // notificação: a capa resolvida aqui é a fonte de verdade do processo
+        // de playback quando o React está suspenso.
         val metadata = liveItem.mediaMetadata.buildUpon()
           .setArtworkData(bytes, androidx.media3.common.MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+          .setArtworkUri(null)
           .build()
         livePlayer.replaceMediaItem(index, liveItem.buildUpon().setMediaMetadata(metadata).build())
         refreshMediaNotification()

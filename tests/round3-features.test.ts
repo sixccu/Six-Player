@@ -41,12 +41,12 @@ describe("round three fixes", () => {
     expect(player).toContain('{ openPlayer: false }');
   });
 
-  it("continues playing in background and keeps the service when the task leaves Recents", () => {
+  it("stops playback when the task is explicitly removed from Recents", () => {
     expect(serviceSource).toContain("override fun onTaskRemoved(rootIntent: Intent?)");
-    expect(serviceSource).toContain("player != null && player.playWhenReady && player.playbackState != Player.STATE_ENDED");
+    expect(serviceSource).toContain("Não manter o serviço/áudio vivo nesse caso.");
     expect(serviceSource).toContain("notificationDismissed = true");
     const taskRemovedBody = serviceSource.slice(serviceSource.indexOf("override fun onTaskRemoved"), serviceSource.indexOf("override fun onDestroy"));
-    expect(taskRemovedBody).toContain("persistPlaybackState(player)");
+    expect(taskRemovedBody).toContain("persistPlaybackState(it)");
     expect(taskRemovedBody).toContain("it.stop()");
     expect(taskRemovedBody).toContain("it.clearMediaItems()");
     expect(taskRemovedBody).toContain("stopSelf()");

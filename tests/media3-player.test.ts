@@ -28,7 +28,7 @@ describe("Media3 playback engine", () => {
     expect(moduleManifest).toContain("expo.modules.sixmedia3.SixPlaybackService");
     expect(moduleManifest).toContain('android:foregroundServiceType="mediaPlayback"');
     expect(moduleManifest).toContain("androidx.media3.session.MediaSessionService");
-    expect(moduleManifest).toContain('android:stopWithTask="false"');
+    expect(moduleManifest).toContain('android:stopWithTask="true"');
     expect(moduleManifest).toContain("android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK");
     expect(moduleManifest).toContain("android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS");
   });
@@ -43,8 +43,8 @@ describe("Media3 playback engine", () => {
     expect(serviceSource).toContain("MediaSession.Builder(this, player)");
     expect(serviceSource).toContain("override fun onGetSession(");
     expect(serviceSource).toContain("player.release()");
-    // A reprodução em andamento sobrevive inclusive à remoção da tarefa dos recentes.
-    expect(serviceSource).toContain("player != null && player.playWhenReady && player.playbackState != Player.STATE_ENDED");
+    // Remover a tarefa dos recentes encerra explicitamente o serviço e o áudio.
+    expect(serviceSource).toContain("Não manter o serviço/áudio vivo nesse caso.");
     expect(serviceSource).toContain("return START_STICKY");
     expect(serviceSource).toContain("restorePlaybackState(player)");
     expect(serviceSource).toContain("persistPlaybackState(player)");
@@ -95,7 +95,7 @@ describe("Media3 playback engine", () => {
     expect(notificationProviderSource).toContain(".setLargeIcon(loadArtwork(metadata))");
     expect(notificationProviderSource).toContain("metadata.artworkData");
     expect(notificationProviderSource).toContain("metadata.artworkUri");
-    expect(notificationProviderSource).toContain('"data:${data.size}:${data.contentHashCode()}"');
+    expect(notificationProviderSource).toContain('"${identity}:data:${data.size}:${data.contentHashCode()}"');
     expect(notificationProviderSource).toContain("R.drawable.ic_notification_play");
     expect(notificationProviderSource).toContain("R.drawable.ic_notification_pause");
     expect(notificationProviderSource).toContain("R.drawable.ic_notification_previous");

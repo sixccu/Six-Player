@@ -91,6 +91,7 @@ type LyricsLineItemProps = {
   onInteraction?: () => void;
   onLayout: (event: LayoutChangeEvent) => void;
   dpiScale: number;
+  revealAllLines: boolean;
 };
 
 function lyricVisualLane(index: number, activeIndex: number, syncedMode: boolean) {
@@ -100,15 +101,15 @@ function lyricVisualLane(index: number, activeIndex: number, syncedMode: boolean
   return distance === 0 ? "active" : distance === 1 ? "near" : distance === 2 ? "mid" : "far";
 }
 
-const LyricsLineItem = memo(function LyricsLineItem({ line, lyricText, index, activeIndex, currentTime, nextTime, syncedMode, compact, onSeek, onInteraction, onLayout, dpiScale }: LyricsLineItemProps) {
+const LyricsLineItem = memo(function LyricsLineItem({ line, lyricText, index, activeIndex, currentTime, nextTime, syncedMode, compact, onSeek, onInteraction, onLayout, dpiScale, revealAllLines }: LyricsLineItemProps) {
   const distance = activeIndex < 0 ? Number.POSITIVE_INFINITY : Math.abs(index - activeIndex);
   const interval = nextTime > line.time ? nextTime - line.time : 0;
   const progress = interval > 0 ? Math.max(0, Math.min(1, (currentTime - line.time) / interval)) : 0;
   const secondsAfterLine = Math.max(0, currentTime - (line.time + interval));
-  const targetOpacity = !syncedMode ? getLyricsLineOpacity(index, activeIndex, syncedMode)
+  const targetOpacity = revealAllLines ? (index === activeIndex ? 1 : 0.82) : !syncedMode ? getLyricsLineOpacity(index, activeIndex, syncedMode)
     : index === activeIndex ? 1
       : index < activeIndex ? getLyricsPastOpacity(secondsAfterLine) : getLyricsLineOpacity(index, activeIndex, syncedMode);
-  const textColor = syncedMode && index === activeIndex ? lyricActiveColor(progress) : "#000000";
+  const textColor = syncedMode && index === activeIndex ? lyricActiveColor(progress) : "rgba(0,0,0,0.10)";
   // A cascata continua vertical e atrasada, mas a linha ativa não dá zoom.
   const targetScale = 1;
   const opacity = useSharedValue(targetOpacity);
@@ -157,7 +158,7 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, lyricText, index, ac
 }, (previous, next) => {
   if (previous.line !== next.line || previous.index !== next.index || previous.syncedMode !== next.syncedMode || previous.currentTime !== next.currentTime || previous.nextTime !== next.nextTime
     || previous.compact !== next.compact || previous.onSeek !== next.onSeek || previous.onInteraction !== next.onInteraction
-    || previous.dpiScale !== next.dpiScale) return false;
+    || previous.dpiScale !== next.dpiScale || previous.revealAllLines !== next.revealAllLines) return false;
   const previousLane = lyricVisualLane(previous.index, previous.activeIndex, previous.syncedMode);
   const nextLane = lyricVisualLane(next.index, next.activeIndex, next.syncedMode);
   if (previousLane !== nextLane) return false;
@@ -177,6 +178,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
   const targetScrollOffset = useSharedValue(0);
   const currentScrollOffset = useSharedValue(0);
   const manualScrollLockedOnUi = useSharedValue(false);
+  const [revealAllLines, setRevealAllLines] = useState(false);
   const lastControlRevealTimestamp = useSharedValue(0);
   useDerivedValue(() => {
     if (!manualScrollLockedOnUi.value) scrollTo(scrollRef, 0, targetScrollOffset.value, false);
@@ -204,6 +206,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
     manualScrollTimer.current = setTimeout(() => {
       manualScrollLock.current = false;
       manualScrollLockedOnUi.value = false;
+      setRevealAllLines(false);
       lastAutoScrolledIndex.current = -1;
       manualScrollTimer.current = null;
     }, 3000);
@@ -211,6 +214,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
   const beginManualScroll = useCallback(() => {
     manualScrollLock.current = true;
     manualScrollLockedOnUi.value = true;
+    setRevealAllLines(true);
     cancelAnimation(targetScrollOffset);
     targetScrollOffset.value = currentScrollOffset.value;
     if (manualScrollTimer.current) clearTimeout(manualScrollTimer.current);
@@ -302,7 +306,7 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
           setLayoutRevision((revision) => revision + 1);
         }
       });
-      return <LyricsLineItem key={`${line.time}-${index}-${line.text}`} line={line} lyricText={line.text} index={index} activeIndex={activeIndex} currentTime={currentTime ?? 0} nextTime={nextTime} syncedMode={syncedMode} compact={compact} onSeek={onSeek} onInteraction={onInteraction} onLayout={onLayout} dpiScale={dpiScale} />;
+      return <LyricsLineItem key={`${line.time}-${index}-${line.text}`} line={line} lyricText={line.text} index={index} activeIndex={activeIndex} currentTime={currentTime ?? 0} nextTime={nextTime} syncedMode={syncedMode} compact={compact} onSeek={onSeek} onInteraction={onInteraction} onLayout={onLayout} dpiScale={dpiScale} revealAllLines={revealAllLines} />;
     })}
   </ReanimatedAnimated.ScrollView>;
 
