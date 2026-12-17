@@ -193,7 +193,7 @@ const styles = StyleSheet.create({
   sectionTitle: { color: "rgba(255,255,255,0.5)", fontSize: 10, letterSpacing: 1.2, fontWeight: "800", marginBottom: 3 },
   instagramRow: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 10 },
   wallpaperRow: { minHeight: 54, flexDirection: "row", alignItems: "center", gap: 10 },
-  legalRow: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 10 },
+  legalRow: { height: 42, minHeight: 42, paddingHorizontal: 10, borderRadius: 13, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)", backgroundColor: "#151515", flexDirection: "row", alignItems: "center", gap: 10 },
   wallpaperText: { flex: 1, minWidth: 0, gap: 2 },
   removeWallpaperRow: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 30 },
   hint: { color: "rgba(255,255,255,0.5)", fontSize: 11 },
