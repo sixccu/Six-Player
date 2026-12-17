@@ -2079,13 +2079,13 @@ export default function HomeScreen() {
           let nativeQueue = false;
           const sourceReady = await waitForReplacedSource({
             replace: async () => {
-              nativeQueue = await configureNativeQueue(track, uri, playModeRef.current, { autoPlay: false, queueSnapshot: requestedQueueSnapshot });
+              nativeQueue = await configureNativeQueue(nextTrack, uri, playModeRef.current, { autoPlay: false, queueSnapshot: requestedQueueSnapshot });
               if (!nativeQueue) await audioPlayer.replace({ uri }, false);
             },
             getStatus: () => audioPlayer.currentStatus,
             subscribe: (listener) => audioPlayer.addListener("playbackStatusUpdate", listener),
             isCurrent: isCurrentOperation,
-            targetUri: uri,
+            targetId: track.id,
             timeoutMs: 15_000,
             pollMs: 100,
           });

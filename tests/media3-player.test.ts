@@ -115,6 +115,8 @@ describe("Media3 playback engine", () => {
     expect(playerSource).toContain("const coverUri = await coverPromise;");
     expect(playerSource).toContain("{ ...item, ...track, uri: resolvedUri }");
     expect(playerSource).toContain("artwork: item.coverUri ?? \"\"");
+    expect(playerSource).toContain("configureNativeQueue(nextTrack, uri, playModeRef.current");
+    expect(playerSource).toContain("targetId: track.id");
     expect(notificationProviderSource).toContain("val data = metadata.artworkData");
   });
 
