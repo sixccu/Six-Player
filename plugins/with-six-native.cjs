@@ -176,8 +176,11 @@ class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) 
         putIfPresent(result, "artist", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST))
         putIfPresent(result, "album", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM))
         putIfPresent(result, "bitrate", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE))
+        val stableArtwork = File(File(reactContext.filesDir, "album-covers"), "one-cover-\${stableHash(uriString)}.jpg")
+        val legacyArtwork = File(File(reactContext.cacheDir, "album-covers"), "one-cover-\${stableHash(uriString)}.jpg")
         val cachedArtwork = artworkUriCache[uriString]?.let { File(it) }?.takeIf { it.exists() && it.length() > 0L }
-          ?: File(File(reactContext.cacheDir, "album-covers"), "one-cover-\${stableHash(uriString)}.jpg").takeIf { it.exists() && it.length() > 0L }
+          ?: stableArtwork.takeIf { it.exists() && it.length() > 0L }
+          ?: legacyArtwork.takeIf { it.exists() && it.length() > 0L }
         if (cachedArtwork != null) {
           val cachedUri = Uri.fromFile(cachedArtwork).toString()
           artworkUriCache[uriString] = cachedUri
@@ -202,7 +205,9 @@ class OneAudioMetadataModule(private val reactContext: ReactApplicationContext) 
             // Persist only the sampled square-friendly source used by the UI and
             // notification. This prevents ImageView/blur from decoding a 4K
             // embedded original during a track change.
-            val coverDirectory = File(reactContext.cacheDir, "album-covers")
+            // Capas descobertas pelo usuário precisam sobreviver à limpeza do
+            // cache do Android e continuar legíveis pelo serviço :playback.
+            val coverDirectory = File(reactContext.filesDir, "album-covers")
             if (!coverDirectory.exists()) coverDirectory.mkdirs()
             val cover = File(coverDirectory, "one-cover-\${stableHash(uriString)}.jpg")
             FileOutputStream(cover).use { output -> bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 100, output) }

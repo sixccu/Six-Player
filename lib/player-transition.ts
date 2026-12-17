@@ -5,6 +5,8 @@ export type NativePlaybackSnapshot = {
   currentTime?: number;
   duration?: number;
   playing?: boolean;
+  mediaItemId?: string;
+  mediaItemUri?: string;
 };
 
 export type PlaybackStatusSubscription = { remove: () => void };
@@ -19,10 +21,12 @@ export function isNativePlaybackReady(status: NativePlaybackSnapshot) {
 }
 
 export async function waitForReplacedSource(options: {
-  replace: () => void;
+  replace: () => void | Promise<void>;
   getStatus: () => NativePlaybackSnapshot;
   subscribe: (listener: (status: NativePlaybackSnapshot) => void) => PlaybackStatusSubscription;
   isCurrent: () => boolean;
+  targetId?: string;
+  targetUri?: string;
   timeoutMs?: number;
   pollMs?: number;
 }): Promise<boolean> {
@@ -49,14 +53,23 @@ export async function waitForReplacedSource(options: {
         finish(false);
         return;
       }
+      const targetMatches = (!options.targetId || status.mediaItemId === options.targetId)
+        && (!options.targetUri || status.mediaItemUri === options.targetUri);
       if (!isNativePlaybackReady(status)) {
         sawSourceReset = true;
+        return;
+      }
+      // A native queue can become ready synchronously while setQueue() is
+      // running. In that case there is no observable reset after subscribing;
+      // the target identity is a stronger confirmation than the old snapshot.
+      if (targetMatches && (options.targetId || options.targetUri)) {
+        finish(true);
         return;
       }
       // A ready status is accepted only after this source has visibly left the
       // previous ready state. This avoids mistaking the old track's cached
       // React/native status for the track just requested by a notification.
-      if (sawSourceReset) finish(true);
+      if (sawSourceReset && targetMatches) finish(true);
     };
 
     subscription = options.subscribe(inspect);
@@ -69,7 +82,7 @@ export async function waitForReplacedSource(options: {
     }, pollMs);
     timeoutTimer = setTimeout(() => finish(false), timeoutMs);
     try {
-      options.replace();
+      Promise.resolve(options.replace()).catch(() => finish(false));
     } catch {
       finish(false);
       return;

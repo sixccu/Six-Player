@@ -121,7 +121,7 @@ describe("Media3 playback engine", () => {
   it("resolves and persists artwork when the notification advances to an unenriched track", () => {
     expect(playerSource).toContain("readEmbeddedAudioMetadata(current.uri, true)");
     expect(playerSource).toContain("setTracks((items) => items.map((item) => item.id === current.id ? { ...item, ...withCover } : item))");
-    expect(playerSource).toContain('AsyncStorage.setItem("one.metadataCache.v3", JSON.stringify(cache))');
+    expect(playerSource).toContain("persistMetadataCacheEntry(current.id, {");
     expect(playerSource).toContain("syncMediaControlMetadata(withCover");
   });
 
@@ -250,7 +250,7 @@ describe("Media3 playback engine", () => {
   it("keeps the three playback modes wired to the native repeat mode", () => {
     expect(playerSource).toContain("const nativeRepeatMode = mode === \"repeat\" ? 1 : mode === \"auto\" ? 2 : 0;");
     expect(playerSource).toContain("const queueTracks = playlistTracks;");
-    expect(playerSource).toContain("void audioPlayer.setNativeQueue(");
-    expect(playerSource).toContain("configureNativeQueueRef.current(current, current.uri, playMode, {");
+    expect(playerSource).toContain("return audioPlayer.setNativeQueue(");
+    expect(playerSource).toContain("configureNativeQueueRef.current(current, current.uri!, playMode, {");
   });
 });

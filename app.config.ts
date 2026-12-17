@@ -43,12 +43,9 @@ const config: ExpoConfig = {
   slug: env.appSlug,
   owner: "onexxem",
   version: "1.2.9",
-  // Cada release precisa de um versionCode maior para o Android aceitar a atualização.
-  // A Activity é totalmente redimensionável e a orientação é liberada em tempo
-  // de execução (expo-screen-orientation), então o app segue a rotação
-  // automática do aparelho. Fixar retrato/paisagem no manifesto fazia o
-  // Android letterboxar o app ("metade da tela cinza") quando a densidade mudava.
-  orientation: "default",
+  // O dispositivo principal permanece sempre em retrato. A tela paisagem do
+  // player é reservada para uma eventual Presentation em display externo.
+  orientation: "portrait",
   icon: "./assets/images/icon.png",
   scheme: env.scheme,
   // Fundo escuro em toda a janela: qualquer área não coberta pela UI fica
@@ -62,17 +59,8 @@ const config: ExpoConfig = {
     bundleIdentifier: env.iosBundleId,
     "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "UISupportedInterfaceOrientations": [
-          "UIInterfaceOrientationPortrait",
-          "UIInterfaceOrientationLandscapeLeft",
-          "UIInterfaceOrientationLandscapeRight"
-        ],
-        "UISupportedInterfaceOrientations~ipad": [
-          "UIInterfaceOrientationPortrait",
-          "UIInterfaceOrientationPortraitUpsideDown",
-          "UIInterfaceOrientationLandscapeLeft",
-          "UIInterfaceOrientationLandscapeRight"
-        ]
+        "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait"],
+        "UISupportedInterfaceOrientations~ipad": ["UIInterfaceOrientationPortrait"]
       }
   },
   android: {

@@ -158,6 +158,53 @@ function parseStoredRecord<T extends Record<string, unknown>>(value: string | nu
   return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as T : {} as T;
 }
 
+type MetadataCacheEntry = {
+  uri: string;
+  title: string;
+  artist: string;
+  album?: string;
+  coverUri?: string;
+  dominantColor?: string;
+  coverColors?: string[];
+  bitrateMbps?: number;
+};
+
+const METADATA_CACHE_KEY = "one.metadataCache.v3";
+let metadataCacheWriteQueue: Promise<void> = Promise.resolve();
+
+function mergeMetadataCacheEntry(previous: MetadataCacheEntry | undefined, next: MetadataCacheEntry): MetadataCacheEntry {
+  return {
+    ...previous,
+    ...next,
+    coverUri: next.coverUri ?? previous?.coverUri,
+    dominantColor: next.dominantColor ?? previous?.dominantColor,
+    coverColors: next.coverColors ?? previous?.coverColors,
+    bitrateMbps: next.bitrateMbps ?? previous?.bitrateMbps,
+  };
+}
+
+function persistMetadataCacheEntry(id: string, entry: MetadataCacheEntry) {
+  metadataCacheWriteQueue = metadataCacheWriteQueue.catch(() => undefined).then(async () => {
+    const stored = await AsyncStorage.getItem(METADATA_CACHE_KEY).catch(() => null);
+    const cache = parseStoredRecord<Record<string, MetadataCacheEntry>>(stored);
+    cache[id] = mergeMetadataCacheEntry(cache[id], entry);
+    await AsyncStorage.setItem(METADATA_CACHE_KEY, JSON.stringify(cache));
+  });
+  return metadataCacheWriteQueue;
+}
+
+function persistMetadataCacheRecord(record: Record<string, MetadataCacheEntry>) {
+  metadataCacheWriteQueue = metadataCacheWriteQueue.catch(() => undefined).then(async () => {
+    const stored = await AsyncStorage.getItem(METADATA_CACHE_KEY).catch(() => null);
+    const cache = parseStoredRecord<Record<string, MetadataCacheEntry>>(stored);
+    Object.entries(record).forEach(([id, entry]) => {
+      cache[id] = mergeMetadataCacheEntry(cache[id], entry);
+    });
+    await AsyncStorage.setItem(METADATA_CACHE_KEY, JSON.stringify(cache));
+  });
+  return metadataCacheWriteQueue;
+}
+
 const BACKGROUND_PLAYBACK_PROMPT_KEY = "six.backgroundPlaybackPrompt.v2";
 
 /**
@@ -1355,12 +1402,30 @@ export default function HomeScreen() {
     // Trocar o modo remonta a fila sem reiniciar a música e sem disparar o
     // play quando ela estava pausada.
     if (current?.uri && nativeQueueConfiguredRef.current) {
-      void configureNativeQueueRef.current(current, current.uri, playMode, {
-        autoPlay: backgroundPlaybackIntentRef.current || statusRef.current?.playWhenReady === true,
-        startPosition: statusRef.current?.currentTime ?? 0,
+      const currentId = current.id;
+      const rebuild = sourceTransitionQueueRef.current
+        .catch(() => undefined)
+        .then(async () => {
+          // A seleção de uma faixa nova tem prioridade sobre uma remontagem de
+          // modo agendada pelo render anterior.
+          if (activeTrackRef.current?.id !== currentId || requestedTrackRef.current?.id !== currentId) return;
+          playbackTransitionRef.current = true;
+          try {
+            await configureNativeQueueRef.current(current, current.uri!, playMode, {
+              autoPlay: backgroundPlaybackIntentRef.current || statusRef.current?.playWhenReady === true,
+              startPosition: statusRef.current?.currentTime ?? 0,
+            });
+            const refreshed = await audioPlayer.refreshStatus();
+            if (activeTrackRef.current?.id === currentId) statusRef.current = refreshed;
+          } finally {
+            playbackTransitionRef.current = false;
+          }
+        });
+      sourceTransitionQueueRef.current = rebuild.catch(() => {
+        playbackTransitionRef.current = false;
       });
     }
-  }, [playMode]);
+  }, [audioPlayer, playMode]);
 
   useEffect(() => {
     if (!resumeStateLoaded || restoredPlaybackRef.current || tracks.length === 0) return;
@@ -1421,7 +1486,7 @@ export default function HomeScreen() {
       const storedCovers = await AsyncStorage.getItem("one.coverCache.v3").catch(() => null);
       let coverCache: Record<string, { uri: string; coverUri: string }> = {};
       coverCache = parseStoredRecord<typeof coverCache>(storedCovers);
-      const storedMetadata = await AsyncStorage.getItem("one.metadataCache.v3").catch(() => null);
+      const storedMetadata = await AsyncStorage.getItem(METADATA_CACHE_KEY).catch(() => null);
       let metadataCache: Record<string, { uri: string; title: string; artist: string; album?: string; coverUri?: string; dominantColor?: string; coverColors?: string[]; bitrateMbps?: number }> = {};
       metadataCache = parseStoredRecord<typeof metadataCache>(storedMetadata);
       const baseTracks: Track[] = audioAssets.map((asset) => {
@@ -1455,12 +1520,16 @@ export default function HomeScreen() {
           const cached = metadataCache[asset.id];
           const cachedCover = coverCache[asset.id];
           const cachedCoverUri = isAudioCacheForUri(cachedCover, localUri) ? cachedCover.coverUri : undefined;
-          if (isAudioCacheForUri(cached, localUri)) {
+          const metadataCoverUri = isAudioCacheForUri(cached, localUri) ? cached.coverUri : undefined;
+          const coverUriToCheck = metadataCoverUri ?? cachedCoverUri;
+          const coverInfo = coverUriToCheck ? await FileSystem.getInfoAsync(coverUriToCheck).catch(() => ({ exists: false })) : { exists: false };
+          const existingCoverUri = coverInfo.exists ? coverUriToCheck : undefined;
+          if (isAudioCacheForUri(cached, localUri) && (!metadataCoverUri || existingCoverUri)) {
             return { id: asset.id, title: cached.title, artist: cached.artist, album: cached.album, uri: localUri, duration: asset.duration, assetId: asset.id, coverUri: cached.coverUri ?? cachedCoverUri, dominantColor: cached.dominantColor, coverColors: cached.coverColors, bitrateMbps: cached.bitrateMbps } satisfies Track;
           }
           const embedded = await readEmbeddedAudioMetadata(localUri, false);
           const metadata = parseTrackMetadata(asset.filename, embedded?.artist || (asset as unknown as { artist?: string }).artist, embedded?.title);
-          const enrichedTrack = { id: asset.id, title: metadata.title, artist: metadata.artist, album: embedded?.album, uri: localUri, duration: asset.duration, assetId: asset.id, coverUri: embedded?.coverUri ?? cachedCoverUri, dominantColor: embedded?.dominantColor, coverColors: embedded?.coverColors, bitrateMbps: bitrateToMbps(embedded?.bitrate) } satisfies Track;
+          const enrichedTrack = { id: asset.id, title: isAudioCacheForUri(cached, localUri) ? cached.title : metadata.title, artist: isAudioCacheForUri(cached, localUri) ? cached.artist : metadata.artist, album: embedded?.album ?? cached?.album, uri: localUri, duration: asset.duration, assetId: asset.id, coverUri: embedded?.coverUri ?? existingCoverUri ?? cachedCoverUri, dominantColor: embedded?.dominantColor ?? cached?.dominantColor, coverColors: embedded?.coverColors ?? cached?.coverColors, bitrateMbps: bitrateToMbps(embedded?.bitrate) ?? cached?.bitrateMbps } satisfies Track;
           metadataCache[asset.id] = { uri: localUri, title: enrichedTrack.title, artist: enrichedTrack.artist, album: enrichedTrack.album, coverUri: enrichedTrack.coverUri, dominantColor: enrichedTrack.dominantColor, coverColors: enrichedTrack.coverColors, bitrateMbps: enrichedTrack.bitrateMbps };
           return enrichedTrack;
         }));
@@ -1476,7 +1545,7 @@ export default function HomeScreen() {
         });
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
       }
-      void AsyncStorage.setItem("one.metadataCache.v3", JSON.stringify(metadataCache)).catch(() => undefined);
+      void persistMetadataCacheRecord(metadataCache).catch(() => undefined);
       // Artwork será carregado no fluxo da faixa ativa; não varrer tudo em background.
     } catch {
       if (!manual) setTracks([]);
@@ -1903,19 +1972,15 @@ export default function HomeScreen() {
         activeTrackRef.current = withCover;
         setActiveTrack((item) => item?.id === current.id ? withCover : item);
         setTracks((items) => items.map((item) => item.id === current.id ? { ...item, ...withCover } : item));
-        void AsyncStorage.getItem("one.metadataCache.v3").then((stored) => {
-          const cache = parseStoredRecord<Record<string, { uri: string; title: string; artist: string; album?: string; coverUri?: string; dominantColor?: string; coverColors?: string[]; bitrateMbps?: number }>>(stored);
-          cache[current.id] = {
-            uri: current.uri ?? "",
-            title: withCover.title,
-            artist: withCover.artist,
-            album: withCover.album,
-            coverUri: withCover.coverUri,
-            dominantColor: withCover.dominantColor,
-            coverColors: withCover.coverColors,
-            bitrateMbps: withCover.bitrateMbps,
-          };
-          return AsyncStorage.setItem("one.metadataCache.v3", JSON.stringify(cache));
+        void persistMetadataCacheEntry(current.id, {
+          uri: current.uri ?? "",
+          title: withCover.title,
+          artist: withCover.artist,
+          album: withCover.album,
+          coverUri: withCover.coverUri,
+          dominantColor: withCover.dominantColor,
+          coverColors: withCover.coverColors,
+          bitrateMbps: withCover.bitrateMbps,
         }).catch(() => undefined);
         syncMediaControlMetadata(withCover, statusRef.current?.duration || withCover.duration || 0);
       }).catch(() => undefined);
@@ -2011,12 +2076,16 @@ export default function HomeScreen() {
           debugMediaControl(`player replace id=${track.id} uri=${uri}`);
           // A fila deve ser carregada pausada. Só acionamos play depois de o
           // carregamento terminar e ainda existir intenção atual de reproduzir.
-          const nativeQueue = await configureNativeQueue(track, uri, playModeRef.current, { autoPlay: false, queueSnapshot: requestedQueueSnapshot });
+          let nativeQueue = false;
           const sourceReady = await waitForReplacedSource({
-            replace: () => { if (!nativeQueue) audioPlayer.replace({ uri }, false); },
+            replace: async () => {
+              nativeQueue = await configureNativeQueue(track, uri, playModeRef.current, { autoPlay: false, queueSnapshot: requestedQueueSnapshot });
+              if (!nativeQueue) await audioPlayer.replace({ uri }, false);
+            },
             getStatus: () => audioPlayer.currentStatus,
             subscribe: (listener) => audioPlayer.addListener("playbackStatusUpdate", listener),
             isCurrent: isCurrentOperation,
+            targetUri: uri,
             timeoutMs: 15_000,
             pollMs: 100,
           });
@@ -2078,16 +2147,23 @@ export default function HomeScreen() {
       }
       debugMediaControl(`track active id=${nextTrack.id} playing=${statusRef.current?.playing ?? false} position=${statusRef.current?.currentTime ?? 0} duration=${audioPlayer.duration || nextTrack.duration || 0}`);
 
+      if (!isCurrentOperation()) return;
       const artworkMetadata = await artworkMetadataPromise.catch(() => undefined);
+      if (!isCurrentOperation()) return;
       if (coverUri || artworkMetadata?.dominantColor || artworkMetadata?.coverColors) {
         const trackWithCover = { ...nextTrack, coverUri: coverUri ?? nextTrack.coverUri, dominantColor: artworkMetadata?.dominantColor ?? nextTrack.dominantColor, coverColors: artworkMetadata?.coverColors ?? nextTrack.coverColors };
         activeTrackRef.current = trackWithCover;
         setActiveTrack((current) => current?.id === track.id ? trackWithCover : current);
         setTracks((current) => current.map((item) => item.id === track.id ? { ...item, ...trackWithCover } : item));
-        void AsyncStorage.getItem("one.metadataCache.v3").then((stored) => {
-          const cache = parseStoredRecord<Record<string, { uri: string; title: string; artist: string; album?: string; coverUri?: string; dominantColor?: string; coverColors?: string[]; bitrateMbps?: number }>>(stored);
-          cache[track.id] = { uri, title: trackWithCover.title, artist: trackWithCover.artist, album: trackWithCover.album, coverUri: trackWithCover.coverUri, dominantColor: trackWithCover.dominantColor, coverColors: trackWithCover.coverColors, bitrateMbps: trackWithCover.bitrateMbps };
-          return AsyncStorage.setItem("one.metadataCache.v3", JSON.stringify(cache));
+        void persistMetadataCacheEntry(track.id, {
+          uri,
+          title: trackWithCover.title,
+          artist: trackWithCover.artist,
+          album: trackWithCover.album,
+          coverUri: trackWithCover.coverUri,
+          dominantColor: trackWithCover.dominantColor,
+          coverColors: trackWithCover.coverColors,
+          bitrateMbps: trackWithCover.bitrateMbps,
         }).catch(() => undefined);
         syncMediaControlMetadata(trackWithCover, audioPlayer.duration || trackWithCover.duration || 0);
       }

@@ -2,7 +2,13 @@ package expo.modules.sixmedia3
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.media.audiofx.Visualizer
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -22,6 +28,8 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
 
 /**
  * Serviço de reprodução do Six Player (Media3 / ExoPlayer).
@@ -38,6 +46,7 @@ class SixPlaybackService : MediaSessionService() {
   private var visualizer: Visualizer? = null
   private var notificationDismissed = false
   private val persistenceHandler = Handler(Looper.getMainLooper())
+  private val artworkExecutor = Executors.newSingleThreadExecutor()
   private var restoringPlaybackState = false
   private val persistPlaybackStateRunnable = object : Runnable {
     override fun run() {
@@ -109,6 +118,7 @@ class SixPlaybackService : MediaSessionService() {
       override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         restoreNotificationAfterPlaybackChange()
         persistPlaybackState(player)
+        resolveCurrentArtworkAsync(player)
         refreshMediaNotification()
       }
 
@@ -181,11 +191,12 @@ class SixPlaybackService : MediaSessionService() {
     releaseVisualizer()
     effects?.release()
     effects = null
-    mediaSession?.run {
-      player.release()
-      release()
-    }
-    mediaSession = null
+      mediaSession?.run {
+        player.release()
+        release()
+      }
+      artworkExecutor.shutdownNow()
+      mediaSession = null
     super.onDestroy()
   }
 
@@ -267,6 +278,7 @@ class SixPlaybackService : MediaSessionService() {
       // pode começar sozinha sem o usuário pedir.
       player.playWhenReady = false
       player.prepare()
+      resolveCurrentArtworkAsync(player)
     } catch (error: Exception) {
       Log.w("SixPlayback", "Não foi possível restaurar a fila salva: ${error.message}")
       preferences.edit().clear().apply()
@@ -299,6 +311,78 @@ class SixPlaybackService : MediaSessionService() {
     // Media3 pode agrupar a mudança de item com eventos de progresso quando o
     // app está suspenso; executar depois do callback garante o metadata atual.
     persistenceHandler.post { onUpdateNotification(session, true) }
+  }
+
+  /**
+   * O React pode estar suspenso quando ExoPlayer avança sozinho. Resolva a
+   * capa embutida aqui, no processo que continua vivo em segundo plano, antes
+   * de repintar a notificação. O item/índice são conferidos no retorno para
+   * que uma leitura lenta nunca aplique a capa de uma faixa antiga.
+   */
+  private fun resolveCurrentArtworkAsync(player: Player) {
+    val index = player.currentMediaItemIndex
+    val item = player.currentMediaItem ?: return
+    if (item.mediaMetadata.artworkData?.isNotEmpty() == true) return
+    val uri = item.localConfiguration?.uri ?: return
+    val mediaId = item.mediaId
+    artworkExecutor.execute {
+      val bytes = readEmbeddedArtwork(uri)
+      if (bytes == null) return@execute
+      persistenceHandler.post {
+        val livePlayer = mediaSession?.player ?: return@post
+        if (livePlayer !== player || livePlayer.currentMediaItemIndex != index) return@post
+        val liveItem = livePlayer.currentMediaItem ?: return@post
+        if (liveItem.mediaId != mediaId) return@post
+        val metadata = liveItem.mediaMetadata.buildUpon()
+          .setArtworkData(bytes, androidx.media3.common.MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+          .build()
+        livePlayer.replaceMediaItem(index, liveItem.buildUpon().setMediaMetadata(metadata).build())
+        refreshMediaNotification()
+      }
+    }
+  }
+
+  private fun readEmbeddedArtwork(uri: Uri): ByteArray? {
+    val retriever = MediaMetadataRetriever()
+    return try {
+      retriever.setDataSource(this, uri)
+      val picture = retriever.embeddedPicture ?: return null
+      val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      BitmapFactory.decodeByteArray(picture, 0, picture.size, bounds)
+      if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+      var sampleSize = 1
+      while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > ARTWORK_SIZE * 2) sampleSize *= 2
+      val source = BitmapFactory.decodeByteArray(
+        picture,
+        0,
+        picture.size,
+        BitmapFactory.Options().apply {
+          inSampleSize = sampleSize
+          inPreferredConfig = Bitmap.Config.ARGB_8888
+        },
+      ) ?: return null
+      val normalized = Bitmap.createBitmap(ARTWORK_SIZE, ARTWORK_SIZE, Bitmap.Config.ARGB_8888)
+      val scale = maxOf(ARTWORK_SIZE.toFloat() / source.width, ARTWORK_SIZE.toFloat() / source.height)
+      val width = source.width * scale
+      val height = source.height * scale
+      val boundsRect = RectF(
+        (ARTWORK_SIZE - width) / 2f,
+        (ARTWORK_SIZE - height) / 2f,
+        (ARTWORK_SIZE + width) / 2f,
+        (ARTWORK_SIZE + height) / 2f,
+      )
+      Canvas(normalized).drawBitmap(source, null, boundsRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+      val output = ByteArrayOutputStream()
+      normalized.compress(Bitmap.CompressFormat.JPEG, 92, output)
+      normalized.recycle()
+      source.recycle()
+      output.toByteArray()
+    } catch (error: Exception) {
+      Log.w("SixPlayback", "Não foi possível resolver a capa em segundo plano: ${error.message}")
+      null
+    } finally {
+      try { retriever.release() } catch (_: Exception) { }
+    }
   }
 
   /**
@@ -394,5 +478,6 @@ class SixPlaybackService : MediaSessionService() {
     private const val KEY_REPEAT_MODE = "repeat_mode"
     private const val KEY_PLAYBACK_SPEED = "playback_speed"
     private const val STATE_PERSIST_INTERVAL_MS = 10_000L
+    private const val ARTWORK_SIZE = 384
   }
 }
