@@ -14,17 +14,15 @@ if (!application || !mainActivity) throw new Error("Android application or MainA
 if (attribute(application, "android:resizeableActivity") !== "true" || attribute(mainActivity, "android:resizeableActivity") !== "true") {
   throw new Error("Android application and MainActivity must both remain resizable.");
 }
-// A orientação é liberada em tempo de execução (expo-screen-orientation) para
-// seguir a rotação automática do aparelho. Fixar retrato ou paisagem no
-// manifesto faria o app ignorar essa configuração e ainda letterboxar quando a
-// densidade/tamanho de exibição mudasse.
+// O dispositivo principal permanece em retrato; a paisagem fica reservada para
+// uma eventual Presentation em display externo.
 const orientation = attribute(mainActivity, "android:screenOrientation");
-if (orientation !== undefined && orientation !== "unspecified" && orientation !== "fullSensor") {
-  throw new Error(`Unexpected MainActivity orientation: ${orientation}`);
+if (orientation !== "portrait") {
+  throw new Error(`MainActivity must be portrait, got: ${orientation ?? "unset"}`);
 }
 const layoutSource = fs.readFileSync(path.join(process.cwd(), "app", "_layout.tsx"), "utf8");
-if (!layoutSource.includes("ScreenOrientation.unlockAsync()")) {
-  throw new Error("app/_layout.tsx must unlock the orientation so the device rotation setting is respected.");
+if (!layoutSource.includes("ScreenOrientation.OrientationLock.PORTRAIT_UP")) {
+  throw new Error("app/_layout.tsx must lock the main Activity to PORTRAIT_UP.");
 }
 const permissionTags = [...xml.matchAll(/<uses-permission(?:-sdk-\d+)?\b[^>]*\/?>(?:\s*)/gs)].map((match) => match[0]);
 const hasAudioPermission = permissionTags.some((tag) =>
@@ -68,4 +66,4 @@ if (!moduleXml.includes("androidx.media3.session.MediaSessionService")) {
   throw new Error("The Media3 service must declare the MediaSessionService intent filter.");
 }
 
-console.log("Android manifest verified: resizable Activity, runtime orientation unlock, Media3 playback service, background permissions, RECORD_AUDIO removed.");
+console.log("Android manifest verified: resizable portrait Activity, Media3 playback service, background permissions, RECORD_AUDIO removed.");
