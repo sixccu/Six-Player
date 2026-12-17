@@ -69,7 +69,6 @@ import { createTrashedEntry, parseStoredTrash, type TrashedEntry } from "@/lib/t
 import { deleteMediaLibraryAssets } from "@/lib/media-library-deletion";
 import { parseTrackMetadata } from "@/lib/track-metadata";
 import { filterTracksByQuery } from "@/lib/track-search";
-import { createLibraryPlaylist } from "@/lib/library-playlist";
 
 
 const DpiScaleContext = createContext(1);
@@ -1552,7 +1551,6 @@ export default function HomeScreen() {
     return [
       { id: "all", title: "Músicas", subtitle: `${visibleTracks.length} faixas`, tracks: visibleTracks, icon: "library-music" },
       { id: "favorites", title: "Favoritas", subtitle: `${favoriteTracks.length} salvas`, tracks: favoriteTracks, icon: "star" as const },
-      createLibraryPlaylist(visibleTracks),
       ...albumFolders,
       { id: "trash", title: "Lixeira", subtitle: `${trashTracks.length} ${trashTracks.length === 1 ? "faixa" : "faixas"}`, tracks: trashTracks, icon: "delete" as const },
     ];
@@ -1633,7 +1631,7 @@ export default function HomeScreen() {
 
   function removeFolderFromLibrary(folder: TrackFolder) {
     setActionFolder(null);
-    if (folder.id === "all" || folder.id === "favorites" || folder.id === "playlist" || folder.id === "trash") return;
+    if (folder.id === "all" || folder.id === "favorites" || folder.id === "trash") return;
     const items = folder.tracks.filter((track) => track.assetId || track.id);
     Alert.alert(
       "Excluir músicas do dispositivo?",
