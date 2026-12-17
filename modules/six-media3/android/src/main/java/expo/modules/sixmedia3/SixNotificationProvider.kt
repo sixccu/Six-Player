@@ -130,7 +130,7 @@ class SixNotificationProvider(private val service: SixPlaybackService) : MediaNo
     val data = metadata.artworkData
     // O URI pode ser o mesmo fallback do app entre faixas; os bytes são a
     // identidade mais confiável quando o MediaSession já recebeu a capa.
-    val identity = "${metadata.title.orEmpty()}|${metadata.artist.orEmpty()}"
+    val identity = "${metadata.title?.toString().orEmpty()}|${metadata.artist?.toString().orEmpty()}"
     val key = if (data != null && data.isNotEmpty()) {
       "${identity}:data:${data.size}:${data.contentHashCode()}"
     } else {
