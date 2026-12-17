@@ -69,6 +69,7 @@ import { createTrashedEntry, parseStoredTrash, type TrashedEntry } from "@/lib/t
 import { deleteMediaLibraryAssets } from "@/lib/media-library-deletion";
 import { parseTrackMetadata } from "@/lib/track-metadata";
 import { filterTracksByQuery } from "@/lib/track-search";
+import { createLibraryPlaylist } from "@/lib/library-playlist";
 
 
 const DpiScaleContext = createContext(1);
@@ -1229,14 +1230,19 @@ export default function HomeScreen() {
   }, [status]);
 
   useEffect(() => {
-    transportCommandIntentRef.current = null;
     // Os controles da notificação/tela bloqueada mudam o MediaSession sem
     // passar pelo botão React. Manter a intenção em sincronia impede que uma
     // mudança de modo remonte a fila e religue uma faixa pausada remotamente.
     if (!playbackTransitionRef.current && playIntentRef.current === null) {
-      backgroundPlaybackIntentRef.current = Boolean(status?.playing);
+      const nativeIntent = Boolean(status?.playWhenReady ?? status?.playing);
+      // Um status de progresso atrasado não deve desfazer o toque local. Assim
+      // que o Media3 confirma o mesmo estado, a intent temporária é descartada.
+      if (transportCommandIntentRef.current === null || transportCommandIntentRef.current === nativeIntent) {
+        transportCommandIntentRef.current = null;
+      }
+      backgroundPlaybackIntentRef.current = nativeIntent;
     }
-  }, [status?.playing]);
+  }, [status?.playWhenReady, status?.playing]);
 
   useEffect(() => {
     Promise.all([
@@ -1310,7 +1316,7 @@ export default function HomeScreen() {
       audioPlayer.setProgressUpdatesEnabled(nextState === "active");
       debugMediaControl(`app state: ${nextState} track=${activeTrackRef.current?.id ?? "none"} playing=${statusRef.current?.playing ?? false} position=${statusRef.current?.currentTime ?? 0} duration=${statusRef.current?.duration ?? 0}`);
       if (nextState === "background" || nextState === "inactive") {
-        if (statusRef.current?.playing) backgroundPlaybackIntentRef.current = true;
+        if (statusRef.current?.playWhenReady ?? statusRef.current?.playing) backgroundPlaybackIntentRef.current = true;
         void savePlaybackResume();
       }
       if (nextState === "active") {
@@ -1323,7 +1329,7 @@ export default function HomeScreen() {
           statusRef.current = refreshed;
           // O MediaSession é a fonte de verdade: não force play ao voltar,
           // pois o usuário pode ter pausado pela notificação/tela bloqueada.
-          backgroundPlaybackIntentRef.current = refreshed.playing;
+          backgroundPlaybackIntentRef.current = refreshed.playWhenReady;
         }).catch(() => undefined);
       }
     });
@@ -1347,7 +1353,7 @@ export default function HomeScreen() {
     // play quando ela estava pausada.
     if (current?.uri && nativeQueueConfiguredRef.current) {
       void configureNativeQueueRef.current(current, current.uri, playMode, {
-        autoPlay: backgroundPlaybackIntentRef.current || statusRef.current?.playing === true,
+        autoPlay: backgroundPlaybackIntentRef.current || statusRef.current?.playWhenReady === true,
         startPosition: statusRef.current?.currentTime ?? 0,
       });
     }
@@ -1546,6 +1552,7 @@ export default function HomeScreen() {
     return [
       { id: "all", title: "Músicas", subtitle: `${visibleTracks.length} faixas`, tracks: visibleTracks, icon: "library-music" },
       { id: "favorites", title: "Favoritas", subtitle: `${favoriteTracks.length} salvas`, tracks: favoriteTracks, icon: "star" as const },
+      createLibraryPlaylist(visibleTracks),
       ...albumFolders,
       { id: "trash", title: "Lixeira", subtitle: `${trashTracks.length} ${trashTracks.length === 1 ? "faixa" : "faixas"}`, tracks: trashTracks, icon: "delete" as const },
     ];
@@ -1626,7 +1633,7 @@ export default function HomeScreen() {
 
   function removeFolderFromLibrary(folder: TrackFolder) {
     setActionFolder(null);
-    if (folder.id === "all" || folder.id === "favorites" || folder.id === "trash") return;
+    if (folder.id === "all" || folder.id === "favorites" || folder.id === "playlist" || folder.id === "trash") return;
     const items = folder.tracks.filter((track) => track.assetId || track.id);
     Alert.alert(
       "Excluir músicas do dispositivo?",
@@ -1639,11 +1646,12 @@ export default function HomeScreen() {
           const deleted = new Set(result.deletedIds);
           const removedTracks = items.filter((track) => deleted.has(track.assetId ?? track.id));
           const failedTracks = items.filter((track) => !deleted.has(track.assetId ?? track.id));
+          const removedTrackIds = new Set(removedTracks.map((track) => track.id));
           if (failedTracks.length) moveTracksToTrash(failedTracks);
           if (removedTracks.length) {
             setTracks((current) => current.filter((track) => !deleted.has(track.assetId ?? track.id)));
-            setFavoriteTrackIds((current) => current.filter((id) => !deleted.has(id)));
-            if (activeTrackRef.current && deleted.has(activeTrackRef.current.assetId ?? activeTrackRef.current.id)) {
+            setFavoriteTrackIds((current) => current.filter((id) => !removedTrackIds.has(id)));
+            if (activeTrackRef.current && removedTrackIds.has(activeTrackRef.current.id)) {
               playOperationId.current += 1;
               audioPlayer.stop();
               activeTrackRef.current = null;
@@ -1679,11 +1687,12 @@ export default function HomeScreen() {
           const deleted = new Set(result.deletedIds);
           const failedTracks = selectedTracks.filter((track) => !deleted.has(track.assetId ?? track.id));
           const deletedTracks = selectedTracks.filter((track) => deleted.has(track.assetId ?? track.id));
+          const deletedTrackIds = new Set(deletedTracks.map((track) => track.id));
           if (failedTracks.length) moveTracksToTrash(failedTracks);
           if (deletedTracks.length) {
             setTracks((current) => current.filter((track) => !deleted.has(track.assetId ?? track.id)));
-            setFavoriteTrackIds((current) => current.filter((id) => !deleted.has(id)));
-            if (activeTrackRef.current && deleted.has(activeTrackRef.current.assetId ?? activeTrackRef.current.id)) {
+            setFavoriteTrackIds((current) => current.filter((id) => !deletedTrackIds.has(id)));
+            if (activeTrackRef.current && deletedTrackIds.has(activeTrackRef.current.id)) {
               playOperationId.current += 1;
               audioPlayer.stop();
               activeTrackRef.current = null;
@@ -1903,7 +1912,7 @@ export default function HomeScreen() {
     if (Platform.OS === "web") return false;
     if (!audioPlayer.available) return false;
     const sourceTracks = options.queueSnapshot?.length ? options.queueSnapshot : (selectedFolderRef.current?.tracks ?? tracksRef.current).length > 0 ? (selectedFolderRef.current?.tracks ?? tracksRef.current) : [track];
-    const playlistTracks = sourceTracks.map((item) => item.id === track.id ? { ...item, uri: resolvedUri } : item).filter((item) => typeof item.uri === "string" && item.uri.length > 0);
+    const playlistTracks = sourceTracks.map((item) => item.id === track.id ? { ...item, ...track, uri: resolvedUri } : item).filter((item) => typeof item.uri === "string" && item.uri.length > 0);
     // Keep the full queue in every mode so MediaSession always advertises the
     // next/previous controls. REPEAT_MODE_OFF still advances normally and only
     // stops after the final queued item; it does not repeat the playlist.
@@ -1950,14 +1959,18 @@ export default function HomeScreen() {
         uri = info?.localUri ?? uri;
       }
       if (!uri) { playbackTransitionRef.current = false; requestedTrackRef.current = activeTrackRef.current; setPendingMiniTrack(null); updatePlayIntent(null); return; }
-      const nextTrack = { ...track, uri };
-      const artworkMetadataPromise = track.dominantColor || track.coverColors?.length
+      const artworkMetadataPromise = track.coverUri
         ? Promise.resolve(undefined)
         : readEmbeddedAudioMetadata(uri, true);
       const coverPromise = track.coverUri
         ? Promise.resolve(track.coverUri)
-        : artworkMetadataPromise.then((metadata) => metadata?.coverUri ?? readEmbeddedCover(uri));
+        : artworkMetadataPromise.then((metadata) => metadata?.coverUri ?? (Platform.OS === "android" ? undefined : readEmbeddedCover(uri)));
       if (!isCurrentOperation()) return;
+      // A fila inicial já leva a capa do arquivo atual. Isso evita que a
+      // notificação/tela bloqueada mostre o logo ou a capa da faixa anterior.
+      const coverUri = await coverPromise;
+      if (!isCurrentOperation()) return;
+      const nextTrack = { ...track, uri, coverUri: coverUri ?? track.coverUri };
       // Keep notification metadata tied to the source actually loaded by the
       // native player instead of the requested (but not yet audible) track.
 
@@ -2022,7 +2035,7 @@ export default function HomeScreen() {
           const pausedStatus = await audioPlayer.refreshStatus();
           if (!isCurrentOperation()) return;
           statusRef.current = pausedStatus;
-          transportCommandIntentRef.current = pausedStatus.playing;
+          transportCommandIntentRef.current = pausedStatus.playWhenReady;
           backgroundPlaybackIntentRef.current = false;
         }
       }
@@ -2034,14 +2047,12 @@ export default function HomeScreen() {
           await audioPlayer.pause();
           const pausedStatus = await audioPlayer.refreshStatus();
           statusRef.current = pausedStatus;
-          transportCommandIntentRef.current = pausedStatus.playing;
+          transportCommandIntentRef.current = pausedStatus.playWhenReady;
         }
         updatePlayIntent(null);
       }
       debugMediaControl(`track active id=${nextTrack.id} playing=${statusRef.current?.playing ?? false} position=${statusRef.current?.currentTime ?? 0} duration=${audioPlayer.duration || nextTrack.duration || 0}`);
 
-      const coverUri = await coverPromise;
-      if (!isCurrentOperation()) return;
       const artworkMetadata = await artworkMetadataPromise.catch(() => undefined);
       if (coverUri || artworkMetadata?.dominantColor || artworkMetadata?.coverColors) {
         const trackWithCover = { ...nextTrack, coverUri: coverUri ?? nextTrack.coverUri, dominantColor: artworkMetadata?.dominantColor ?? nextTrack.dominantColor, coverColors: artworkMetadata?.coverColors ?? nextTrack.coverColors };
@@ -2065,7 +2076,7 @@ export default function HomeScreen() {
       const recoveryStatus = await audioPlayer.refreshStatus();
       if (!isCurrentOperation()) return;
       statusRef.current = recoveryStatus;
-      backgroundPlaybackIntentRef.current = recoveryStatus.playing;
+      backgroundPlaybackIntentRef.current = recoveryStatus.playWhenReady;
       const loadedTrack = audioSourceTrackRef.current;
       if (loadedTrack && audioPlayer.currentStatus?.isLoaded) {
         if (loadedTrack.id !== track.id) {
@@ -2118,13 +2129,13 @@ export default function HomeScreen() {
       }
       return;
     }
-    const currentPlaying = transportCommandIntentRef.current ?? statusRef.current?.playing ?? status?.playing ?? false;
+    const currentPlaying = transportCommandIntentRef.current ?? statusRef.current?.playWhenReady ?? status?.playWhenReady ?? statusRef.current?.playing ?? status?.playing ?? false;
     if (currentPlaying) {
       transportCommandIntentRef.current = false;
       backgroundPlaybackIntentRef.current = false;
       void audioPlayer.pause().then(() => audioPlayer.refreshStatus()).then((next) => {
         statusRef.current = next;
-        transportCommandIntentRef.current = next.playing;
+        transportCommandIntentRef.current = next.playWhenReady;
       }).catch(() => { transportCommandIntentRef.current = null; });
     } else {
       transportCommandIntentRef.current = true;
@@ -2135,7 +2146,7 @@ export default function HomeScreen() {
       }
       void audioPlayer.play().then(() => audioPlayer.refreshStatus()).then((next) => {
         statusRef.current = next;
-        transportCommandIntentRef.current = next.playing;
+        transportCommandIntentRef.current = next.playWhenReady;
       }).catch(() => { transportCommandIntentRef.current = null; });
     }
   }, [activeTrack, audioPlayer, status, updatePlayIntent]);
@@ -2159,11 +2170,11 @@ export default function HomeScreen() {
     if (preservePlayback) updatePlayIntent(resumeAfterSeek);
     setSeekCommitTime(target);
     void audioPlayer.seekTo(target).then(() => audioPlayer.refreshStatus()).then(async (next) => {
-      const finalStatus = resumeAfterSeek && !next.playing
+      const finalStatus = resumeAfterSeek && !next.playWhenReady
         ? await audioPlayer.play().then(() => audioPlayer.refreshStatus())
         : next;
       if (preservePlayback) updatePlayIntent(null);
-      transportCommandIntentRef.current = finalStatus.playing;
+      transportCommandIntentRef.current = finalStatus.playWhenReady;
       statusRef.current = finalStatus;
     }).catch((error) => {
       console.warn("Seek não confirmado pelo player:", error);
@@ -2194,7 +2205,7 @@ export default function HomeScreen() {
     onPanResponderGrant: (event) => {
       const tappedTime = seekTimeAt(event.nativeEvent.pageX) ?? statusRef.current?.currentTime ?? 0;
       seekStartTime.current = tappedTime;
-      seekPlaybackWasPlaying.current = playIntentRef.current ?? Boolean(statusRef.current?.playing);
+      seekPlaybackWasPlaying.current = playIntentRef.current ?? Boolean(statusRef.current?.playWhenReady ?? statusRef.current?.playing);
       updatePlayIntent(seekPlaybackWasPlaying.current);
       setSeekCommitTime(null);
       setSeekActive(true);
@@ -2284,7 +2295,7 @@ export default function HomeScreen() {
     ? Math.max(0, Math.min(lyricsPanelHeight - lyricsClipTop, playerLayout.height - playerLayout.panelBottom - (playerLayout.progressTop - 10 * dpiScale)))
     : 0;
   const lyricsViewActive = isExpanded && lyricsPanelSelected && appState === "active";
-  const visualPlaying = playIntent ?? Boolean(status?.playing);
+  const visualPlaying = playIntent ?? transportCommandIntentRef.current ?? Boolean(status?.playWhenReady ?? status?.playing);
 
   // O estado nativo é a autoridade do relógio. O override otimista permanece
   // até o Media3 chegar perto do ponto solicitado ou até o timer expirar.
@@ -2706,7 +2717,7 @@ export default function HomeScreen() {
           </Animated.View>}
           {!isLandscape && <Animated.View onTouchStart={beginLyricsControlTouch} onTouchEnd={endLyricsControlTouch} onTouchCancel={endLyricsControlTouch} style={[styles.volumeControlArea, { opacity: panelMode ? lyricsControlsOpacity : 1, zIndex: 6, top: playerLayout.volumeTop, left: playerColumnLeft, right: playerLayout.contentRight, transform: [{ scale: dpiScale }] }]}><VolumeSlider value={volume} onChange={applyVolume} /></Animated.View>}
           {(
-            <Animated.View pointerEvents={isLandscape && !landscapeControlsVisible ? "none" : "auto"} onTouchStart={isLandscape ? showLandscapeControls : beginLyricsControlTouch} onTouchEnd={isLandscape ? scheduleLandscapeControlsHide : endLyricsControlTouch} onTouchCancel={isLandscape ? scheduleLandscapeControlsHide : endLyricsControlTouch} style={{ opacity: isLandscape ? (landscapeControlsVisible ? 1 : 0) : panelMode ? lyricsControlsOpacity : 1, position: "absolute", top: isLandscape ? playerLayout.cover.y + playerLayout.cover.size + 36 * playerLayout.uiScale : playerLayout.bottomActionsTop, left: isLandscape ? playerLayout.playerColumnLeft : bottomActionRowLeft, right: undefined, width: isLandscape ? playerLayout.playerColumnWidth : bottomActionRowWidth, height: isLandscape ? 48 * playerLayout.uiScale : 52, paddingHorizontal: 0, flexDirection: "row", alignItems: "center", justifyContent: isLandscape ? "center" : "space-between", gap: isLandscape ? 4 * playerLayout.uiScale : 0, transform: isLandscape ? [] : [{ scale: dpiScale }], zIndex: 8 }}>
+            <Animated.View pointerEvents={isLandscape && !landscapeControlsVisible ? "none" : "auto"} onTouchStart={isLandscape ? showLandscapeControls : beginLyricsControlTouch} onTouchEnd={isLandscape ? scheduleLandscapeControlsHide : endLyricsControlTouch} onTouchCancel={isLandscape ? scheduleLandscapeControlsHide : endLyricsControlTouch} style={{ opacity: isLandscape ? (landscapeControlsVisible ? 1 : 0) : panelMode ? lyricsControlsOpacity : 1, position: "absolute", top: playerLayout.bottomActionsTop, left: isLandscape ? playerLayout.cover.x : bottomActionRowLeft, right: undefined, width: isLandscape ? playerLayout.cover.size : bottomActionRowWidth, height: isLandscape ? 48 * playerLayout.uiScale : 52, paddingHorizontal: 0, flexDirection: "row", alignItems: "center", justifyContent: isLandscape ? "center" : "space-between", gap: isLandscape ? 4 * playerLayout.uiScale : 0, transform: isLandscape ? [] : [{ scale: dpiScale }], zIndex: 8 }}>
               <Pressable
                 onPress={() => selectPlayerPanel("lyrics")}
                 style={({ pressed }) => [styles.playerBottomAction, isLandscape && { width: 42 * playerLayout.uiScale, height: 42 * playerLayout.uiScale, minHeight: 42 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]}

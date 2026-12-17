@@ -402,23 +402,33 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
   const panelTop = headerTop + headerHeight + 8 * scale;
   const panelBottom = insets.bottom + 8 * scale;
 
-  const bottomActionsHeight = PLAYER_BOTTOM_ACTIONS_HEIGHT * scale;
-  const bottomActionsVisualTop = height - insets.bottom - bottomActionsHeight - 8 * scale;
   const columnLeft = playerPaneLeft + 6 * scale;
   const columnWidth = Math.max(1, playerPaneWidth - 12 * scale);
-  // Paisagem minimalista: centralizar a capa na metade esquerda, tanto
-  // horizontalmente como no espaço vertical acima dos atalhos inferiores.
-  const coverSize = Math.floor(Math.max(40, Math.min(columnWidth * 0.9, usableHeight * 0.85, 340)));
+  const bottomActionsHeight = PLAYER_BOTTOM_ACTIONS_HEIGHT * scale;
+  const coverActionsGap = 12 * scale;
+  const verticalGutter = 8 * scale;
+  // Use o tamanho de retrato como referência. Na paisagem a faixa de ações fica
+  // logo abaixo da capa, então o limite real é o espaço necessário para ambos.
+  const portraitReference = computePlayerLayout({
+    width: height,
+    height: width,
+    insets: { top: insets.left, bottom: insets.right, left: insets.top, right: insets.bottom },
+    fontScale,
+    dpiScale: scale,
+  }).cover.size;
+  const availableCoverHeight = Math.max(40, usableHeight - 2 * verticalGutter - bottomActionsHeight - coverActionsGap);
+  const coverSize = Math.floor(Math.max(40, Math.min(columnWidth * 0.98, portraitReference, availableCoverHeight)));
   const coverX = Math.floor(columnLeft + (columnWidth - coverSize) / 2 - 46 * scale);
-  const upperContentBottom = bottomActionsVisualTop - 38 * scale;
-  const upperContentTop = insets.top + 8 * scale;
-  const coverY = Math.round(Math.min(upperContentBottom - coverSize, upperContentTop + Math.max(0, (upperContentBottom - upperContentTop - coverSize) / 2) + 46 * scale));
+  const artworkAndActionsHeight = coverSize + coverActionsGap + bottomActionsHeight;
+  // O bloco inteiro é centralizado entre as safe areas: a margem acima da capa
+  // e a margem abaixo dos seis botões ficam iguais, sem deslocamento extra.
+  const coverY = Math.round(insets.top + Math.max(verticalGutter, (usableHeight - artworkAndActionsHeight) / 2));
 
   const metaTop = coverY + coverSize + LANDSCAPE_COVER_META_GAP * scale;
   const progressTop = metaTop + (LANDSCAPE_META_HEIGHT + LANDSCAPE_META_PROGRESS_GAP) * scale;
   const transportTop = progressTop + (PLAYER_SEEK_AREA_HEIGHT + LANDSCAPE_PROGRESS_TRANSPORT_GAP) * scale;
   const volumeTop = transportTop + (PLAYER_TRANSPORT_HEIGHT + LANDSCAPE_TRANSPORT_VOLUME_GAP) * scale;
-  const bottomActionsTop = bottomActionsVisualTop;
+  const bottomActionsTop = Math.round(coverY + coverSize + coverActionsGap);
 
   return {
     ...base,
@@ -456,7 +466,7 @@ export function computeDesktopPlayerLayout({ width: rawWidth, height: rawHeight,
     panelTop,
     panelBottom,
     headerHeight,
-    compressed: coverSize + 1 < Math.min(columnWidth * 0.72, usableHeight * 0.58, 340) || usableHeight < 300,
+    compressed: coverSize + 1 < portraitReference || usableHeight < 300,
     compactControlsScale: 1,
   };
 }

@@ -127,7 +127,14 @@ class SixNotificationProvider(private val service: SixPlaybackService) : MediaNo
    * bitmaps grandes demais estouram o limite do Binder.
    */
   private fun loadArtwork(metadata: MediaMetadata): Bitmap? {
-    val key = metadata.artworkUri?.toString() ?: metadata.artworkData?.contentHashCode()?.toString() ?: "none"
+    val data = metadata.artworkData
+    // O URI pode ser o mesmo fallback do app entre faixas; os bytes são a
+    // identidade mais confiável quando o MediaSession já recebeu a capa.
+    val key = if (data != null && data.isNotEmpty()) {
+      "data:${data.size}:${data.contentHashCode()}"
+    } else {
+      metadata.artworkUri?.toString() ?: "none"
+    }
     if (key == cachedArtworkKey) return cachedArtwork
     val bitmap = decodeArtwork(metadata)?.let(::scaleForNotification)
     cachedArtworkKey = key

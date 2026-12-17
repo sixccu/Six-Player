@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  LYRICS_CACHE_VERSION,
   LYRICS_CACHE_MAX_ENTRIES,
   NOT_FOUND_LYRICS_TTL_MS,
   PLAIN_LYRICS_TTL_MS,
@@ -91,7 +92,7 @@ describe("cache local de letras", () => {
     expect(cached?.result?.synced).toBe(true);
     expect(cached?.result?.lines).toEqual(syncedResult.lines);
     expect(storedKeys()).toHaveLength(1);
-    expect(storedKeys()[0]).toMatch(/^one\.lyrics\.lrclib\.v6\./);
+    expect(storedKeys()[0]).toMatch(new RegExp(`^one\\.lyrics\\.lrclib\\.v${LYRICS_CACHE_VERSION}\\.`));
   });
 
   it("salva LRC UTF-8 em cache/lyrics e consegue recuperá-lo sem a entrada JSON", async () => {
@@ -146,8 +147,8 @@ describe("cache local de letras", () => {
 
   it(`poda as entradas mais antigas para manter no máximo ${LYRICS_CACHE_MAX_ENTRIES}`, async () => {
     for (let index = 0; index < LYRICS_CACHE_MAX_ENTRIES + 5; index += 1) {
-      mockStorage.set(`one.lyrics.lrclib.v6.k${index}`, JSON.stringify({
-        version: 6,
+      mockStorage.set(`one.lyrics.lrclib.v${LYRICS_CACHE_VERSION}.k${index}`, JSON.stringify({
+        version: LYRICS_CACHE_VERSION,
         savedAt: Date.now() - (LYRICS_CACHE_MAX_ENTRIES + 5 - index) * 1000,
         result: syncedResult,
       }));
@@ -156,8 +157,8 @@ describe("cache local de letras", () => {
     await writePersistentLyrics(lyricsCacheKey({ title: "Nova", artist: "Artista" }), syncedResult);
 
     expect(storedKeys().length).toBeLessThanOrEqual(LYRICS_CACHE_MAX_ENTRIES);
-    expect(storedKeys()).not.toContain("one.lyrics.lrclib.v6.k0");
-    expect(storedKeys()).not.toContain("one.lyrics.lrclib.v6.k5");
-    expect(storedKeys()).toContain("one.lyrics.lrclib.v6.k10");
+    expect(storedKeys()).not.toContain(`one.lyrics.lrclib.v${LYRICS_CACHE_VERSION}.k0`);
+    expect(storedKeys()).not.toContain(`one.lyrics.lrclib.v${LYRICS_CACHE_VERSION}.k5`);
+    expect(storedKeys()).toContain(`one.lyrics.lrclib.v${LYRICS_CACHE_VERSION}.k10`);
   });
 });

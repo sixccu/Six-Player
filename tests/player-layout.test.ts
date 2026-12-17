@@ -66,16 +66,19 @@ describe("player layout", () => {
     expectNoCollisions(layout, fullScreen.insets.bottom);
   });
 
-  it("preserves the original large portrait artwork and the resized landscape artwork", () => {
+  it("keeps landscape artwork close to portrait size and balances the cover/action group", () => {
     const portrait = computePlayerLayout(fullScreen);
     const landscape = computeDesktopPlayerLayout({
       width: fullScreen.height,
       height: fullScreen.width,
       insets: { top: 0, bottom: 0, left: fullScreen.insets.top, right: fullScreen.insets.bottom },
     });
-    expect(portrait.cover.size).toBeGreaterThan(landscape.cover.size);
-    expect(landscape.cover.size).toBeLessThanOrEqual(340);
-    expect(landscape.cover.size).toBeGreaterThan(300);
+    expect(portrait.cover.size - landscape.cover.size).toBeLessThanOrEqual(24);
+    expect(landscape.cover.size).toBeGreaterThan(380);
+    expect(landscape.bottomActionsTop).toBeCloseTo(landscape.cover.y + landscape.cover.size + 12 * landscape.uiScale, 5);
+    const bottomMargin = landscape.height - landscape.bottomActionsTop - PLAYER_BOTTOM_ACTIONS_HEIGHT * landscape.uiScale;
+    expect(landscape.cover.y).toBeCloseTo(bottomMargin, 0);
+    expect(landscape.bottomActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT * landscape.uiScale).toBeLessThanOrEqual(landscape.height);
   });
 
   it("compresses gaps and cover instead of displacing controls in split screen", () => {
@@ -147,10 +150,10 @@ describe("player layout", () => {
       expect(layout.utilityActionsTop).toBeCloseTo(layout.metaTop - 2 * scale, 5);
       expect(layout.progressTrackLeft).toBe(layout.playerColumnLeft);
       expect(layout.progressTrackWidth).toBe(layout.playerColumnWidth);
-      // A capa está centralizada na metade esquerda e os três atalhos ficam
-      // alinhados à borda inferior; seek/volume são feitos por gestos na capa.
+      // A capa mantém o deslocamento horizontal e a faixa dos seis atalhos
+      // começa logo abaixo dela; seek/volume são feitos por gestos na capa.
       expect(Math.abs(layout.cover.x + layout.cover.size / 2 - (layout.playerColumnLeft + layout.playerColumnWidth / 2 - 46 * scale))).toBeLessThanOrEqual(1);
-      expect(layout.bottomActionsTop).toBeGreaterThan(layout.cover.y);
+      expect(Math.abs(layout.bottomActionsTop - (layout.cover.y + layout.cover.size + 12 * scale))).toBeLessThanOrEqual(1);
       expect(layout.bottomActionsTop + PLAYER_BOTTOM_ACTIONS_HEIGHT * scale).toBeLessThanOrEqual(layout.height - window.insets.bottom + 0.001);
       // O painel da direita começa depois da coluna do player e nunca invade.
       expect(layout.panelLeft).toBeGreaterThan(layout.playerColumnLeft + layout.playerColumnWidth);
@@ -189,11 +192,17 @@ describe("player layout", () => {
   it("renders the title and artist block below the cover only in portrait", () => {
     expect(playerSource).toContain("{!panelMode && !isLandscape && <View style={[styles.playerMetaBlock");
   });
+
+  it("centers the six landscape actions directly below the artwork", () => {
+    expect(playerSource).toContain("top: playerLayout.bottomActionsTop");
+    expect(playerSource).toContain("left: isLandscape ? playerLayout.cover.x : bottomActionRowLeft");
+    expect(playerSource).toContain("width: isLandscape ? playerLayout.cover.size : bottomActionRowWidth");
+  });
 });
 
 describe("track change playback state", () => {
   it("keeps the play/pause button steady while the next song loads", () => {
-    expect(playerSource).toContain("const visualPlaying = playIntent ?? Boolean(status?.playing);");
+    expect(playerSource).toContain("const visualPlaying = playIntent ?? transportCommandIntentRef.current ?? Boolean(status?.playWhenReady ?? status?.playing);");
     expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={48} />');
     expect(playerSource).toContain("else togglePlayRef.current();");
     expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={34} />');
@@ -211,6 +220,6 @@ describe("track change playback state", () => {
   it("scales the main artwork only from stable playback intent, not track-change animation", () => {
     expect(playerSource).toContain("const stateScale = 1 + (coverPlayScale.value - 1) * (1 - collapse) * (1 - panel);");
     expect(playerSource).toContain("visualPlaying ? 1 : 0.94");
-    expect(playerSource).toContain("playIntent ?? Boolean(status?.playing)");
+    expect(playerSource).toContain("playIntent ?? transportCommandIntentRef.current ?? Boolean(status?.playWhenReady ?? status?.playing)");
   });
 });

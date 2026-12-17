@@ -69,7 +69,7 @@ describe("player visual motion", () => {
   it("fades landscape top actions, keeps them borderless, and aligns compact lyrics to the cover", () => {
     expect(playerSource).toContain('pointerEvents={isLandscape && !landscapeControlsVisible ? "none" : "auto"}');
     expect(playerSource).toContain("width: 42 * playerLayout.uiScale, height: 42 * playerLayout.uiScale, minHeight: 42 * playerLayout.uiScale");
-    expect(playerSource).toContain("playerLayout.cover.y + playerLayout.cover.size + 36 * playerLayout.uiScale");
+    expect(playerSource).toContain("top: playerLayout.bottomActionsTop");
     expect(playerSource).toContain("left: playerLayout.progressTrackLeft");
     expect(playerSource).toContain("compactInsetLeft={Math.max(0, playerLayout.headerCover.x - desktopPanelLeft)}");
     expect(playerSource).toContain("useLayoutEffect(() => {");
@@ -271,7 +271,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("landscapeControlsTimerRef.current = setTimeout");
     expect(playerSource).toContain("}, 3000);");
     expect(playerSource).toContain("onTouchEnd={scheduleLandscapeControlsHide}");
-    expect(playerSource).toContain("width: isLandscape ? playerLayout.playerColumnWidth : bottomActionRowWidth");
+    expect(playerSource).toContain("width: isLandscape ? playerLayout.cover.size : bottomActionRowWidth");
     expect(playerSource).toContain("gap: isLandscape ? 4 * playerLayout.uiScale : 0");
     expect(playerSource).toContain('name={coverGestureOverlay.value <= 0.01 ? "volume-off" : "volume-up"}');
     expect(playerSource).toContain("coverGestureStartTimeRef.current - gesture.dy");

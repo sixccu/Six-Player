@@ -95,6 +95,7 @@ describe("Media3 playback engine", () => {
     expect(notificationProviderSource).toContain(".setLargeIcon(loadArtwork(metadata))");
     expect(notificationProviderSource).toContain("metadata.artworkData");
     expect(notificationProviderSource).toContain("metadata.artworkUri");
+    expect(notificationProviderSource).toContain('"data:${data.size}:${data.contentHashCode()}"');
     expect(notificationProviderSource).toContain("R.drawable.ic_notification_play");
     expect(notificationProviderSource).toContain("R.drawable.ic_notification_pause");
     expect(notificationProviderSource).toContain("R.drawable.ic_notification_previous");
@@ -108,6 +109,13 @@ describe("Media3 playback engine", () => {
     for (const icon of ["play", "pause", "previous", "next"]) {
       expect(existsSync(join(process.cwd(), `modules/six-media3/android/src/main/res/drawable/ic_notification_${icon}.xml`))).toBe(true);
     }
+  });
+
+  it("publishes the selected cover before the notification's initial metadata update", () => {
+    expect(playerSource).toContain("const coverUri = await coverPromise;");
+    expect(playerSource).toContain("{ ...item, ...track, uri: resolvedUri }");
+    expect(playerSource).toContain("artwork: item.coverUri ?? \"\"");
+    expect(notificationProviderSource).toContain("val data = metadata.artworkData");
   });
 
   it("reduces background UI work while preserving the foreground playback service", () => {
@@ -194,6 +202,15 @@ describe("Media3 playback engine", () => {
     expect(adapterSource).toContain("next.mediaItemArtist !== this.status.mediaItemArtist");
   });
 
+  it("keeps playWhenReady distinct from isPlaying while a seek is buffering", () => {
+    expect(media3ModuleSource).toContain('"playWhenReady" to (player.playWhenReady && player.playbackState != Player.STATE_ENDED)');
+    expect(media3ModuleSource).toContain('"playing" to player.isPlaying');
+    expect(adapterSource).toContain("playWhenReady: payload.playWhenReady ?? payload.playing ?? previous.playWhenReady");
+    expect(playerSource).toContain("const finalStatus = resumeAfterSeek && !next.playWhenReady");
+    expect(playerSource).toContain("const visualPlaying = playIntent ?? transportCommandIntentRef.current ?? Boolean(status?.playWhenReady ?? status?.playing)");
+    expect(playerSource).toContain("seekPlaybackWasPlaying.current = playIntentRef.current ?? Boolean(statusRef.current?.playWhenReady ?? statusRef.current?.playing)");
+  });
+
   it("keeps a user pause authoritative while a new track is being prepared", () => {
     expect(playerSource).toContain("await audioPlayer.pause();\n          const previousSnapshot");
     expect(playerSource).toContain("{ autoPlay: false, queueSnapshot: requestedQueueSnapshot }");
@@ -204,14 +221,15 @@ describe("Media3 playback engine", () => {
   });
 
   it("syncs notification pause state before a playback-mode change can rebuild the queue", () => {
-    expect(playerSource).toContain("backgroundPlaybackIntentRef.current = Boolean(status?.playing);");
+    expect(playerSource).toContain("const nativeIntent = Boolean(status?.playWhenReady ?? status?.playing);");
+    expect(playerSource).toContain("backgroundPlaybackIntentRef.current = nativeIntent;");
     expect(playerSource).toContain("if (!playbackTransitionRef.current && playIntentRef.current === null)");
-    expect(playerSource).toContain("autoPlay: backgroundPlaybackIntentRef.current || statusRef.current?.playing === true");
+    expect(playerSource).toContain("autoPlay: backgroundPlaybackIntentRef.current || statusRef.current?.playWhenReady === true");
   });
 
   it("checks the native session on playback errors and restores a prior track paused", () => {
     expect(playerSource).toContain("const recoveryStatus = await audioPlayer.refreshStatus();");
-    expect(playerSource).toContain("backgroundPlaybackIntentRef.current = recoveryStatus.playing;");
+    expect(playerSource).toContain("backgroundPlaybackIntentRef.current = recoveryStatus.playWhenReady;");
     expect(playerSource).toContain("void playTrack(previouslyLoadedTrack, { openPlayer: false, autoPlay: false });");
     expect(playerSource).not.toContain("void playAudioWithRetry(isCurrentOperation);");
   });

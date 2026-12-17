@@ -61,12 +61,35 @@ function durationSeconds(track: LyricsTrack) {
 }
 
 function normalizeMetadata(value: string | undefined) {
-  return (value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+  const decomposed = (value ?? "").normalize("NFKC").normalize("NFD");
+  // Ignora acentos latinos ("Coração" = "Coracao"), mas preserva marcas de
+  // escrita que mudam letras em japonês, árabe e outros idiomas.
+  const withoutLatinDiacritics = decomposed.replace(/(\p{Script=Latin})\p{M}+/gu, "$1");
+  return withoutLatinDiacritics.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, " ").trim().replace(/\s+/g, " ");
+}
+
+function stripDecorativeTitleTags(value: string) {
+  return value
+    .replace(/\s*[\[(]\s*(?:official(?:\s+(?:music\s+)?video|\s+audio)?|lyrics?(?:\s+(?:video|x\s+amv))?|lyric\s+video|amv|music\s+video|visualizer|hd|4k)\s*[\])]\s*$/iu, "")
+    .replace(/\s*[-|–—]\s*(?:official\s+(?:music\s+)?video|official\s+audio|lyrics?(?:\s+video)?|lyric\s+video|music\s+video|visualizer)\s*$/iu, "")
+    .trim();
 }
 
 function normalizeTitle(value: string | undefined) {
-  const withoutVersion = (value ?? "").replace(/\s*\((?:\s*(?:live|remaster(?:ed)?(?:\s+\d{4})?|remix|radio edit|album version|single version|acoustic|karaoke|instrumental|mono|stereo|explicit|clean)(?:\s+version)?\s*)\)\s*$/i, "");
+  const withoutDecorations = stripDecorativeTitleTags(value ?? "");
+  const withoutVersion = withoutDecorations.replace(/\s*\((?:\s*(?:live|remaster(?:ed)?(?:\s+\d{4})?|remix|radio edit|album version|single version|acoustic|karaoke|instrumental|mono|stereo|explicit|clean)(?:\s+version)?\s*)\)\s*$/i, "");
   return normalizeMetadata(withoutVersion);
+}
+
+function searchTitleVariants(value: string) {
+  const candidates = [value.trim(), stripDecorativeTitleTags(value)];
+  const seen = new Set<string>();
+  return candidates.filter((candidate) => {
+    const key = normalizeMetadata(candidate);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 function normalizeArtist(value: string | undefined) {
@@ -166,11 +189,15 @@ export function selectBestSearchResult(items: LrclibRecord[], track: LyricsTrack
 }
 
 async function lookupSearch(track: LyricsTrack): Promise<LyricsResult | null> {
-  const params = new URLSearchParams({ track_name: track.title.trim() });
-  if (track.artist.trim()) params.set("artist_name", track.artist.trim());
-  const items = await requestLrclib<unknown>(`${LRCLIB_API_BASE}/api/search?${params.toString()}`);
-  if (!Array.isArray(items)) return null;
-  return selectBestSearchResult(items as LrclibRecord[], track);
+  for (const title of searchTitleVariants(track.title)) {
+    const params = new URLSearchParams({ track_name: title });
+    if (track.artist.trim()) params.set("artist_name", track.artist.trim());
+    const items = await requestLrclib<unknown>(`${LRCLIB_API_BASE}/api/search?${params.toString()}`);
+    if (!Array.isArray(items)) continue;
+    const result = selectBestSearchResult(items as LrclibRecord[], { ...track, title });
+    if (result) return result;
+  }
+  return null;
 }
 
 /**

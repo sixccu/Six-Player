@@ -4,7 +4,7 @@ import { buildLyricsResult, isLyricsResult, reparseSyncedText, type LyricsResult
 
 // Versão do formato persistido. Ao mudar o formato, suba o número: as entradas
 // antigas passam a ser ignoradas e removidas, sem risco de ler lixo.
-export const LYRICS_CACHE_VERSION = 6;
+export const LYRICS_CACHE_VERSION = 7;
 /** Letra sincronizada é estável: 30 dias evitam consultas repetidas ao LRCLIB. */
 export const SYNCED_LYRICS_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 /** Letra só simples (sem timestamps) envelhece antes: 7 dias. */

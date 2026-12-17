@@ -474,6 +474,7 @@ class SixMedia3Module : Module() {
   private fun statusMap(): Map<String, Any?> {
     val player = controller ?: return mapOf(
       "isLoaded" to false,
+      "playWhenReady" to false,
       "playing" to false,
       "currentTime" to 0.0,
       "duration" to 0.0,
@@ -489,6 +490,7 @@ class SixMedia3Module : Module() {
     val duration = if (player.duration == C.TIME_UNSET) 0L else player.duration
     return mapOf(
       "isLoaded" to (player.playbackState != Player.STATE_IDLE && player.mediaItemCount > 0),
+      "playWhenReady" to (player.playWhenReady && player.playbackState != Player.STATE_ENDED),
       "playing" to player.isPlaying,
       "currentTime" to player.currentPosition / 1000.0,
       "duration" to duration / 1000.0,

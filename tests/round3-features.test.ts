@@ -56,7 +56,7 @@ describe("round three fixes", () => {
     expect(player).toContain("const liveTrack = audioSourceTrackRef.current");
     expect(player).toContain("setActiveTrack(liveTrack)");
     expect(player).toContain("void audioPlayer.refreshStatus().then((refreshed) => {");
-    expect(player).toContain("backgroundPlaybackIntentRef.current = refreshed.playing");
+    expect(player).toContain("backgroundPlaybackIntentRef.current = refreshed.playWhenReady");
     expect(player).not.toContain("restoring playback after background interruption");
   });
 });

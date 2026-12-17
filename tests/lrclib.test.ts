@@ -182,4 +182,29 @@ describe("cliente direto do LRCLIB", () => {
     ], { title: "Hate", artist: "ThxSoMch", duration: 198 });
     expect(result?.plainText).toBe("Letra encontrada");
   });
+
+  it("preserva título e artista em japonês e ainda recusa artista diferente", () => {
+    const result = selectBestSearchResult([
+      { trackName: "夜に駆ける", artistName: "Outro Artista", duration: 261, plainLyrics: "Letra incorreta" },
+      { trackName: "夜に駆ける", artistName: "YOASOBI", duration: 261, plainLyrics: "Letra correta" },
+    ], { title: "夜に駆ける", artist: "YOASOBI", duration: 261 });
+    expect(result?.plainText).toBe("Letra correta");
+  });
+
+  it("tenta a busca com título limpo de tags de vídeo sem mudar a faixa exibida", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = requestedUrl(input);
+      if (url.pathname === "/api/get") return response(404, {});
+      if (url.searchParams.get("track_name")?.includes("Official Music Video")) return response(200, []);
+      return response(200, [{ trackName: "Música", artistName: "Artista", duration: 180, plainLyrics: "Letra achada" }]);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await lookupLrclibLyrics({ title: "Música [Official Music Video]", artist: "Artista", duration: 180 });
+
+    expect(result?.plainText).toBe("Letra achada");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(requestedUrl(fetchMock.mock.calls[1]?.[0] as RequestInfo | URL).searchParams.get("track_name")).toBe("Música [Official Music Video]");
+    expect(requestedUrl(fetchMock.mock.calls[2]?.[0] as RequestInfo | URL).searchParams.get("track_name")).toBe("Música");
+  }, 15_000);
 });

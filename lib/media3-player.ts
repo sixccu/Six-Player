@@ -15,6 +15,8 @@ export type Media3PlaybackState = "idle" | "buffering" | "ready" | "ended";
 
 export type Media3Status = {
   isLoaded: boolean;
+  /** Intenção do ExoPlayer: pode ser true enquanto o seek/buffer ainda prepara o áudio. */
+  playWhenReady: boolean;
   playing: boolean;
   currentTime: number;
   duration: number;
@@ -36,6 +38,7 @@ export type AudioSample = {
 
 type NativeStatusPayload = {
   isLoaded?: boolean;
+  playWhenReady?: boolean;
   playing?: boolean;
   currentTime?: number;
   duration?: number;
@@ -75,6 +78,7 @@ type SixMedia3NativeModule = {
 
 export const IDLE_STATUS: Media3Status = {
   isLoaded: false,
+  playWhenReady: false,
   playing: false,
   currentTime: 0,
   duration: 0,
@@ -119,6 +123,7 @@ function toStatus(payload: NativeStatusPayload | null | undefined, previous: Med
   const playbackState = normalizeState(payload.state);
   return {
     isLoaded: payload.isLoaded === true,
+    playWhenReady: payload.playWhenReady ?? payload.playing ?? previous.playWhenReady,
     playing: payload.playing === true,
     currentTime,
     duration,
@@ -321,6 +326,7 @@ export class SixMedia3Player {
   private applyStatus(payload: NativeStatusPayload) {
     const next = toStatus(payload, this.status);
     const changed = next.currentTime !== this.status.currentTime
+      || next.playWhenReady !== this.status.playWhenReady
       || next.playing !== this.status.playing
       || next.duration !== this.status.duration
       || next.isLoaded !== this.status.isLoaded
