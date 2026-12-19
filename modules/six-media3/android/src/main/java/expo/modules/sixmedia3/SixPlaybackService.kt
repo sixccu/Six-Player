@@ -180,6 +180,10 @@ class SixPlaybackService : MediaSessionService() {
     getSharedPreferences(PLAYBACK_STATE_PREFERENCES, MODE_PRIVATE).edit().clear().apply()
     notificationDismissed = true
     stopForeground(STOP_FOREGROUND_REMOVE)
+    // Alguns fabricantes mantêm a notificação do MediaSession em cache mesmo
+    // depois de stopForeground. O cancelamento explícito garante que limpar os
+    // Apps Recentes também remova o cartão de mídia imediatamente.
+    getSystemService(android.app.NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
     stopSelf()
   }
 

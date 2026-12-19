@@ -65,7 +65,6 @@ export function PlayerSettingsPopover({
             <DpiScaledText dpiScale={dpiScale} style={styles.label}>Fundo</DpiScaledText>
           </View>
           <DpiScaledText dpiScale={dpiScale} style={styles.adBadge}>AD</DpiScaledText>
-          <DpiScaledIcon dpiScale={dpiScale} name="add-photo-alternate" size={19} color="rgba(255,255,255,0.54)" />
         </Pressable>
         {wallpaperType && (
           <Pressable

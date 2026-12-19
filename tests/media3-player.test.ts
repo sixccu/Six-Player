@@ -62,6 +62,8 @@ describe("Media3 playback engine", () => {
     expect(taskRemovedBody).toContain("stopSelf()");
     expect(taskRemovedBody).toContain("it.stop()");
     expect(taskRemovedBody).toContain("it.clearMediaItems()");
+    expect(taskRemovedBody).toContain("stopForeground(STOP_FOREGROUND_REMOVE)");
+    expect(taskRemovedBody).toContain("getSystemService(android.app.NotificationManager::class.java)?.cancel(NOTIFICATION_ID)");
   });
 
   it("uses Player-derived playback controls and keeps favorite/close in the overflow slot", () => {

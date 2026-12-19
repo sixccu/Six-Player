@@ -1648,8 +1648,11 @@ export default function HomeScreen() {
     [folders],
   );
   const playlistGroups = useMemo(() => {
+    const PLAYLISTS_PER_GROUP = 12;
     const groups: TrackFolder[][] = [];
-    for (let index = 0; index < playlistFolders.length; index += 12) groups.push(playlistFolders.slice(index, index + 12));
+    for (let index = 0; index < playlistFolders.length; index += PLAYLISTS_PER_GROUP) {
+      groups.push(playlistFolders.slice(index, index + PLAYLISTS_PER_GROUP));
+    }
     return groups;
   }, [playlistFolders]);
   const playlistCardWidth = Math.max(86, (layoutWidth - 44 * layoutScale - 16 * layoutScale) / 3);
