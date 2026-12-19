@@ -1655,7 +1655,9 @@ export default function HomeScreen() {
     }
     return groups;
   }, [playlistFolders]);
-  const playlistCardWidth = Math.max(86, (layoutWidth - 44 * layoutScale - 16 * layoutScale) / 3);
+  // Cada faixa tem até 12 playlists na horizontal. A faixa seguinte começa
+  // abaixo somente depois do 12º card, sem quebrar em duas colunas.
+  const playlistCardWidth = folderCardWidth;
 
   const selectedFolderId = selectedFolder?.id;
   useEffect(() => {
@@ -2725,9 +2727,9 @@ export default function HomeScreen() {
             <View style={[styles.playlistGroups, { paddingHorizontal: 22 * layoutScale, paddingTop: 20 * layoutScale, paddingBottom: 8 * layoutScale, gap: 18 * layoutScale }]}>
               {playlistGroups.map((group, groupIndex) => (
                 <View key={`playlist-group-${groupIndex}`} style={styles.playlistGroup}>
-                  <View style={[styles.playlistGrid, { gap: 8 * layoutScale }]}>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.playlistGrid, { gap: 8 * layoutScale }]}>
                     {group.map((folder) => <TrackFolderCard key={folder.id} folder={folder} accent={wallpaperTheme.accentText} cardWidth={playlistCardWidth} onPress={() => { setSelectedFolder(folder); selectedFolderRef.current = folder; if (folder.tracks[0]) void playTrack(folder.tracks[0], { openPlayer: false }); }} onLongPress={() => setSelectionFolder(folder)} />)}
-                  </View>
+                  </ScrollView>
                 </View>
               ))}
             </View>
