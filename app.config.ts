@@ -162,7 +162,7 @@ const config: ExpoConfig = {
         android: {
           buildArchs: ["arm64-v8a"],
           minSdkVersion: 24,
-          kotlinVersion: "2.3.0",
+          kotlinVersion: "2.2.20",
           enableMinifyInReleaseBuilds: true,
           enableShrinkResourcesInReleaseBuilds: true,
         },
