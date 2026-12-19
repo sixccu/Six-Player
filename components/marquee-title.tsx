@@ -68,6 +68,7 @@ export function MarqueeTitle({ text, width, color, fontSize, lineHeight, dpiScal
         <Text
           key={text}
           onLayout={(event) => updateTextWidth(event.nativeEvent.layout.width)}
+          onTextLayout={(event) => updateTextWidth(event.nativeEvent.lines[0]?.width ?? 0)}
           numberOfLines={1}
           ellipsizeMode="clip"
           style={[styles.text, textStyle, textWidth > 0 && { width: textWidth }]}

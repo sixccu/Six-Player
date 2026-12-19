@@ -42,7 +42,7 @@ const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
   owner: "onexxem",
-  version: "1.2.16",
+  version: "1.2.17",
   // O dispositivo principal permanece sempre em retrato. A tela paisagem do
   // player é reservada para uma eventual Presentation em display externo.
   orientation: "portrait",
@@ -64,7 +64,7 @@ const config: ExpoConfig = {
       }
   },
   android: {
-    versionCode: 27,
+    versionCode: 28,
     adaptiveIcon: {
       backgroundColor: "#000000",
       foregroundImage: "./assets/images/android-icon-foreground.png",

@@ -146,6 +146,10 @@ describe("player visual motion", () => {
     expect(settingsSource).toContain("Escolher Fundo com anúncio premiado");
     expect(settingsSource).not.toContain('name="add-photo-alternate"');
     expect(settingsSource).toContain("style={styles.adBadge}>AD</DpiScaledText>");
+    expect(marqueeSource).toContain("onTextLayout={(event) => updateTextWidth(event.nativeEvent.lines[0]?.width ?? 0)}");
+    expect(playerSource).toContain("metadata?.coverUri ?? await readEmbeddedCover(current.uri)");
+    expect(playerSource).toContain("metadata?.coverUri ?? await readEmbeddedCover(uri)");
+    expect(playerSource).toContain("transportCommandIntentRef.current = false;");
     expect(settingsSource).toContain('accessibilityLabel="Ler Política de Privacidade"');
     expect(settingsSource).toContain("onOpenPrivacy");
     expect(settingsSource).toContain("termsLink: { color: \"#79b8ff\"");

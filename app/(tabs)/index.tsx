@@ -1995,8 +1995,8 @@ export default function HomeScreen() {
     // salva a capa no cache interno; readEmbeddedCover é apenas o fallback JS
     // e não deve ser usado como caminho principal aqui.
     if (!current.coverUri && current.uri) {
-      void readEmbeddedAudioMetadata(current.uri, true).then((metadata) => {
-        const coverUri = metadata?.coverUri;
+      void readEmbeddedAudioMetadata(current.uri, true).then(async (metadata) => {
+        const coverUri = metadata?.coverUri ?? await readEmbeddedCover(current.uri);
         if (!coverUri || activeTrackRef.current?.id !== current.id) return;
         const withCover = {
           ...current,
@@ -2089,7 +2089,7 @@ export default function HomeScreen() {
         : readEmbeddedAudioMetadata(uri, true);
       const coverPromise = track.coverUri
         ? Promise.resolve(track.coverUri)
-        : artworkMetadataPromise.then((metadata) => metadata?.coverUri ?? (Platform.OS === "android" ? undefined : readEmbeddedCover(uri)));
+        : artworkMetadataPromise.then(async (metadata) => metadata?.coverUri ?? await readEmbeddedCover(uri));
       if (!isCurrentOperation()) return;
       // A fila inicial já leva a capa do arquivo atual. Isso evita que a
       // notificação/tela bloqueada mostre o logo ou a capa da faixa anterior.
@@ -2245,6 +2245,17 @@ export default function HomeScreen() {
     // track for one frame and must not publish its artwork back to Android.
     syncMediaControlMetadata(mediaTrack, currentPlaybackDuration || mediaTrack.duration || 0);
   }, [activeTrack, activeTrack?.id, activeTrack?.title, activeTrack?.artist, activeTrack?.coverUri, currentPlaybackDuration, status?.isLoaded, syncMediaControlMetadata]);
+
+  useEffect(() => {
+    // Uma pausa acionada pela notificação não passa pelo toggle React. Quando
+    // o Media3 confirma playWhenReady=false e playing=false, a notificação é
+    // a fonte de verdade e qualquer intenção otimista antiga deve ser limpa.
+    if (playbackTransitionRef.current || playIntentRef.current !== null) return;
+    if (status && !status.playWhenReady && !status.playing) {
+      transportCommandIntentRef.current = false;
+      backgroundPlaybackIntentRef.current = false;
+    }
+  }, [status, status?.playWhenReady, status?.playing, status?.mediaItemIndex]);
 
   togglePlayRef.current = useCallback(() => {
     if (!activeTrack) return;
