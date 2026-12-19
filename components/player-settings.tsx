@@ -57,16 +57,14 @@ export function PlayerSettingsPopover({
         <Pressable
           onPress={onPickWallpaper}
           accessibilityRole="button"
-          accessibilityLabel="Escolher imagem estática para wallpaper"
+          accessibilityLabel="Escolher Fundo com anúncio premiado"
           style={({ pressed }) => [styles.legalRow, pressed && styles.pressed]}
         >
           <DpiScaledIcon dpiScale={dpiScale} name="wallpaper" size={20} color={accentColor} />
           <View style={styles.wallpaperText}>
-            <DpiScaledText dpiScale={dpiScale} style={styles.label}>Wallpaper</DpiScaledText>
-            <DpiScaledText dpiScale={dpiScale} style={styles.hint}>
-              {wallpaperType ? "Ativo: imagem" : "Somente imagem estática"}
-            </DpiScaledText>
+            <DpiScaledText dpiScale={dpiScale} style={styles.label}>Fundo</DpiScaledText>
           </View>
+          <DpiScaledText dpiScale={dpiScale} style={styles.adBadge}>AD</DpiScaledText>
           <DpiScaledIcon dpiScale={dpiScale} name="add-photo-alternate" size={19} color="rgba(255,255,255,0.54)" />
         </Pressable>
         {wallpaperType && (
@@ -77,7 +75,7 @@ export function PlayerSettingsPopover({
             style={({ pressed }) => [styles.removeWallpaperRow, pressed && styles.pressed]}
           >
             <DpiScaledIcon dpiScale={dpiScale} name="delete-outline" size={18} color="rgba(255,255,255,0.58)" />
-            <DpiScaledText dpiScale={dpiScale} style={styles.hint}>Remover wallpaper</DpiScaledText>
+          <DpiScaledText dpiScale={dpiScale} style={styles.hint}>Remover fundo</DpiScaledText>
           </Pressable>
         )}
 
@@ -127,8 +125,8 @@ export type LegalDocumentModalProps = {
 
 export function LegalDocumentModal({ visible, documentType, accentBorder, dpiScale, onClose }: LegalDocumentModalProps) {
   const { width, height } = useWindowDimensions();
-  const panelWidth = Math.max(0, Math.min(width - 32, 540 * dpiScale));
-  const panelHeight = Math.max(200, Math.min(height - 40, height * 0.84));
+  const panelWidth = Math.max(0, Math.min(width - 48, 370 * dpiScale));
+  const panelHeight = Math.max(200, Math.min(height - 150, height * 0.68));
   if (!visible) return null;
 
   const isTerms = documentType === "terms";
@@ -195,22 +193,23 @@ const styles = StyleSheet.create({
   removeWallpaperRow: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 30 },
   hint: { color: "rgba(255,255,255,0.5)", fontSize: 11 },
   label: { color: "rgba(255,255,255,0.9)", fontSize: 13, fontWeight: "600" },
+  adBadge: { color: "rgba(255,255,255,0.72)", fontSize: 10, fontWeight: "800", letterSpacing: 0.8, paddingHorizontal: 6, paddingVertical: 3, borderRadius: 5, backgroundColor: "rgba(255,255,255,0.12)" },
   pressed: { opacity: 0.65 },
   separator: { height: StyleSheet.hairlineWidth, marginVertical: 4, backgroundColor: "rgba(255,255,255,0.14)" },
   version: { color: "rgba(255,255,255,0.42)", fontSize: 10, marginTop: 3 },
-  termsOverlay: { flex: 1, alignItems: "center", justifyContent: "center", padding: 16 },
-  termsBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.68)" },
-  termsCard: { borderWidth: 1, borderRadius: 22, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 12, backgroundColor: "#fff", overflow: "hidden" },
+  termsOverlay: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
+  termsBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.78)" },
+  termsCard: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 10, backgroundColor: "#111", overflow: "hidden" },
   termsHeader: { flexDirection: "row", alignItems: "center", gap: 12, paddingBottom: 12 },
   termsHeaderText: { flex: 1, minWidth: 0 },
-  termsTitle: { color: "#111", fontSize: 19, fontWeight: "800" },
-  termsDivider: { height: StyleSheet.hairlineWidth, backgroundColor: "rgba(0,0,0,0.16)" },
-  termsScroll: { flex: 1, minHeight: 0, marginTop: 10 },
+  termsTitle: { color: "#fff", fontSize: 16, fontWeight: "800" },
+  termsDivider: { height: StyleSheet.hairlineWidth, backgroundColor: "rgba(255,255,255,0.16)" },
+  termsScroll: { flex: 1, minHeight: 0, marginTop: 8 },
   termsContent: { paddingBottom: 12 },
-  termsParagraph: { color: "rgba(0,0,0,0.78)", fontSize: 12, lineHeight: 18, marginBottom: 8 },
-  termsDocumentTitle: { color: "#111", fontSize: 15, lineHeight: 21, fontWeight: "800", marginTop: 4, marginBottom: 12 },
-  termsSectionHeading: { color: "#111", fontSize: 13, lineHeight: 19, fontWeight: "800", marginTop: 13, marginBottom: 5 },
-  termsMetadata: { color: "rgba(0,0,0,0.52)", fontSize: 10, lineHeight: 15, marginBottom: 2 },
-  termsLink: { color: "#1267B1", textDecorationLine: "underline" },
-  termsFooter: { color: "rgba(0,0,0,0.48)", textAlign: "center", fontSize: 10, marginTop: 7 },
+  termsParagraph: { color: "rgba(255,255,255,0.78)", fontSize: 11, lineHeight: 16, marginBottom: 7 },
+  termsDocumentTitle: { color: "#fff", fontSize: 14, lineHeight: 19, fontWeight: "800", marginTop: 3, marginBottom: 9 },
+  termsSectionHeading: { color: "#fff", fontSize: 12, lineHeight: 17, fontWeight: "800", marginTop: 10, marginBottom: 4 },
+  termsMetadata: { color: "rgba(255,255,255,0.5)", fontSize: 9, lineHeight: 13, marginBottom: 2 },
+  termsLink: { color: "#79b8ff", textDecorationLine: "underline" },
+  termsFooter: { color: "rgba(255,255,255,0.42)", textAlign: "center", fontSize: 9, marginTop: 6 },
 });

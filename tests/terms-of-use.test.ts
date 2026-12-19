@@ -34,11 +34,11 @@ describe("offline terms of use", () => {
     expect(settingsSource).toContain("styles.termsOverlay");
     expect(settingsSource).toContain("<ScrollView style={styles.termsScroll}");
     expect(settingsSource).toContain("<View\n          style={[styles.termsCard");
-    expect(settingsSource).toContain("termsScroll: { flex: 1, minHeight: 0, marginTop: 10 }");
+    expect(settingsSource).toContain("termsScroll: { flex: 1, minHeight: 0, marginTop: 8 }");
     expect(settingsSource).not.toContain("onPress={(event) => event.stopPropagation()}");
     expect(settingsSource).toContain("lines.map((line, index)");
     expect(settingsSource).toContain("onPress={onClose}");
-    expect(settingsSource).toContain("termsLink: { color: \"#1267B1\"");
+    expect(settingsSource).toContain("termsLink: { color: \"#79b8ff\"");
     expect(settingsSource).toContain("Linking.openURL(url)");
     expect(settingsSource).not.toContain("termsCloseButton");
     expect(playerSource).toContain("<LegalDocumentModal visible={legalDocumentOpen !== null}");

@@ -45,7 +45,7 @@ describe("Media3 playback engine", () => {
     expect(serviceSource).toContain("player.release()");
     // Remover a tarefa dos recentes encerra explicitamente o serviço e o áudio.
     expect(serviceSource).toContain("Não manter o serviço/áudio vivo nesse caso.");
-    expect(serviceSource).toContain("return START_STICKY");
+    expect(serviceSource).toContain("return START_NOT_STICKY");
     expect(serviceSource).toContain("restorePlaybackState(player)");
     expect(serviceSource).toContain("persistPlaybackState(player)");
     // O serviço pode ser recriado pelo Android (START_STICKY); a fila volta
@@ -139,7 +139,7 @@ describe("Media3 playback engine", () => {
     expect(adapterSource).toContain("setProgressUpdatesEnabled(enabled)");
     expect(playerSource).toContain('audioPlayer.setProgressUpdatesEnabled(nextState === "active")');
     expect(playerSource).toContain('appState !== "active"');
-    expect(serviceSource).toContain("return START_STICKY");
+    expect(serviceSource).toContain("return START_NOT_STICKY");
     expect(serviceSource).toContain("STATE_PERSIST_INTERVAL_MS = 10_000L");
   });
 

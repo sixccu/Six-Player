@@ -159,10 +159,10 @@ class SixPlaybackService : MediaSessionService() {
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    // Se o processo da atividade for encerrado pelo Android, o serviço de
-    // reprodução deve ser recriado em vez de perder a fila em andamento.
+    // O serviço pode continuar ativo quando a Activity sai do primeiro plano,
+    // mas não deve ser recriado depois de uma remoção explícita dos recentes.
     super.onStartCommand(intent, flags, startId)
-    return START_STICKY
+    return START_NOT_STICKY
   }
 
   override fun onTaskRemoved(rootIntent: Intent?) {
@@ -175,6 +175,9 @@ class SixPlaybackService : MediaSessionService() {
       it.clearMediaItems()
       persistPlaybackState(it)
     }
+    // Não ressuscitar a faixa quando o Android encerrar o processo depois da
+    // remoção dos recentes: esse gesto significa fechar o app de verdade.
+    getSharedPreferences(PLAYBACK_STATE_PREFERENCES, MODE_PRIVATE).edit().clear().apply()
     notificationDismissed = true
     stopForeground(STOP_FOREGROUND_REMOVE)
     stopSelf()
@@ -196,7 +199,7 @@ class SixPlaybackService : MediaSessionService() {
     super.onDestroy()
   }
 
-  /** A fila sobrevive à morte do processo :playback e é restaurada por START_STICKY. */
+  /** A fila pode ser restaurada após uma morte inesperada do processo. */
   private fun persistPlaybackState(player: Player) {
     if (restoringPlaybackState) return
     val preferences = getSharedPreferences(PLAYBACK_STATE_PREFERENCES, MODE_PRIVATE)
@@ -270,7 +273,7 @@ class SixPlaybackService : MediaSessionService() {
       player.setPlaybackParameters(androidx.media3.common.PlaybackParameters(restoredSpeed, restoredSpeed))
       player.setMediaItems(items, index, preferences.getLong(KEY_POSITION_MS, 0L).coerceAtLeast(0L))
       // Restaura a fila PAUSADA: o serviço pode ser recriado pelo Android
-      // (START_STICKY, abertura do app, reconexão do controle) e a música não
+      // (reconexão do controle, abertura do app ou recuperação do processo) e a música não
       // pode começar sozinha sem o usuário pedir.
       player.playWhenReady = false
       player.prepare()

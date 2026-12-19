@@ -143,10 +143,10 @@ describe("player visual motion", () => {
     expect(playerSource).toContain("ImagePicker.getPendingResultAsync()");
     expect(playerSource).toContain('mediaTypes: ["images"]');
     expect(playerSource).not.toContain("videoMaxDuration");
-    expect(settingsSource).toContain("Escolher imagem estática para wallpaper");
+    expect(settingsSource).toContain("Escolher Fundo com anúncio premiado");
     expect(settingsSource).toContain('accessibilityLabel="Ler Política de Privacidade"');
     expect(settingsSource).toContain("onOpenPrivacy");
-    expect(settingsSource).toContain("termsLink: { color: \"#1267B1\"");
+    expect(settingsSource).toContain("termsLink: { color: \"#79b8ff\"");
     expect(playerSource).toContain("<SpicyDynamicBackground");
     expect(playerSource).toContain("animationEnabled={isExpanded && appState === \"active\" && !playerDragActive}");
     expect(playerSource).not.toContain("performanceEnabled");
