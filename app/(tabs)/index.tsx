@@ -7,6 +7,7 @@ import * as ImagePicker from "expo-image-picker";
 import { Asset } from "expo-asset";
 import Constants from "expo-constants";
 import * as NavigationBar from "expo-navigation-bar";
+import { showRewardedWallpaperAd } from "@/lib/rewarded-wallpaper-ad";
 import { getSixMedia3Player, isIgnoringBatteryOptimizations, requestIgnoreBatteryOptimizations, useMedia3Status } from "@/lib/media3-player";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -1889,6 +1890,11 @@ export default function HomeScreen() {
     if (wallpaperPickerActiveRef.current) return;
     wallpaperPickerActiveRef.current = true;
     try {
+      const rewarded = await showRewardedWallpaperAd();
+      if (!rewarded) {
+        Alert.alert("Assista ao anúncio para continuar", "Depois que o anúncio premiado terminar, você poderá escolher o wallpaper.");
+        return;
+      }
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images"],
         allowsEditing: false,

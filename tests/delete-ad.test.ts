@@ -5,10 +5,18 @@ import { deleteMediaLibraryAssets } from "../lib/media-library-deletion";
 const playerSource = readFileSync(join(process.cwd(), "app", "(tabs)", "index.tsx"), "utf8");
 const configSource = readFileSync(join(process.cwd(), "app.config.ts"), "utf8");
 
-describe("ad-free delete flow", () => {
-  it("contains no AdMob integration or production identifiers", () => {
-    expect(configSource).not.toMatch(/google-mobile-ads|admob|ca-app-pub/i);
-    expect(playerSource).not.toMatch(/google-mobile-ads|admob|ca-app-pub|InterstitialAd|BannerAd/i);
+describe("delete flow and rewarded wallpaper access", () => {
+  it("configures the production AdMob app and rewarded wallpaper unit", () => {
+    expect(configSource).toContain('"react-native-google-mobile-ads"');
+    expect(configSource).toContain("ca-app-pub-7332861745212892~7854295359");
+    expect(playerSource).toContain("showRewardedWallpaperAd");
+    expect(playerSource).toContain("Assista ao anúncio para continuar");
+  });
+
+  it("requires the reward before opening the wallpaper picker", () => {
+    expect(playerSource).toContain("const rewarded = await showRewardedWallpaperAd();");
+    expect(playerSource).toContain("if (!rewarded)");
+    expect(playerSource).toContain('mediaTypes: ["images"]');
   });
 
   it("requires explicit confirmation before permanently deleting a selected track", () => {

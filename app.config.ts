@@ -42,7 +42,7 @@ const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
   owner: "onexxem",
-  version: "1.2.9",
+  version: "1.2.13",
   // O dispositivo principal permanece sempre em retrato. A tela paisagem do
   // player é reservada para uma eventual Presentation em display externo.
   orientation: "portrait",
@@ -64,7 +64,7 @@ const config: ExpoConfig = {
       }
   },
   android: {
-    versionCode: 23,
+    versionCode: 24,
     adaptiveIcon: {
       backgroundColor: "#000000",
       foregroundImage: "./assets/images/android-icon-foreground.png",
@@ -111,6 +111,12 @@ const config: ExpoConfig = {
     "./plugins/with-android-resizable-activity.cjs",
     "expo-router",
     "expo-screen-orientation",
+    [
+      "react-native-google-mobile-ads",
+      {
+        androidAppId: "ca-app-pub-7332861745212892~7854295359",
+      },
+    ],
     [
       "expo-image-picker",
       {
