@@ -14,15 +14,16 @@ if (!application || !mainActivity) throw new Error("Android application or MainA
 if (attribute(application, "android:resizeableActivity") !== "true" || attribute(mainActivity, "android:resizeableActivity") !== "true") {
   throw new Error("Android application and MainActivity must both remain resizable.");
 }
-// O dispositivo principal permanece em retrato; a paisagem fica reservada para
-// uma eventual Presentation em display externo.
+// A Activity não deve fixar retrato: o app possui layout responsivo para
+// retrato e paisagem. O valor "unspecified" é o esperado quando Expo usa
+// orientation: "default".
 const orientation = attribute(mainActivity, "android:screenOrientation");
-if (orientation !== "portrait") {
-  throw new Error(`MainActivity must be portrait, got: ${orientation ?? "unset"}`);
+if (orientation && !["unspecified", "fullSensor", "sensor"].includes(orientation)) {
+  throw new Error(`MainActivity must allow portrait and landscape, got: ${orientation}`);
 }
 const layoutSource = fs.readFileSync(path.join(process.cwd(), "app", "_layout.tsx"), "utf8");
-if (!layoutSource.includes("ScreenOrientation.OrientationLock.PORTRAIT_UP")) {
-  throw new Error("app/_layout.tsx must lock the main Activity to PORTRAIT_UP.");
+if (layoutSource.includes("OrientationLock.PORTRAIT_UP")) {
+  throw new Error("app/_layout.tsx must not lock the main Activity to PORTRAIT_UP.");
 }
 const permissionTags = [...xml.matchAll(/<uses-permission(?:-sdk-\d+)?\b[^>]*\/?>(?:\s*)/gs)].map((match) => match[0]);
 const hasAudioPermission = permissionTags.some((tag) =>
@@ -66,4 +67,4 @@ if (!moduleXml.includes("androidx.media3.session.MediaSessionService")) {
   throw new Error("The Media3 service must declare the MediaSessionService intent filter.");
 }
 
-console.log("Android manifest verified: resizable portrait Activity, Media3 playback service, background permissions, RECORD_AUDIO removed.");
+console.log("Android manifest verified: resizable portrait/landscape Activity, Media3 playback service, background permissions, RECORD_AUDIO removed.");

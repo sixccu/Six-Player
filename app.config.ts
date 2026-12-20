@@ -42,7 +42,7 @@ const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
   owner: "onexxem",
-  version: "1.2.18",
+  version: "1.2.19",
   // O app acompanha a orientação do dispositivo e mantém layouts próprios para
   // retrato e paisagem no player.
   orientation: "default",
@@ -64,7 +64,7 @@ const config: ExpoConfig = {
       }
   },
   android: {
-    versionCode: 29,
+    versionCode: 30,
     adaptiveIcon: {
       backgroundColor: "#000000",
       foregroundImage: "./assets/images/android-icon-foreground.png",

@@ -4,7 +4,6 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Animated, Easing, Platform, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import * as ScreenOrientation from "expo-screen-orientation";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -100,13 +99,6 @@ export default function RootLayout() {
   // Initialize Manus runtime for cookie injection from parent container
   useEffect(() => {
     initManusRuntime();
-  }, []);
-
-  // O app principal é retrato fixo. Um display externo, quando implementado,
-  // poderá renderizar a Presentation em paisagem sem girar esta Activity.
-  useEffect(() => {
-    if (Platform.OS === "web") return;
-    void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => undefined);
   }, []);
 
   const handleSafeAreaUpdate = useCallback((metrics: Metrics) => {
