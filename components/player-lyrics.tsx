@@ -74,8 +74,8 @@ function LyricText({ text, dpiScale, style, color }: { text: string; dpiScale: n
 }
 
 function lyricActiveColor(progress: number) {
-  const channel = Math.round(255 * Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0)));
-  return `rgb(${channel}, ${channel}, ${channel})`;
+  void progress;
+  return "#fff";
 }
 
 type LyricsLineItemProps = {
@@ -122,7 +122,7 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, lyricText, index, ac
 
   useEffect(() => {
     cancelAnimation(opacity);
-    opacity.value = withTiming(targetOpacity, { duration: 140, easing: ReanimatedEasing.linear });
+    opacity.value = withTiming(targetOpacity, { duration: targetOpacity === 1 ? 0 : 140, easing: ReanimatedEasing.linear });
   }, [opacity, targetOpacity]);
 
   useEffect(() => {

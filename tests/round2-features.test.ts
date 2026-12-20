@@ -66,6 +66,14 @@ describe("round two fixes", () => {
     expect(lyricsComponent).toContain("revealAllLines ? (index === activeIndex ? 1 : 0.82)");
     expect(lyricsComponent).toContain("setRevealAllLines(true)");
     expect(lyricsComponent).toContain("getLyricsPastOpacity(secondsAfterLine)");
+    expect(lyricsComponent).toContain('return "#fff";');
+    expect(lyricsComponent).toContain("duration: targetOpacity === 1 ? 0 : 140");
+  });
+
+  it("allows the app to follow portrait and landscape orientation", () => {
+    expect(configSource).toContain('orientation: "default"');
+    expect(configSource).toContain("UIInterfaceOrientationLandscapeLeft");
+    expect(configSource).toContain("UIInterfaceOrientationLandscapeRight");
   });
 
   it("ships the +5 dB audio enhancement on the Media3 audio session", () => {

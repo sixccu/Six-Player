@@ -42,10 +42,10 @@ const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
   owner: "onexxem",
-  version: "1.2.17",
-  // O dispositivo principal permanece sempre em retrato. A tela paisagem do
-  // player é reservada para uma eventual Presentation em display externo.
-  orientation: "portrait",
+  version: "1.2.18",
+  // O app acompanha a orientação do dispositivo e mantém layouts próprios para
+  // retrato e paisagem no player.
+  orientation: "default",
   icon: "./assets/images/icon.png",
   scheme: env.scheme,
   // Fundo escuro em toda a janela: qualquer área não coberta pela UI fica
@@ -59,12 +59,12 @@ const config: ExpoConfig = {
     bundleIdentifier: env.iosBundleId,
     "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait"],
-        "UISupportedInterfaceOrientations~ipad": ["UIInterfaceOrientationPortrait"]
+        "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"],
+        "UISupportedInterfaceOrientations~ipad": ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"]
       }
   },
   android: {
-    versionCode: 28,
+    versionCode: 29,
     adaptiveIcon: {
       backgroundColor: "#000000",
       foregroundImage: "./assets/images/android-icon-foreground.png",
