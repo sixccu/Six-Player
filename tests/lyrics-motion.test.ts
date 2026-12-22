@@ -75,10 +75,10 @@ describe("lyrics legibility over the animated wallpaper", () => {
     expect(getLyricsLineOpacity(5, 3, true)).toBeCloseTo(0.8);
     expect(getLyricsLineOpacity(9, 3, true)).toBeCloseTo(0.8);
     expect(getLyricsLineOpacity(0, 40, true)).toBeGreaterThanOrEqual(LYRICS_MIN_LINE_OPACITY);
-    expect(getLyricsActiveOpacity(0)).toBeCloseTo(0);
-    expect(getLyricsActiveOpacity(0.5)).toBeCloseTo(0.5);
+    expect(getLyricsActiveOpacity(0)).toBeCloseTo(0.6);
+    expect(getLyricsActiveOpacity(0.5)).toBeCloseTo(0.8);
     expect(getLyricsActiveOpacity(1)).toBeCloseTo(1);
-    expect(getLyricsActiveOpacity(Number.NaN)).toBeCloseTo(0);
+    expect(getLyricsActiveOpacity(Number.NaN)).toBeCloseTo(0.6);
     expect(getLyricsPastOpacity(0)).toBeCloseTo(0.8);
     expect(getLyricsPastOpacity(1)).toBeCloseTo(0.4);
     expect(getLyricsPastOpacity(2)).toBeCloseTo(0);

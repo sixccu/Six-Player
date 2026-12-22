@@ -7,7 +7,7 @@ export const LYRICS_FOCUS_RATIO = 0.14;
  * da linha ativa é feito por opacidade (1) e sombra, sem escala — a escala
  * 1.03 antiga era recortada pelos limites horizontais do ScrollView no Android.
  */
-export const LYRICS_OPACITY_START = 0;
+export const LYRICS_OPACITY_START = 0.6;
 export const LYRICS_OPACITY_ACTIVE = 1;
 export const LYRICS_OPACITY_NEAR = 0.8;
 export const LYRICS_OPACITY_MID = 0.8;
@@ -21,7 +21,7 @@ export const LYRICS_MIN_LINE_OPACITY = 0;
 /** Linhas que já passaram começam fortes e diminuem conforme a linha ativa avança. */
 export const LYRICS_PAST_LINE_OPACITY = 0;
 
-/** Opacidade temporal da linha central: cresce de 20% a 100% até o próximo cue. */
+/** Opacidade temporal da linha central: cresce de 60% a 100% até o próximo cue. */
 export function getLyricsActiveOpacity(progress: number) {
   const safe = Number.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : 0;
   return LYRICS_OPACITY_START + (LYRICS_OPACITY_ACTIVE - LYRICS_OPACITY_START) * safe;

@@ -202,7 +202,7 @@ describe("player layout", () => {
 
 describe("track change playback state", () => {
   it("keeps the play/pause button steady while the next song loads", () => {
-    expect(playerSource).toContain("const visualPlaying = playIntent ?? transportCommandIntentRef.current ?? Boolean(status?.playWhenReady ?? status?.playing);");
+    expect(playerSource).toContain("const visualPlaying = playIntent ?? transportCommandIntentRef.current ?? Boolean(status?.playWhenReady || status?.playing);");
     expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={48} />');
     expect(playerSource).toContain("else togglePlayRef.current();");
     expect(playerSource).toContain('<PlayPauseGlyph playing={visualPlaying} size={34} />');
@@ -220,6 +220,6 @@ describe("track change playback state", () => {
   it("keeps the main artwork size stable while preserving player morph geometry", () => {
     expect(playerSource).toContain("A capa deve conservar o mesmo tamanho");
     expect(playerSource).not.toContain("coverPlayScale");
-    expect(playerSource).toContain("playIntent ?? transportCommandIntentRef.current ?? Boolean(status?.playWhenReady ?? status?.playing)");
+    expect(playerSource).toContain("playIntent ?? transportCommandIntentRef.current ?? Boolean(status?.playWhenReady || status?.playing)");
   });
 });

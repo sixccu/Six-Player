@@ -328,7 +328,7 @@ describe("player visual motion", () => {
     expect(playerSource).toContain('accessibilityLabel="Opções de saída de áudio"');
     expect(playerSource).toContain('accessibilityLabel="Acessar playlist"');
     expect(playerSource).toContain("function QueueGlyph");
-    expect(playerSource).toContain('<DpiScaledIcon name="cast" size={24} color="#fff" />');
+    expect(playerSource).toContain('<DpiScaledIcon name="cast" size={22} color="#fff" />');
     expect(playerSource).toContain("DpiScaleContext.Provider");
     expect(playerSource).toContain("top: Math.max(8, insets.top + 4)");
     // O slider de volume mede a trilha na tela para acertar o arrasto.

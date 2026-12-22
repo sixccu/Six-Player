@@ -224,8 +224,8 @@ describe("Media3 playback engine", () => {
     expect(media3ModuleSource).toContain('"playing" to player.isPlaying');
     expect(adapterSource).toContain("playWhenReady: payload.playWhenReady ?? payload.playing ?? previous.playWhenReady");
     expect(playerSource).toContain("const finalStatus = resumeAfterSeek && !next.playWhenReady");
-    expect(playerSource).toContain("const visualPlaying = playIntent ?? transportCommandIntentRef.current ?? Boolean(status?.playWhenReady ?? status?.playing)");
-    expect(playerSource).toContain("seekPlaybackWasPlaying.current = playIntentRef.current ?? Boolean(statusRef.current?.playWhenReady ?? statusRef.current?.playing)");
+    expect(playerSource).toContain("const visualPlaying = playIntent ?? transportCommandIntentRef.current ?? Boolean(status?.playWhenReady || status?.playing)");
+    expect(playerSource).toContain("seekPlaybackWasPlaying.current = playIntentRef.current ?? Boolean(statusRef.current?.playWhenReady || statusRef.current?.playing)");
   });
 
   it("keeps a user pause authoritative while a new track is being prepared", () => {
@@ -238,7 +238,7 @@ describe("Media3 playback engine", () => {
   });
 
   it("syncs notification pause state before a playback-mode change can rebuild the queue", () => {
-    expect(playerSource).toContain("const nativeIntent = Boolean(status?.playWhenReady ?? status?.playing);");
+    expect(playerSource).toContain("const nativeIntent = Boolean(status?.playWhenReady || status?.playing);");
     expect(playerSource).toContain("backgroundPlaybackIntentRef.current = nativeIntent;");
     expect(playerSource).toContain("if (!playbackTransitionRef.current && playIntentRef.current === null)");
     expect(playerSource).toContain("autoPlay: backgroundPlaybackIntentRef.current || statusRef.current?.playWhenReady === true");

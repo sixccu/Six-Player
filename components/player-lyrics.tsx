@@ -17,6 +17,7 @@ import ReanimatedAnimated, {
 import { getActiveLyricIndex, type LyricsLine, type LyricsResult } from "@/lib/lyrics";
 import { getLyricsCenteredScrollOffset, getLyricsEdgePadding, getLyricsScrollTarget, LYRICS_COMPACT_ROW_HEIGHT } from "@/lib/lyrics-cascade";
 import {
+  getLyricsActiveOpacity,
   getLyricsBottomPadding,
   getLyricsCascadeDelay,
   getLyricsCascadeRise,
@@ -107,9 +108,9 @@ const LyricsLineItem = memo(function LyricsLineItem({ line, lyricText, index, ac
   const progress = interval > 0 ? Math.max(0, Math.min(1, (currentTime - line.time) / interval)) : 0;
   const secondsAfterLine = Math.max(0, currentTime - (line.time + interval));
   const targetOpacity = revealAllLines ? (index === activeIndex ? 1 : 0.82) : !syncedMode ? getLyricsLineOpacity(index, activeIndex, syncedMode)
-    : index === activeIndex ? 1
+    : index === activeIndex ? getLyricsActiveOpacity(progress)
       : index < activeIndex ? getLyricsPastOpacity(secondsAfterLine) : getLyricsLineOpacity(index, activeIndex, syncedMode);
-  const textColor = syncedMode && index === activeIndex ? lyricActiveColor(progress) : "rgba(0,0,0,0.10)";
+  const textColor = syncedMode && index === activeIndex ? lyricActiveColor(progress) : "#fff";
   // A cascata continua vertical e atrasada, mas a linha ativa não dá zoom.
   const targetScale = 1;
   const opacity = useSharedValue(targetOpacity);

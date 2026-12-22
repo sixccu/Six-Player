@@ -1285,7 +1285,7 @@ export default function HomeScreen() {
     // passar pelo botão React. Manter a intenção em sincronia impede que uma
     // mudança de modo remonte a fila e religue uma faixa pausada remotamente.
     if (!playbackTransitionRef.current && playIntentRef.current === null) {
-      const nativeIntent = Boolean(status?.playWhenReady ?? status?.playing);
+      const nativeIntent = Boolean(status?.playWhenReady || status?.playing);
       // Um status de progresso atrasado não deve desfazer o toque local. Assim
       // que o Media3 confirma o mesmo estado, a intent temporária é descartada.
       if (transportCommandIntentRef.current === null || transportCommandIntentRef.current === nativeIntent) {
@@ -1367,7 +1367,7 @@ export default function HomeScreen() {
       audioPlayer.setProgressUpdatesEnabled(nextState === "active");
       debugMediaControl(`app state: ${nextState} track=${activeTrackRef.current?.id ?? "none"} playing=${statusRef.current?.playing ?? false} position=${statusRef.current?.currentTime ?? 0} duration=${statusRef.current?.duration ?? 0}`);
       if (nextState === "background" || nextState === "inactive") {
-        if (statusRef.current?.playWhenReady ?? statusRef.current?.playing) backgroundPlaybackIntentRef.current = true;
+        if (statusRef.current?.playWhenReady || statusRef.current?.playing) backgroundPlaybackIntentRef.current = true;
         void savePlaybackResume();
       }
       if (nextState === "active") {
@@ -2276,7 +2276,7 @@ export default function HomeScreen() {
       }
       return;
     }
-    const currentPlaying = transportCommandIntentRef.current ?? statusRef.current?.playWhenReady ?? status?.playWhenReady ?? statusRef.current?.playing ?? status?.playing ?? false;
+    const currentPlaying = transportCommandIntentRef.current ?? Boolean(statusRef.current?.playWhenReady || statusRef.current?.playing || status?.playWhenReady || status?.playing);
     if (currentPlaying) {
       transportCommandIntentRef.current = false;
       backgroundPlaybackIntentRef.current = false;
@@ -2352,7 +2352,7 @@ export default function HomeScreen() {
     onPanResponderGrant: (event) => {
       const tappedTime = seekTimeAt(event.nativeEvent.pageX) ?? statusRef.current?.currentTime ?? 0;
       seekStartTime.current = tappedTime;
-      seekPlaybackWasPlaying.current = playIntentRef.current ?? Boolean(statusRef.current?.playWhenReady ?? statusRef.current?.playing);
+      seekPlaybackWasPlaying.current = playIntentRef.current ?? Boolean(statusRef.current?.playWhenReady || statusRef.current?.playing);
       updatePlayIntent(seekPlaybackWasPlaying.current);
       setSeekCommitTime(null);
       setSeekActive(true);
@@ -2445,7 +2445,7 @@ export default function HomeScreen() {
     ? Math.max(0, Math.min(lyricsPanelHeight - lyricsClipTop, playerLayout.height - playerLayout.panelBottom - (playerLayout.progressTop - 10 * dpiScale)))
     : 0;
   const lyricsViewActive = isExpanded && lyricsPanelSelected && appState === "active";
-  const visualPlaying = playIntent ?? transportCommandIntentRef.current ?? Boolean(status?.playWhenReady ?? status?.playing);
+  const visualPlaying = playIntent ?? transportCommandIntentRef.current ?? Boolean(status?.playWhenReady || status?.playing);
 
   // O estado nativo é a autoridade do relógio. O override otimista permanece
   // até o Media3 chegar perto do ponto solicitado ou até o timer expirar.
@@ -2882,7 +2882,7 @@ export default function HomeScreen() {
               </Pressable>
               {isLandscape ? (
                 <>
-                  <Pressable onPress={showAudioOutputOptions} style={({ pressed }) => [styles.playerBottomAction, { width: 42 * playerLayout.uiScale, height: 42 * playerLayout.uiScale, minHeight: 42 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Opções de saída de áudio" accessibilityHint="Abre o seletor de saída de mídia do Android."><DpiScaledIcon name="cast" size={21} color="#fff" /></Pressable>
+                  <Pressable onPress={showAudioOutputOptions} style={({ pressed }) => [styles.playerBottomAction, { width: 42 * playerLayout.uiScale, height: 42 * playerLayout.uiScale, minHeight: 42 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Opções de saída de áudio" accessibilityHint="Abre o seletor de saída de mídia do Android."><DpiScaledIcon name="cast" size={22} color="#fff" /></Pressable>
                   <Pressable onPress={() => selectPlayerPanel("playlist")} style={({ pressed }) => [styles.playerBottomAction, { width: 42 * playerLayout.uiScale, height: 42 * playerLayout.uiScale, minHeight: 42 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Acessar playlist" accessibilityState={{ selected: activeListMode === "playlist" }}><QueueGlyph color={activeListMode === "playlist" ? wallpaperTheme.accentText : "#fff"} size={22 * playerLayout.uiScale} /></Pressable>
                   <Pressable onPress={() => setPlayMode(cyclePlaybackMode)} style={({ pressed }) => [styles.playerBottomAction, { width: 42 * playerLayout.uiScale, height: 42 * playerLayout.uiScale, minHeight: 42 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={getPlaybackModeLabel(playMode)} accessibilityState={{ selected: playMode !== "off" }}><View style={styles.repeatIcon}><DpiScaledIcon name="repeat" size={20} color={playMode === "off" ? "#fff" : wallpaperTheme.accentText} />{playMode === "repeat" && <DpiScaledText style={[styles.repeatOneBadge, { color: wallpaperTheme.accentText }]}>1</DpiScaledText>}</View></Pressable>
                   <Pressable onPress={() => toggleFavorite(activeTrack)} style={({ pressed }) => [styles.playerBottomAction, { width: 42 * playerLayout.uiScale, height: 42 * playerLayout.uiScale, minHeight: 42 * playerLayout.uiScale }, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel={favoriteTrackIds.includes(activeTrack.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"} accessibilityState={{ selected: favoriteTrackIds.includes(activeTrack.id) }}><DpiScaledIcon name={favoriteTrackIds.includes(activeTrack.id) ? "star" : "star-border"} size={21} color="#fff" /></Pressable>
@@ -2890,7 +2890,7 @@ export default function HomeScreen() {
                 </>
               ) : (
                 <>
-                  <Pressable onPress={showAudioOutputOptions} style={({ pressed }) => [styles.playerBottomAction, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Opções de saída de áudio" accessibilityHint="Abre o seletor de saída de mídia do Android."><DpiScaledIcon name="cast" size={24} color="#fff" /></Pressable>
+                  <Pressable onPress={showAudioOutputOptions} style={({ pressed }) => [styles.playerBottomAction, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Opções de saída de áudio" accessibilityHint="Abre o seletor de saída de mídia do Android."><DpiScaledIcon name="cast" size={22} color="#fff" /></Pressable>
                   <Pressable onPress={() => selectPlayerPanel("playlist")} style={({ pressed }) => [styles.playerBottomAction, pressed && styles.playerBottomActionPressed]} accessibilityRole="button" accessibilityLabel="Acessar playlist" accessibilityState={{ selected: activeListMode === "playlist" }}><QueueGlyph color={activeListMode === "playlist" ? wallpaperTheme.accentText : "#fff"} size={24} /></Pressable>
                 </>
               )}
