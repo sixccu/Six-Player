@@ -3,23 +3,23 @@ export const LYRICS_FOCUS_RATIO = 0.14;
 /**
  * Opacidades das linhas sobre o wallpaper animado (manchas claras/coloridas).
  *
- * O piso é 0.45: abaixo disso o texto branco sumia no fundo claro. O destaque
- * da linha ativa é feito por opacidade (1) e sombra, sem escala — a escala
+ * As linhas fora do centro ficam em 20%. O destaque da linha ativa é feito por
+ * opacidade (de 60% a 100%) e sombra, sem escala — a escala
  * 1.03 antiga era recortada pelos limites horizontais do ScrollView no Android.
  */
 export const LYRICS_OPACITY_START = 0.6;
 export const LYRICS_OPACITY_ACTIVE = 1;
-export const LYRICS_OPACITY_NEAR = 0.8;
-export const LYRICS_OPACITY_MID = 0.8;
-export const LYRICS_OPACITY_FAR = 0.8;
-/** Letras sem sincronização: nenhuma linha é "ativa", então todas ficam legíveis. */
-export const LYRICS_OPACITY_UNSYNCED = 0.8;
+export const LYRICS_OPACITY_NEAR = 0.2;
+export const LYRICS_OPACITY_MID = 0.2;
+export const LYRICS_OPACITY_FAR = 0.2;
+/** Letras sem sincronização: sem linha central, todas ficam em 20%. */
+export const LYRICS_OPACITY_UNSYNCED = 0.2;
 /** Letras sincronizadas antes do primeiro verso (nenhuma linha ativa ainda). */
-export const LYRICS_OPACITY_IDLE = 0.8;
+export const LYRICS_OPACITY_IDLE = 0.2;
 /** Nenhuma linha pode ficar mais apagada que isto. */
 export const LYRICS_MIN_LINE_OPACITY = 0;
-/** Linhas que já passaram começam fortes e diminuem conforme a linha ativa avança. */
-export const LYRICS_PAST_LINE_OPACITY = 0;
+/** Linhas que já passaram continuam no mesmo nível das demais linhas. */
+export const LYRICS_PAST_LINE_OPACITY = 0.2;
 
 /** Opacidade temporal da linha central: cresce de 60% a 100% até o próximo cue. */
 export function getLyricsActiveOpacity(progress: number) {
@@ -27,10 +27,10 @@ export function getLyricsActiveOpacity(progress: number) {
   return LYRICS_OPACITY_START + (LYRICS_OPACITY_ACTIVE - LYRICS_OPACITY_START) * safe;
 }
 
-/** Fade de dois segundos depois que a linha deixa o centro. */
+/** Mantém as linhas que já passaram no nível secundário de 20%. */
 export function getLyricsPastOpacity(secondsAfterLine: number) {
-  const safe = Number.isFinite(secondsAfterLine) ? Math.max(0, secondsAfterLine) : 0;
-  return Math.max(LYRICS_PAST_LINE_OPACITY, LYRICS_OPACITY_NEAR * (1 - safe / 2));
+  void secondsAfterLine;
+  return LYRICS_PAST_LINE_OPACITY;
 }
 
 /**

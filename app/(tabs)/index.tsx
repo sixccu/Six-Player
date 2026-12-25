@@ -1376,11 +1376,16 @@ export default function HomeScreen() {
           activeTrackRef.current = liveTrack;
           setActiveTrack(liveTrack);
         }
+        // A intenção de um toque anterior não pode vencer o estado real do
+        // Media3 depois que o processo React volta do background.
+        transportCommandIntentRef.current = null;
         void audioPlayer.refreshStatus().then((refreshed) => {
           statusRef.current = refreshed;
           // O MediaSession é a fonte de verdade: não force play ao voltar,
           // pois o usuário pode ter pausado pela notificação/tela bloqueada.
-          backgroundPlaybackIntentRef.current = refreshed.playWhenReady;
+          const nativePlaying = refreshed.playWhenReady || refreshed.playing;
+          transportCommandIntentRef.current = nativePlaying;
+          backgroundPlaybackIntentRef.current = nativePlaying;
         }).catch(() => undefined);
       }
     });
@@ -2154,6 +2159,15 @@ export default function HomeScreen() {
       const autoPlayAllowed = () => isCurrentOperation() && userPausedOperationRef.current !== operationId;
       if (shouldPlay && autoPlayAllowed()) {
         const playbackStarted = await playAudioWithRetry(autoPlayAllowed);
+        if (playbackStarted && isCurrentOperation()) {
+          // ensureNativePlaybackStarted confirma playing no status nativo, mas
+          // o evento React pode chegar um frame depois de o play otimista ser
+          // removido. Publique a confirmação imediatamente para o glyph.
+          const confirmedStatus = audioPlayer.currentStatus;
+          statusRef.current = confirmedStatus;
+          transportCommandIntentRef.current = confirmedStatus.playWhenReady || confirmedStatus.playing;
+          backgroundPlaybackIntentRef.current = true;
+        }
         if (!playbackStarted && autoPlayAllowed()) {
           // Se o Android pausou pela notificação durante o buffer, não deixe
           // um play tardio começar a tocar depois de a interface mostrar pausa.
