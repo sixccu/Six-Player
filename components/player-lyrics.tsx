@@ -202,6 +202,12 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
   const compactEdgePadding = useMemo(() => getLyricsEdgePadding(measuredViewportHeight), [measuredViewportHeight]);
   const fixedScrollViewportHeight = compact && Number.isFinite(stableViewportHeight) && (stableViewportHeight ?? 0) > 0 ? stableViewportHeight! : null;
   const scrollTransitionDuration = getLyricsTransitionDuration(activeIndex);
+  const nextTimes = useMemo(() => lines.map((line, index) => {
+    for (let nextIndex = index + 1; nextIndex < lines.length; nextIndex += 1) {
+      if (lines[nextIndex].time > line.time) return lines[nextIndex].time;
+    }
+    return line.time;
+  }), [lines]);
   const finishManualScroll = useCallback(() => {
     if (manualScrollTimer.current) clearTimeout(manualScrollTimer.current);
     manualScrollTimer.current = setTimeout(() => {
@@ -298,7 +304,6 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
     contentContainerStyle={[styles.lines, compact && styles.compactLines, compact && compactEdgePadding, !compact && { paddingBottom: getLyricsBottomPadding(measuredViewportHeight, 88) }]}
   >
     {lines.map((line, index) => {
-      const nextTime = lines.slice(index + 1).find((nextLine) => nextLine.time > line.time)?.time ?? line.time;
       const onLayout = layoutHandlers.current[index] ?? (layoutHandlers.current[index] = (event: LayoutChangeEvent) => {
         const { y, height } = event.nativeEvent.layout;
         const previous = lineLayouts.current[index];
@@ -307,7 +312,10 @@ export const PlayerLyrics = memo(function PlayerLyrics({ result, loading, active
           setLayoutRevision((revision) => revision + 1);
         }
       });
-      return <LyricsLineItem key={`${line.time}-${index}-${line.text}`} line={line} lyricText={line.text} index={index} activeIndex={activeIndex} currentTime={currentTime ?? 0} nextTime={nextTime} syncedMode={syncedMode} compact={compact} onSeek={onSeek} onInteraction={onInteraction} onLayout={onLayout} dpiScale={dpiScale} revealAllLines={revealAllLines} />;
+      // Só a linha central depende do relógio em cada frame. As demais ficam
+      // memoizadas, evitando recalcular centenas de linhas a cada 150 ms.
+      const lineCurrentTime = index === activeIndex ? currentTime ?? 0 : 0;
+      return <LyricsLineItem key={`${line.time}-${index}-${line.text}`} line={line} lyricText={line.text} index={index} activeIndex={activeIndex} currentTime={lineCurrentTime} nextTime={nextTimes[index] ?? line.time} syncedMode={syncedMode} compact={compact} onSeek={onSeek} onInteraction={onInteraction} onLayout={onLayout} dpiScale={dpiScale} revealAllLines={revealAllLines} />;
     })}
   </ReanimatedAnimated.ScrollView>;
 

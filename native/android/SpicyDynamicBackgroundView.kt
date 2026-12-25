@@ -42,12 +42,17 @@ internal class SpicyDynamicBackgroundView(context: Context) : View(context), Cho
     if (coverUri == value) return
     coverUri = value
     val generation = workGeneration.incrementAndGet()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      kawarp?.clearAlbum()
+    } else {
+      renderer.clear()
+      legacyTransitionStartedAt = 0L
+    }
+    invalidate()
     if (value.isNullOrBlank()) {
       post {
         if (generation == workGeneration.get()) {
-          renderer.release()
           legacyRotation = 0f
-          invalidate()
         }
       }
       return

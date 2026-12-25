@@ -155,6 +155,7 @@ half4 main(float2 fragCoord) {
   private var nextTexture = BitmapShader(nextAlbum, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
   private var elapsedSinceStartMs = 0L
   private var started = false
+  private val retiredAlbums = mutableListOf<Bitmap>()
 
   fun setPlaying(playing: Boolean) {
     engine.targetAnimationSpeed = if (playing) 1f else 0.1f
@@ -186,6 +187,19 @@ half4 main(float2 fragCoord) {
     }
   }
 
+  /** Limpa as texturas da faixa anterior antes de preparar a próxima capa. */
+  fun clearAlbum() {
+    val oldCurrent = currentAlbum
+    val oldNext = nextAlbum
+    currentAlbum = blackAlbum
+    nextAlbum = blackAlbum
+    currentTexture = BitmapShader(blackAlbum, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+    nextTexture = currentTexture
+    elapsedSinceStartMs = 0L
+    if (oldCurrent !== blackAlbum) retiredAlbums += oldCurrent
+    if (oldNext !== blackAlbum && oldNext !== oldCurrent) retiredAlbums += oldNext
+  }
+
   fun draw(canvas: Canvas, width: Float, height: Float) {
     if (width <= 0f || height <= 0f) return
     val blend = engine.blendFactor(android.os.SystemClock.uptimeMillis())
@@ -199,11 +213,15 @@ half4 main(float2 fragCoord) {
     shader.setInputShader("texCur", currentTexture)
     shader.setInputShader("texNext", nextTexture)
     canvas.drawRect(0f, 0f, width, height, paint)
+    retiredAlbums.toList().forEach { if (!it.isRecycled) it.recycle() }
+    retiredAlbums.clear()
   }
 
   fun release() {
     if (currentAlbum !== blackAlbum && !currentAlbum.isRecycled) currentAlbum.recycle()
     if (nextAlbum !== blackAlbum && nextAlbum !== currentAlbum && !nextAlbum.isRecycled) nextAlbum.recycle()
+    retiredAlbums.forEach { if (!it.isRecycled) it.recycle() }
+    retiredAlbums.clear()
     if (!blackAlbum.isRecycled) blackAlbum.recycle()
   }
 

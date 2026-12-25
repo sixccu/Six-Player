@@ -2588,13 +2588,6 @@ export default function HomeScreen() {
         if (cancelled || requestId !== lyricsRequestId.current) return;
         setLyrics(result);
         setLyricsError(result ? null : "O LRCLIB não encontrou letras para esta faixa.");
-        const queue = selectedFolderRef.current?.tracks ?? tracksRef.current;
-        const currentIndex = queue.findIndex((item) => item.id === lyricsTrackId);
-        const nextTrack = currentIndex >= 0 && queue.length > 1 ? queue[(currentIndex + 1) % queue.length] : null;
-        if (nextTrack) {
-          const nextLyricsTrack = { title: nextTrack.title, artist: nextTrack.artist, album: nextTrack.album, duration: nextTrack.duration };
-          setTimeout(() => { void loadLyricsForTrack(nextLyricsTrack).catch(() => undefined); }, 0);
-        }
       })
       .catch((error: unknown) => {
         if (cancelled || requestId !== lyricsRequestId.current) return;

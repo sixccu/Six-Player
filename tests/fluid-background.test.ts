@@ -18,6 +18,8 @@ const pluginSource = readFileSync("plugins/with-six-native.cjs", "utf8");
 const playerSource = readFileSync("app/(tabs)/index.tsx", "utf8");
 const fieldSource = readFileSync("components/fluid-color-field.tsx", "utf8");
 const backgroundSource = readFileSync("components/player-fluid-background.tsx", "utf8");
+const nativeBackgroundSource = readFileSync("native/android/SpicyDynamicBackgroundView.kt", "utf8");
+const kawarpSource = readFileSync("native/android/KawarpBackground.kt", "utf8");
 
 describe("fluid background palette", () => {
   it("derives a harmonious family from the cover dominant colour", () => {
@@ -194,5 +196,19 @@ describe("native cover palette extraction", () => {
     expect(backgroundSource).toContain("useNativeDriver: true");
     expect(backgroundSource).toContain("borderRadius: circle.size / 2");
     expect(backgroundSource).not.toContain("makeArtworkMasses");
+  });
+});
+
+describe("cover transition isolation", () => {
+  it("invalidates old cover work and clears the visible album before decoding the next one", () => {
+    expect(nativeBackgroundSource).toContain("workGeneration.incrementAndGet()");
+    expect(nativeBackgroundSource).toContain("kawarp?.clearAlbum()");
+    expect(nativeBackgroundSource).toContain("renderer.clear()");
+  });
+
+  it("does not recycle a Kawarp cover until the black shader has been drawn", () => {
+    expect(kawarpSource).toContain("private val retiredAlbums");
+    expect(kawarpSource).toContain("canvas.drawRect(0f, 0f, width, height, paint)");
+    expect(kawarpSource).toContain("retiredAlbums.toList().forEach");
   });
 });

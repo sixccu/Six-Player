@@ -132,6 +132,15 @@ class DynamicBackgroundRenderer {
         currentSourceId = sourceId
     }
 
+    /** Remove a textura anterior antes de preparar a nova capa. */
+    fun clear() {
+        previousTexture?.let { if (it !== blurredTexture && !it.isRecycled) it.recycle() }
+        blurredTexture?.let { if (!it.isRecycled) it.recycle() }
+        previousTexture = null
+        blurredTexture = null
+        currentSourceId = null
+    }
+
     /**
      * Draws the dynamic background onto the given Android Canvas.
      * Call this from a Compose Canvas's `drawIntoCanvas` block.

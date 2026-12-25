@@ -119,4 +119,11 @@ describe("lyrics legibility over the animated wallpaper", () => {
     expect(getLyricsTextInset()).toBeGreaterThanOrEqual(16);
     expect(getLyricsTextInset()).toBeLessThanOrEqual(22);
   });
+
+  it("keeps the clock input stable for non-active lines", () => {
+    const source = readFileSync("components/player-lyrics.tsx", "utf8");
+    expect(source).toContain("const nextTimes = useMemo");
+    expect(source).toContain("const lineCurrentTime = index === activeIndex ? currentTime ?? 0 : 0");
+    expect(source).not.toContain("lines.slice(index + 1).find");
+  });
 });
